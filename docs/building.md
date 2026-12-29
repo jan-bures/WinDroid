@@ -58,7 +58,30 @@ fork’s private Windows drive. For persistent tests keep the same private fork 
 increase versionCode for upgrades and verify the certificate before installing. With `scripts/sign_apk.sh`,
 set `WINDROID_KEYSTORE` to the fork keystore, `WINDROID_KEYSTORE_PASS` to its password file and
 `WINDROID_LINEAGE=none`. Never use the upstream key or its rotation lineage. Keep secrets outside the repository.
-Side-by-side installation has not been exercised on Android.
+The original upstream package and the Lab application are separate identities.
+The APK used to boot the physical Fold was signed with a disposable key. That key is not available;
+a fresh persistent Lab key cannot retroactively update that installation.
+
+Before any persistent test update, compare the actual installed build APK and the candidate on the build host:
+
+```sh
+python3 scripts/check_apk_update.py --build-tools "$ANDROID_HOME/build-tools/36.0.0" \
+  --installed /path/to/actual-installed-build.apk --candidate /path/to/reviewed-candidate.apk
+```
+
+This conservative check invokes Android's official apksigner and aapt2. It rejects invalid signatures,
+different package identities or signing certificates, and non-increasing version codes. It does not
+install anything, authorize installation, handle key rotation or establish upgrade or data compatibility.
+Its synthetic test is `python3 scripts/check_apk_update.py --self-test`.
+
+The persistent signing lane should be a separate manually approved, non-publishing artifact operation:
+use reviewed inputs from the exact build, isolated key storage, a pinned public certificate digest, a
+higher versionCode and no silent fallback to a disposable key. Do not expose the persistent signing
+key to pull-request code or use release tags just to obtain test builds. Before using it on a live
+guest, install two successively versioned, same-signer builds on an isolated test installation and
+verify the retained drive and a guest-created sentinel after restart. A backup or migration test
+must precede replacing any differently signed installation; do not uninstall the existing working
+Fold guest to make the installation succeed.
 
 ## GitHub Actions
 
