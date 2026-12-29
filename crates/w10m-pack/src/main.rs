@@ -93,10 +93,29 @@ fn run() -> Result<()> {
             let lines = a.has("progress");
             let t = std::time::Instant::now();
             let p = a.open(file)?;
+            // Existing diagnostic channel, one cumulative monotonic timestamp per
+            // transition. The Android reader keeps these lines in unpack.log.
+            let stamp = |stage: &str| {
+                writeln!(std::io::stdout(), "d unpack_stage={stage} elapsed_us={}", t.elapsed().as_micros()).is_ok()
+            };
+            if lines && !stamp("index_ready") {
+                return Err("stopped".into());
+            }
+            let last = std::sync::Mutex::new(None);
             let r = unpack::unpack(&p, Path::new(dir), &o, &|s| {
+                if !lines {
+                    return true;
+                }
+                let mut previous = last.lock().unwrap();
+                if previous.replace(s.stage) != Some(s.stage) && !stamp(s.stage) {
+                    return false;
+                }
                 // Stops when nobody listens any more: the app has ended.
-                !lines || writeln!(std::io::stdout(), "p {} {} {} {}", s.done, s.total, s.work.name(), s.stage).is_ok()
+                writeln!(std::io::stdout(), "p {} {} {} {}", s.done, s.total, s.work.name(), s.stage).is_ok()
             })?;
+            if lines && !stamp("complete") {
+                return Err("stopped".into());
+            }
             let d = if lines { "d " } else { "" };
             r.notes.iter().for_each(|n| println!("{d}{n}"));
             println!("{d}{}: {} files, {} bytes, {} removed, {} blocks, {} threads, {:.1} s", r.work.name(), r.files, r.bytes, r.removed, r.blocks, r.threads, t.elapsed().as_secs_f64());

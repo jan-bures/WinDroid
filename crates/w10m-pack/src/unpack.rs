@@ -377,8 +377,9 @@ pub(crate) fn restore(pack: &Pack, part: &Path, purpose: &str, wanted: &[Want], 
     }
 
     let blocks: Vec<usize> = (0..index.blocks.len()).filter(|&i| needed[i]).collect();
-    let block_done = |i: usize| journal.done.contains(&format!("b {i}"));
-    let package_done = |k: usize| journal.done.contains(&format!("p {k}"));
+    // A fresh unpack has no completed work. Avoid formatting a key per file.
+    let block_done = |i: usize| !journal.done.is_empty() && journal.done.contains(&format!("b {i}"));
+    let package_done = |k: usize| !journal.done.is_empty() && journal.done.contains(&format!("p {k}"));
     let package_cost = |w: &Want| entry(w).size / 10;
     let block_cost = |i: usize| cost(index.blocks[i].codec, index.blocks[i].size);
     let total = blocks.iter().map(|&i| block_cost(i)).sum::<u64>() + packages.iter().map(|w| package_cost(w)).sum::<u64>();

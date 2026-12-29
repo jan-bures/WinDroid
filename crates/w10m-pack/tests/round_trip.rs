@@ -534,3 +534,59 @@ fn another_image_and_what_windows_has_made() {
     assert!(r.blocks < one.index.blocks.len(), "{}", r.blocks);
     assert!(unpack::unpack(&two, &to, &how(false, false), &quiet).is_err());
 }
+
+#[test]
+fn android_unpack_progress() {
+    use std::process::Command;
+    let t = Temporary::new("progress");
+    let from = t.0.join("from");
+    let file = t.0.join("pack");
+    let to = t.0.join("to");
+    make_tree(&from);
+    let packed = pack::pack(&from, &file, &options(Codec::Lzma)).unwrap();
+    let p = Pack::open(fs::File::open(&file).unwrap(), 0, None).unwrap();
+    assert_eq!(p.id, packed.id);
+    assert_eq!(p.id, w10m_pack::index::Index::id(&p.raw));
+    assert_eq!(p.id.len(), 64);
+    let run = || {
+        Command::new(env!("CARGO_BIN_EXE_w10m-pack"))
+            .arg("unpack").arg(&file).arg(&to)
+            .args(["--at", "0", "--size", &packed.packed.to_string(), "--progress", "--update"])
+            .output().unwrap()
+    };
+    let result = run();
+    assert!(result.status.success(), "{:?}", result.stderr);
+    let log = String::from_utf8(result.stdout).unwrap();
+    let mut stages = vec![];
+    let mut last = 0;
+    let mut progress = false;
+    for line in log.lines() {
+        if let Some(record) = line.strip_prefix("d unpack_stage=") {
+            let (stage, time) = record.split_once(" elapsed_us=").unwrap();
+            let now = time.parse::<u128>().unwrap();
+            assert!(now >= last);
+            last = now;
+            stages.push(stage);
+        } else if line.starts_with("p ") {
+            let fields: Vec<_> = line.split_whitespace().collect();
+            assert_eq!(fields.len(), 5);
+            assert_eq!(fields[3], "unpack");
+            assert_eq!(stages.last(), Some(&fields[4]));
+            progress = true;
+        }
+    }
+    assert!(progress);
+    assert_eq!(stages, ["index_ready", "files", "packages", "finishing", "complete"]);
+    assert_eq!(unpack::verify(&p, &to, 2).unwrap(), 13);
+
+    // Change just the expected index checksum. The reader must still check it.
+    let mut data = fs::read(&file).unwrap();
+    let at = data.len() - w10m_pack::index::TAIL + 16;
+    data[at] ^= 1;
+    fs::write(&file, data).unwrap();
+    let failed = run();
+    assert!(!failed.status.success());
+    let log = String::from_utf8(failed.stdout).unwrap();
+    assert!(log.contains("e the index is damaged"));
+    assert!(!log.contains("unpack_stage="));
+}

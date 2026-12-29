@@ -184,3 +184,50 @@ took 108,381 ms. The intervening manual choice is excluded. Session logs state
 class changes, so a work type change during unpacking may go unreported. Do not
 interpret these intervals as decompressor throughput. A missing end marker yields
 no sample. First-frame timings still use the app's monotonic clock.
+
+### Measuring first unpack
+
+Use the normal `w10m-pack unpack ... --progress --update` entry point. The Android
+host already copies diagnostic lines beginning with `d ` to its private unpack.log.
+The new `unpack_stage` records contain cumulative monotonic microseconds starting
+inside the Rust CLI. Keep measurements from each process separate. For a fresh run,
+subtract consecutive `elapsed_us` values to get intervals.
+
+| End marker | Work since the preceding marker |
+| --- | --- |
+| index_ready | Open, read, verify and decode the pack index |
+| files | Plan restoration, check space and inspect any existing journal |
+| packages | Prepare directories, restore and verify blocks, write files and journal progress |
+| finishing | Rebuild package containers and check their sizes and CRCs |
+| complete | Apply metadata, finish the drive and commit the directory |
+
+Completion means the unpacker returned success. Android overlay work and Windows
+startup are separate. Interrupted, resumed and update runs may omit stages. The
+progress percentage weights codecs differently and is unsuitable for estimating
+remaining wall time. The CLI test uses synthetic inputs, checks the existing
+five-field progress records and all 13 restored files, then checks rejection of a
+changed index checksum. Run it with
+`cargo test --locked --manifest-path crates/w10m-pack/Cargo.toml android_unpack_progress`.
+
+Opening a pack reuses the verified SHA-256 to format its ID. An empty journal
+skips formatting lookup keys. The image format, integrity checks, disk flushes
+and recovery sequence are unchanged. The x64 synthetic measurements varied
+between trials, so no end-to-end speed gain is established.
+
+### Original account settings to check
+
+Microsoft's [EMAIL2 reference](https://learn.microsoft.com/en-us/windows/client-management/mdm/email2-csp)
+documents SERVICETYPE, INSERVER and OUTSERVER, plus separate CALENDARSERVER
+and CONTACTSSERVER fields and SSL requirements. Its edition list omits Mobile.
+Those fields alone establish neither a user-editable setting nor a particular
+calendar or contact protocol. On an authorized guest, inspect the original
+Internet email settings without entering credentials. Record which fields are
+visible, whether they require an account first and whether secure transport is
+available. Stop if setup requires sign-in. Do not push a provisioning profile.
+
+For any later independent test, use a dedicated authorized synthetic service
+with its own address and trusted TLS. A read-only IMAP test cannot establish SMTP
+submission or People or Calendar sync. For [Exchange Online OAuth](https://learn.microsoft.com/en-us/exchange/client-developer/legacy-protocols/how-to-authenticate-an-imap-pop-smtp-application-by-using-oauth),
+a configurable IMAP server alone cannot establish support for modern authorization.
+Keep any future delegated access on the host. Do not point Microsoft sign-in
+at another service or place an access token in a guest password field.
