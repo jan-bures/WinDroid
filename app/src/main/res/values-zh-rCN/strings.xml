@@ -166,4 +166,11 @@
     <string name="update_reason_network">网络或镜像源无法访问</string>
     <string name="update_reason_verify">安装包签名或 SHA-256 校验未通过</string>
     <string name="update_reason_storage">存储空间不足</string>
+    <string name="packages_title">Windows 应用包</string>
+    <string name="packages_hint">完成安装后，关闭 Windows，即可从 Android 复制 AppX 或 MSIX 应用包。仅使用可信且有权使用的应用包。仍需由 Windows 安装应用包及其依赖项。</string>
+    <string name="packages_pick">导入应用包</string>
+    <string name="packages_copying">正在复制并检查…</string>
+    <string name="packages_stopped">导入应用包前请关闭 Windows。</string>
+    <string name="packages_ready">已将 %1$s 复制到 Windows 下载文件夹。启动 Windows 后在文件资源管理器中打开。尚未验证应用包的兼容性或真实性。\n\nSHA-256：%2$s</string>
+    <string name="packages_failed">无法导入：%1$s</string>
 </resources>

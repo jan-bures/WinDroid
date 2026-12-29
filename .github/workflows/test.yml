@@ -41,5 +41,9 @@ jobs:
         run: |
           git ls-files '*.sh' | xargs -n1 bash -n
           git ls-files '*.py' | xargs python3 -m py_compile
+      - name: Package import host tests
+        run: |
+          javac -d "$RUNNER_TEMP/package-import" app/src/main/java/run/w10m/app/PackageImport.java app/tests/PackageImportTest.java
+          java -cp "$RUNNER_TEMP/package-import" run.w10m.app.PackageImportTest
       - name: Nothing that must not be here
         run: scripts/check_tree.py

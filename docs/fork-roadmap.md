@@ -1,0 +1,28 @@
+# WinDroid compatibility roadmap
+
+This work targets the user's own ARM64 Android device and separately authorized Windows 10 Mobile image; no Microsoft binaries, app archives, account credentials, or signing keys belong in the repository. Development and synthetic tests can run on cloud resources without using the user's devices.
+
+## Baseline (upstream 50ff5ca)
+
+- Native ARM64 instructions run under a userspace NT compatibility kernel; ARM32 uses translation. Graphics are mostly software-rendered; optional Vulkan Start rendering is experimental. See `KNOWN-ISSUES.md` and `docs/architecture.md`.
+- Offline AppX installation through Windows File Explorer is documented; package dependencies, architecture, minimum OS version, and license requirements still affect compatibility.
+- Windows 10 Mobile no longer receives security updates. Native Microsoft account login and Store downloads rely on retired services. The current guest isolation is incomplete, and its machine identity is shared across installs. Do not put personal account credentials or authentication tokens in the guest.
+- Upstream documents Android 12+, 4 KiB pages and child-process constraints. A physical phone is needed before claiming speed, thermal behavior, or reliable input on that device. The cloud x86 host cannot establish native ARM64 handset performance.
+
+## Milestones and acceptance
+
+1. **Import and offline installation.** Provide a picker for existing local AppX/MSIX containers and bundles, keep files intact and compute a digest. Guest installation remains explicit and subject to existing package rules; no license or signature bypass. Add manifest metadata/dependency preview, trusted-source provenance, and a queue for compatible packages. Start with author-distributed, open-source or user-supplied licensed packages. Test one actual app, one dependency, one incompatible architecture, a rejected package and restart persistence on an authorized ARM64 test environment. Keep unknown archives out by default.
+2. **Compatibility matrix and benchmarks.** Pin the image version, device configuration and package digests. Measure cold/warm boot, app startup (ARM32 and ARM64), frame pacing, memory, CPU, sound, touch/keyboard, and clean recovery. Profile before optimizing, count actual correct outputs and compare the same workloads; do not lower diagnostic or isolation checks for speed. Add synthetic regression tests for the high-frequency paths and repeat on a physical device only with authorization.
+3. **Graphics and platform bridges.** Establish software-renderer reference images and timings; compare GPU output and stability, then expand support only where parity and fallback are proven. Address camera orientation, audio first boot, resizing/display behavior, accessibility and lifecycle regressions independently.
+4. **Account-linked features.** Prefer separate Android-side integrations using supported, explicitly registered OAuth clients and system-browser consent, with tokens stored in the host keystore; expose only user-approved limited output (such as a downloaded document), not guest tokens. Retired proprietary endpoints cannot be assumed restorable. Do not impersonate a first-party client, fabricate device identity, disable TLS or signature checks, or claim native login works. A security review of isolation is required before considering any guest account integration. Verify any approved service with a synthetic test account, revoke access, and check logout and data cleanup.
+5. **Distribution.** Use a distinct application ID, label, icon, signing key, update channel and data directory for a fork build. Keep the upstream license/required notices and existing user data intact. Build an APK without a proprietary image and document the authorized import path. No unlicensed archive redistribution, automatic system image redistribution, or production release until an actual compatible device test passes.
+
+## Sources for later verification
+
+- Upstream: https://github.com/WindySha/WinDroid
+- Microsoft lifecycle: https://learn.microsoft.com/en-us/lifecycle/announcements/windows-10-mobile-end-of-support
+- Offline package archive indexes can be used as discovery leads, but a filename and archive listing do not establish origin, rights, signature, authenticity or compatibility. Record the publisher and permitted download source for each catalog entry before offering an install.
+
+### Current implementation checkpoint
+
+The new Android settings importer accepts a user-chosen local package, checks basic container structure and extension, enforces space and size limits, computes SHA-256, avoids replacing existing packages, and copies to Windows Downloads only after setup with Windows stopped. It does not extract package content, validate a publisher signature, resolve dependencies, activate licenses, or install software. MSIX and bundle container recognition does not mean the legacy OS supports every such package. Host tests use synthetic ZIP fixtures (not actual Windows packages); Android integration, guest installation and performance tests are pending.

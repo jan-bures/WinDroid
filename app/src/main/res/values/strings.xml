@@ -167,4 +167,11 @@
     <string name="update_reason_network">network or mirror unreachable</string>
     <string name="update_reason_verify">APK signature or checksum verification failed</string>
     <string name="update_reason_storage">not enough free storage space</string>
+    <string name="packages_title">Windows app packages</string>
+    <string name="packages_hint">After setup, turn off Windows to copy an existing AppX or MSIX package from Android. Only use packages you trust and are entitled to use. Windows must still install and accept the package and its dependencies.</string>
+    <string name="packages_pick">Import app package</string>
+    <string name="packages_copying">Copying and checking…</string>
+    <string name="packages_stopped">Turn off Windows before importing a package.</string>
+    <string name="packages_ready">Copied %1$s to Windows Downloads. Start Windows and open it in File Explorer. Package compatibility and authenticity have not been verified.\n\nSHA-256: %2$s</string>
+    <string name="packages_failed">Could not import: %1$s</string>
 </resources>

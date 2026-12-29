@@ -13,6 +13,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.provider.OpenableColumns
 import android.text.TextUtils
 import android.text.format.DateUtils
 import android.text.format.Formatter
@@ -78,6 +79,8 @@ class SettingsActivity : Activity() {
 
     // The rest
     private lateinit var gpuRow: View
+    private lateinit var packagePick: Button
+    private var importingPackage = false
     private lateinit var logsAbout: TextView
 
     // The page of the logs
@@ -198,6 +201,15 @@ class SettingsActivity : Activity() {
             addView(windowsCard())
             heading(R.string.settings_section_image)
             addView(imageCard())
+            heading(R.string.packages_title)
+            addView(look.card().apply {
+                addView(look.text(13f, R.color.text_soft).apply { setText(R.string.packages_hint) })
+                packagePick = look.button(Look.Kind.TONAL).apply {
+                    setText(R.string.packages_pick)
+                    setOnClickListener { pickPackage() }
+                }
+                addView(packagePick, full(12))
+            })
             heading(R.string.settings_section_update)
             addView(updateCard())
             heading(R.string.settings_section_tools)
@@ -362,6 +374,7 @@ class SettingsActivity : Activity() {
             power.setOnClickListener { askTurnOff() }
         }
         showImage(s)
+        look.enable(packagePick, canImportPackage() && !importingPackage)
         gpuRow.visibility = if (w.gpuDriver()) View.VISIBLE else View.GONE
     }
 
@@ -545,8 +558,64 @@ class SettingsActivity : Activity() {
         }
     }
 
+    private fun canImportPackage() = session.state == Session.State.Off &&
+        session.windows.firstStart() == Windows.FirstStart.DONE
+
+    private fun pickPackage() {
+        if (!canImportPackage() || importingPackage) return
+        try {
+            startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), IMPORT_PACKAGE)
+        } catch (e: ActivityNotFoundException) {
+            Toast.makeText(this, "$e", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    /** Read from the Android picker first, then move an intact package into Windows while the guest is off. */
+    private fun importPackage(uri: Uri) {
+        if (!canImportPackage() || importingPackage) return
+        importingPackage = true
+        packagePick.setText(R.string.packages_copying)
+        showWindows()
+        val resolver = applicationContext.contentResolver
+        val staging = cacheDir.toPath()
+        Thread {
+            val result = runCatching {
+                val name = resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
+                    if (it.moveToFirst()) it.getString(0) else null
+                } ?: throw java.io.IOException("Missing package name")
+                val stream = resolver.openInputStream(uri) ?: throw java.io.IOException("Cannot read package")
+                stream.use { PackageImport.stage(it, name, staging) }
+            }
+            main.post {
+                if (isDestroyed || isFinishing) {
+                    result.getOrNull()?.let { runCatching { it.close() } }
+                    return@post
+                }
+                val placed = result.mapCatching { staged ->
+                    staged.use {
+                        if (!canImportPackage()) throw java.io.IOException(getString(R.string.packages_stopped))
+                        PackageImport.place(it, session.windows.drive.toPath()).fileName.toString() to it.sha256()
+                    }
+                }
+                importingPackage = false
+                packagePick.setText(R.string.packages_pick)
+                showWindows()
+                val message = placed.fold(
+                    onSuccess = { (name, sha) -> getString(R.string.packages_ready, name, sha) },
+                    onFailure = { getString(R.string.packages_failed, it.message.orEmpty()) }
+                )
+                AlertDialog.Builder(this).setTitle(R.string.packages_title).setMessage(message)
+                    .setPositiveButton(android.R.string.ok, null).show()
+            }
+        }.start()
+    }
+
     override fun onActivityResult(code: Int, result: Int, data: Intent?) {
         super.onActivityResult(code, result, data)
+        if (code == IMPORT_PACKAGE) {
+            if (result == RESULT_OK) data?.data?.let(::importPackage)
+            return
+        }
         val pack = (if (code == PACK) data?.data else null) ?: return
         session.check(pack, wrong = { why ->
             if (!isFinishing && !isDestroyed) AlertDialog.Builder(this).setTitle(R.string.pick).setMessage(why).setPositiveButton(android.R.string.ok, null).show()
@@ -658,5 +727,6 @@ class SettingsActivity : Activity() {
 
         /** The number of the question for a file. */
         private const val PACK = 1
+        private const val IMPORT_PACKAGE = 2
     }
 }
