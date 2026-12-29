@@ -67,3 +67,19 @@ packages, private input or credentials, or export device directories. Never assu
 on-device downloading changes software rights. A Windows test requires a separate
 approved environment, rights for that environment, storage and a private acquisition
 and cleanup process. No such test is part of this harness.
+
+## Optional public ARM Android experiment
+
+Only a manual dispatch of **Tests** on the public jan-bures/WinDroid fork requests
+a standard macOS Arm runner. It checks out the probe script and downloads the
+synthetic pair from the same run. No Windows image, WinDroid APK or user input
+belongs in this job. Runner capacity can prevent the job from starting.
+An empty step list with a runner allocation error provides no device evidence.
+
+The script requests the API 31 Arm AOSP image using the existing SDK licenses
+and stops if it is unavailable. It uses Google's [software emulation diagnostic
+mode](https://developer.android.com/studio/run/emulator-commandline) with a
+15-minute Android startup budget. Google labels this mode unsupported.
+A successful run should show the Android boot time, guest characteristics
+and both instrumentation tests passing. Timings include software emulation
+and polling delay. They cannot predict phone performance.

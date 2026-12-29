@@ -123,7 +123,7 @@ jobs:
   arm-android-probe:
     if: github.event_name == 'workflow_dispatch' && github.repository == 'jan-bures/WinDroid' && github.event.repository.private == false
     needs: readiness
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 23
     steps:
       - uses: actions/checkout@v7
