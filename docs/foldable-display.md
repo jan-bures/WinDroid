@@ -17,3 +17,38 @@ The renderer now sizes its surface to the **reported guest frame**, fits that fr
 3. Test the display mode negotiation, primary swapchain recreation, actual frame dimensions and returned touch mapping on each supported aspect ratio. Do not claim reflow from a scaled picture. A failed switch must restore the known-good mode without erasing guest data or requiring another Windows installation.
 4. Exercise Start, all-apps, Calculator and Photos on the cover display, unfold while Calculator is open, verify its current result and UI controls remain usable, then fold back. Repeat while an app is scrolling, and verify rotation if enabled. Confirm navigation buttons are visible and aligned, no cropped touch targets, no stuck pointers, no black/stale frames, and no restart or data loss. Record actual resolution and latency for each transition.
 5. Keep the normal package intact until a signed, compatible update can be installed without resetting its drive. A passing host geometry test or CI build is not physical-device acceptance.
+
+## Follow-up source audit
+
+At the existing host geometry milestone, a real resize needs more than sending
+a new viewport:
+
+- `Session.kt` creates `Link` with the fixed WIDTH and HEIGHT. The
+  `seen(yes)` lifecycle sends those values again (or 0,0 to hide); it is not
+  a viewport measurement. Keep that default until an experimental mode is proven.
+- `Link.kt` serializes `z w h` on its output executor. The live client branch
+  in `kernel/src/win32k/host.cpp` stores its dimensions, marks visibility and
+  wakes the display loop. `arrange` later calculates screen dimensions, calls
+  `resize_screen`, and publishes a new frame descriptor when the dimensions
+  change. This path is distinct from the test-only immediate `take_line` path.
+  An acknowledged host framebuffer is not evidence that Windows itself reflowed.
+- In `kernel/src/win32k/dxgk.cpp`, the signal geometry, QueryDisplayConfig source
+  mode, preferred mode and Mobile DXGI/private display information (-2/-11)
+  read `g_config.screen_w/h`. A host resize must eventually make these
+  consistent with the accepted guest mode, under the same synchronization as
+  the screen update. Check display-mode enumeration, monitor geometry and
+  scanout dimensions against the same snapshot. Do not merely replace all
+  startup dimensions blindly; establish which reports describe the active
+  mode and which describe the preferred panel.
+- Compare resource resolution, mode reports, primary allocation/flip geometry,
+  the full new frame and touch mapping in sequence. Log dimensions and elapsed
+  time only, not Windows user content. Start with a synthetic/desktop renderer
+  mode-switch probe to separate kernel geometry from Mobile shell incompatibility.
+  Then (only on a separately authorized disposable Mobile guest) try a documented
+  resource-compatible mode, with the original 1440×2560 path preserved, and
+  compare the same app open before and after the change. Never treat the old
+  fixed-shell stretched or letterboxed as native reflow.
+
+No resize behavior was changed by this audit. Actual Mobile shell resource
+availability, display-change notifications, compositor reallocation and
+round-trip physical reflow still require separate evidence.
