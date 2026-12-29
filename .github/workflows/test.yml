@@ -73,6 +73,8 @@ jobs:
           java -cp "$RUNNER_TEMP/package-import" run.w10m.app.ImportProfile
       - name: Boot metric parser
         run: python3 scripts/test_boot_metrics.py
+      - name: Android preflight with synthetic readings
+        run: python3 scripts/test_android_preflight.py
       - name: Local replacement catalog tests
         run: python3 services/catalog/test_catalog.py
       - name: Catalog to Java package importer

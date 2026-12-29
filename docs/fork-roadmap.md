@@ -288,3 +288,29 @@ The local package picker now distinguishes size and SHA-256 mismatches, low
 space and conflicting manifest or block map names. Choose again retains the
 original catalog entry, including its size and digest. Cancelling leaves Windows
 untouched. A successful preview does not verify the signature or install the app.
+
+### Before reserving a remote device
+
+Confirm that the provider permits general Android application testing, has
+sufficient free minutes and provides an isolated session with reliable erasure.
+[Samsung's published US terms](https://developer.samsung.com/terms?location=us&version=8)
+restrict Remote Test Lab to applications designed solely for Samsung devices.
+This fork targets Android generally. Samsung also [warns about leftover data](https://developer.samsung.com/sdp/blog/en/2022/08/23/troubleshooting-common-issues-while-using-the-remote-test-lab-service).
+Do not place the private image on a shared device on the strength of a reservation.
+
+[Android Device Streaming](https://developer.android.com/studio/run/android-device-streaming)
+uses Android Studio, a Firebase project and an authenticated account with project
+permissions. The [Spark allowance](https://firebase.google.com/pricing) is 30 minutes
+per project per month. Check the remaining allowance before connecting. This is a
+different service from Test Lab batch tests. Use Return and Erase Device at the end.
+Provider erasure does not confer rights to transfer Windows or other packages.
+
+Within an approved session, before any transfer, run
+`python3 scripts/android_preflight.py --serial TARGET` with that session's
+explicit ADB target. The check reads API level, primary ABI, kernel architecture,
+page size and free bytes on /data. It does not enumerate targets, change settings
+or upload files. Exit 2 means the readings could not be verified. Exit 1 lists
+mismatches or a storage warning using the upper end of the README estimate
+(5 GB before import). Exit 0 indicates a candidate only. Confirm physical device
+provenance, child process behavior, application storage, rights and session limits
+separately. First exercise only the Android picker and synthetic fixtures.
