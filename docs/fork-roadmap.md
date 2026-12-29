@@ -38,7 +38,7 @@ For every retired endpoint, prefer recovering the existing Windows client with a
 
 ### Current implementation checkpoint
 
-The new Android settings importer accepts a user-chosen local package, checks basic container structure and extension, previews declared manifest identity, architecture, minimum OS targets and dependency names, enforces space and size limits, computes SHA-256, avoids replacing existing packages, and copies to Windows Downloads only after setup with Windows stopped. It does not extract executable package content, validate a publisher signature, resolve dependencies, activate licenses, or install software. MSIX and bundle container recognition does not mean the legacy OS supports every such package. Host tests use synthetic ZIP fixtures (not actual Windows packages); Android integration, guest installation and performance tests are pending. First-frame instrumentation records preparation/kernel time only, separates initial setup, and does not claim that first frame means an interactive shell. `scripts/boot_metrics.py` summarizes a previously captured log and has synthetic parser tests. No real timing data has been collected. `services/catalog` is the first replacement backend prototype and has local loopback HTTP tests. It has not been wired to the native Store or deployed externally.
+The new Android settings importer accepts a user-chosen local package, checks basic container structure and extension, previews declared manifest identity, architecture, minimum OS targets and dependency names, enforces space and size limits, computes SHA-256, avoids replacing existing packages, and copies to Windows Downloads only after setup with Windows stopped. It does not extract executable package content, validate a publisher signature, resolve dependencies, activate licenses, or install software. MSIX and bundle container recognition does not mean the legacy OS supports every such package. Host tests use synthetic ZIP fixtures (not actual Windows packages); the Android preview has been exercised and guest installation is pending. First-frame instrumentation records preparation/kernel time only, separates initial setup, and does not claim that first frame means an interactive shell. `scripts/boot_metrics.py` summarizes a previously captured log and has synthetic parser tests. Android phase timings are available below. `services/catalog` is the first replacement backend prototype and has local loopback HTTP tests. It has not been wired to the native Store or deployed externally.
 
 ### Cloud validation boundary
 
@@ -54,7 +54,7 @@ The Tests workflow runs the Rust crates, Java importer, boot parser and loopback
 
 The fork uses a separate Android identity and manual updates. See [build and signing notes](building.md).
 The optional [offline catalog](../services/catalog/README.md#offline-android-picker) checks a selected
-file against user-supplied metadata. It has synthetic host coverage. No native Store connection,
+file against user-supplied metadata. It has synthetic host and Android picker coverage. No native Store connection,
 package installation, Windows session, real account access or synchronization has been demonstrated.
 Read-only package review works independently of the drive. Copying still requires completed setup and shutdown.
 
@@ -111,3 +111,76 @@ Run `python3 services/interop/test_mail_preview.py` for the private socket-pair 
 mailbox. They verify the Python IMAP client exchange without a listening server. No live mailbox,
 Outlook integration, OAuth flow or Android consent screen is implemented. The explicit opt-in argument
 is a guard for a future caller, not a substitute for that consent screen.
+
+### Single-item Calendar and People projections
+
+The fixture command above runs two offline adapters in `services/interop/graph_preview.py`.
+Both require explicit approval and the selected record ID. The caller must bind the
+selection to its account and discard it on account change. The synthetic generator
+approves only its own constant test data. There is no production consent UI.
+
+| Graph v1.0 source for a future delegated caller | Minimum read scope | Fields to select |
+| --- | --- | --- |
+| [Get event](https://learn.microsoft.com/en-us/graph/api/event-get?view=graph-rest-1.0) | Calendars.ReadBasic | id,subject,start,end,type,isCancelled,isAllDay,recurrence |
+| [Get contact](https://learn.microsoft.com/en-us/graph/api/contact-get?view=graph-rest-1.0) | Contacts.Read | id,displayName,emailAddresses |
+
+These scopes can read more than one item. Request each separately after explaining
+the scope, use the default browser and a registered application, keep tokens on the
+host and recheck the selection before any handoff. Never forward a Graph response
+or online ID to Windows. No sign-in or live API call runs in these tests.
+
+- For Calendar, request UTC and compare start and end in the guest's local zone.
+  Only whole-second single appointments are supported. Reject all-day, cancelled,
+  recurring or ambiguous dates. A fresh local UID means repeated saves can duplicate
+  an appointment. Do not auto-save. Check that no invitation, alarm or attendee appears.
+- For People, compare the name and single email address in the original handler.
+  Multiple addresses require a future selection step. No telephone or photo is projected.
+- If a handler is missing or fields differ, record that result and cancel. Check the
+  documented API in the table above separately. A preview does not establish sync.
+
+### Installation and performance evidence
+
+On Android 12 under x86 translation, the [b6bbbdc build](https://github.com/jan-bures/WinDroid/actions/runs/52543314322)
+opened Test.tsv through Settings, listed Kit before Demo, matched Demo's digest and
+displayed both architecture and minimum-build warnings. A same-size changed ZIP
+produced the generic validation error. No drive was present on that test AVD.
+
+For an authorized guest after the owner completes setup, record these outcomes separately.
+
+1. Record OS build, package source, redistribution or private-use terms, digest, architecture
+   and dependency versions. Use a publisher-signed app with an offline feature and a valid
+   license. The synthetic ZIPs cannot serve as installed-app tests.
+2. With Windows shut down, confirm the copy. Verify the selected file in Downloads and
+   record any prerequisite files separately. This only tests staging.
+3. Open the file in Windows, record the native installer's publisher, applicability and
+   any error code. Stop on missing trust, license, permission or a new agreement. Use
+   only the normal installer. Confirm installation independently in the apps list.
+4. Offline, launch from that list, exercise the known local feature, close, shut down
+   cleanly and repeat after cold start. Record the first frame and responsive Start
+   separately, then check app persistence and removal. Use one session per drive.
+
+Run the Java commands from the Tests workflow's package import step for the bounded
+host profile. Two warmups precede seven measured samples with a 4 MiB payload and
+250 conflicting names. Staging includes hashing and manifest inspection. Placement
+includes the move within one filesystem. The probe checks the chosen path and every
+byte outside the timing window. It excludes picker latency, real flash and deployment.
+Timings are observations. CI gates correctness only.
+
+The [standard ARM64 Linux run](https://github.com/jan-bures/WinDroid/actions/runs/52548375827)
+provides native host coverage. It reported 4096-byte pages, no accessible KVM and no
+emulator on PATH. Google lists [Linux ARM hosts as unsupported for Android Studio](https://developer.android.com/studio/install).
+[Firebase Test Lab](https://firebase.google.com/docs/test-lab/usage-quotas-pricing)
+lists up to five physical runs a day on Spark, subject to availability. This would
+require an authorized project and uploads. No booking or transfer was made.
+Only consider synthetic APK tests there after verifying Android 12+, ARM64,
+4 KiB pages, data handling and available runtime. Keep private Windows files local.
+
+For a continuous sanitized Android threadtime capture, run
+`python3 scripts/boot_metrics.py path/to/log.txt`. The extra android_transitions
+section uses logcat wall time for adjacent state changes within the same PID.
+Exclude clock changes, mixed sessions and missing log sections. On the translated
+Android 12 run at b8fddc5, COPY to Limited took 212,198 ms and Starting to UNPACK
+took 108,381 ms. The intervening manual choice is excluded. Session logs state
+class changes, so a work type change during unpacking may go unreported. Do not
+interpret these intervals as decompressor throughput. A missing end marker yields
+no sample. First-frame timings still use the app's monotonic clock.

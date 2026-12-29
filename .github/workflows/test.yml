@@ -80,7 +80,9 @@ jobs:
       - name: Offline catalog selection and verified import
         run: python3 services/catalog/test_local.py
       - name: Synthetic client handoff files
-        run: python3 services/interop/test_fixtures.py
+        run: |
+          python3 services/interop/test_fixtures.py
+          python3 services/interop/test_graph_preview.py
       - name: Read-only IMAP preview with synthetic messages
         run: python3 services/interop/test_mail_preview.py
       - name: Nothing that must not be here

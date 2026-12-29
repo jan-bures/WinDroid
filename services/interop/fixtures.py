@@ -4,22 +4,23 @@ from email.message import EmailMessage
 from email.policy import SMTP
 from pathlib import Path
 
+from graph_preview import calendar_preview, contact_preview
+
 ADDRESS = "fixture@example.invalid"
-
-
-def lines(*fields):
-    return ("\r\n".join(fields) + "\r\n").encode("utf-8")
 
 
 def generate(folder):
     # New folder only. Never walk a user library or load an address book.
     folder.mkdir(mode=0o700)
-    card = lines("BEGIN:VCARD", "VERSION:4.0", "FN:Test Person", "N:Person;Test;;;",
-                 f"EMAIL:{ADDRESS}", "END:VCARD")
-    event = lines("BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//WinDroid Lab//Offline//EN",
-                  "BEGIN:VEVENT", "UID:offline-1@example.invalid", "DTSTAMP:20250101T000000Z",
-                  "DTSTART:20300102T150000Z", "DTEND:20300102T153000Z",
-                  "SUMMARY:Offline calendar check", "END:VEVENT", "END:VCALENDAR")
+    card = contact_preview({
+        "id": "test-contact", "displayName": "Test Person", "emailAddresses": [{"address": ADDRESS}]
+    }, approved_id="test-contact", consent=True)
+    event = calendar_preview({
+        "id": "test-event", "type": "singleInstance", "isAllDay": False, "isCancelled": False,
+        "subject": "Offline calendar check",
+        "start": {"dateTime": "2030-01-02T15:00:00.0000000", "timeZone": "UTC"},
+        "end": {"dateTime": "2030-01-02T15:30:00.0000000", "timeZone": "UTC"},
+    }, approved_id="test-event", consent=True)
     message = EmailMessage(policy=SMTP)
     message["From"] = ADDRESS
     message["To"] = "recipient@example.invalid"
