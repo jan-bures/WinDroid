@@ -74,7 +74,7 @@ different package identities or signing certificates, and non-increasing version
 install anything, authorize installation, handle key rotation or establish upgrade or data compatibility.
 Its synthetic test is `python3 scripts/check_apk_update.py --self-test`.
 
-The persistent signing lane should be a separate manually approved, non-publishing artifact operation:
+The persistent signing lane in `apk.yml` is a separate manually approved, non-publishing artifact operation:
 use reviewed inputs from the exact build, isolated key storage, a pinned public certificate digest, a
 higher versionCode and no silent fallback to a disposable key. Do not expose the persistent signing
 key to pull-request code or use release tags just to obtain test builds. Before using it on a live
@@ -99,3 +99,40 @@ gh secret set ANDROID_KEYSTORE_PASSWORD < password
 
 To release a version: raise `versionCode` and `versionName` in `app/build.gradle.kts`, write it into [CHANGELOG.md](../CHANGELOG.md),
 then `git tag v0.7.3 && git push origin v0.7.3`.
+
+
+### Activate the persistent Lab signing lane
+
+Only a repository administrator should perform these settings. Do not start the
+persistent workflow until **all** environment protections are configured.
+
+1. Create the GitHub Actions environment `windroid-lab-signing` with selected
+   deployment branches allowing the exact `archive-import-foundation` branch
+   only, no tags or PR merge refs. Require an owner review of the workflow run
+   and its exact commit before the signing job can access the environment.
+   Do not add these secrets at repository scope. Review any future change to
+   the deployment branch or signer job before permitting it to use the key.
+2. Generate a dedicated long-lived PKCS#12 Android signing key with alias
+   `windroid`; securely retain a recoverable encrypted backup and its password.
+   Store the base64-encoded keystore and the password as environment secrets
+   `WINDROID_LAB_KEYSTORE_B64` and `WINDROID_LAB_KEYSTORE_PASSWORD`. Set the
+   environment variable `WINDROID_LAB_CERT_SHA256` to the lowercase SHA-256
+   digest (64 hex characters) of the public certificate. Never upload the
+   keystore as an Actions artifact or commit it; never use the release key.
+3. Manually run the existing APK workflow for the reviewed branch with
+   `persistent_lab_signing=true` and an explicitly increasing `lab_version_code`
+   greater than 16. The normal PR build does not use this key. The isolated
+   signing job does not check out the repo or execute its build scripts.
+   It verifies the input artifact's APK identity, version and digest, signs,
+   verifies the signed certificate against the pinned fingerprint, and uploads
+   only the signed APK, artifact digest and public identity metadata.
+   There is no release, tag, or in-app feed mutation.
+4. Produce two approved signed artifacts with successive version codes.
+   Run the compatibility preflight against those two APKs, confirm the
+   identical pinned signer, then test in-place upgrade on a disposable device
+   install before migrating the existing Fold installation. A successful
+   signature check neither establishes a safe Windows-drive migration nor
+   proves native guest reflow.
+
+GitHub environment protection and signing secret provisioning are administrative
+operations, not part of PR CI. The normal build route remains disposable.
