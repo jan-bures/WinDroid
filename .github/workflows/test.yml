@@ -68,8 +68,9 @@ jobs:
           git ls-files '*.py' | xargs python3 -m py_compile
       - name: Package import host tests
         run: |
-          javac -d "$RUNNER_TEMP/package-import" app/src/main/java/run/w10m/app/PackageImport.java app/tests/PackageImportTest.java
+          javac -d "$RUNNER_TEMP/package-import" app/src/main/java/run/w10m/app/PackageImport.java app/tests/PackageImportTest.java app/tests/ImportProfile.java
           java -cp "$RUNNER_TEMP/package-import" run.w10m.app.PackageImportTest
+          java -cp "$RUNNER_TEMP/package-import" run.w10m.app.ImportProfile
       - name: Boot metric parser
         run: python3 scripts/test_boot_metrics.py
       - name: Local replacement catalog tests

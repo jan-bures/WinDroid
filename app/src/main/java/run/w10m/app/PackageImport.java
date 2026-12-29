@@ -217,8 +217,20 @@ public final class PackageImport {
         }
         String name = packageName(staged.name());
         int dot = name.lastIndexOf('.');
+        // Preserve the cheap no-conflict path. After repeated collisions, index only the
+        // bounded set of possible names, even in a very large Downloads folder.
+        java.util.Set<String> available = new java.util.TreeSet<>(String.CASE_INSENSITIVE_ORDER);
+        String base = name.substring(0, dot), extension = name.substring(dot);
         for (int i = 0; i < 1000; i++) {
-            String candidate = i == 0 ? name : name.substring(0, dot) + " (" + i + ")" + name.substring(dot);
+            String candidate = i == 0 ? name : base + " (" + i + ")" + extension;
+            if (i == 4) {
+                for (int n = i; n < 1000; n++) available.add(base + " (" + n + ")" + extension);
+                try (var names = Files.newDirectoryStream(folder)) {
+                    for (Path child : names) available.remove(child.getFileName().toString());
+                }
+            }
+            if (i >= 4 && !available.contains(candidate)) continue;
+            // Check again in case a file arrived since the scan.
             boolean taken = false;
             try (var names = Files.newDirectoryStream(folder)) {
                 for (Path child : names) if (child.getFileName().toString().equalsIgnoreCase(candidate)) { taken = true; break; }
