@@ -77,6 +77,10 @@ jobs:
           java -cp "$RUNNER_TEMP/display-geometry" run.w10m.app.DisplayGeometryTest
       - name: APK update compatibility preflight
         run: python3 scripts/check_apk_update.py --self-test
+      - name: Virtual panel mode serialization
+        run: |
+          c++ -std=c++17 -Wall -Wextra -Werror kernel/tests/panel_mode_host.cpp -o "$RUNNER_TEMP/panel-mode"
+          "$RUNNER_TEMP/panel-mode"
       - name: Boot metric parser
         run: python3 scripts/test_boot_metrics.py
       - name: Android preflight with synthetic readings

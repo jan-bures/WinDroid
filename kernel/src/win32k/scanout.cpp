@@ -20,6 +20,7 @@
 #include "draw.hpp"
 #include "dxgk.hpp"
 #include "host.hpp"
+#include "panel_mode.hpp"
 #include "session.hpp"
 #include "win32k.hpp"
 #include "window.hpp"
@@ -270,7 +271,7 @@ NTSYS(NtGdiDdDDIGetYieldPercentage) {
 NTSYS(NtGdiDdDDIGetDisplayModeList) {
     u64 p = c.arg(0);
     if (!p || !is_adapter(*gp<u32>(p)) || gp<u32>(p)[1] != 0) return st::INVALID_PARAMETER;
-    constexpr u32 kModes = 1, kA8R8G8B8 = 21, kProgressive = 1, kIdentity = 1, kValidatedAgainstMonitor = 1;
+    constexpr u32 kModes = 1;
     u64 list = *gp<u64>(p + 8);
     u32& count = *gp<u32>(p + 0x10);
     if (!list) {
@@ -282,9 +283,8 @@ NTSYS(NtGdiDdDDIGetDisplayModeList) {
         return st::BUFFER_TOO_SMALL;
     }
     u32* m = gp<u32>(list);
-    const u32 mode[11] = {u32(screen_w()), u32(screen_h()), kA8R8G8B8, u32(kRate), u32(kRate), 1, kProgressive, kIdentity, 0,
-                          kValidatedAgainstMonitor, 0};
-    std::copy(mode, mode + 11, m);
+    const auto mode = current_panel_mode().enumeration();
+    std::copy(mode.begin(), mode.end(), m);
     count = kModes;
     return st::SUCCESS;
 }

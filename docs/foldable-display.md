@@ -52,3 +52,7 @@ a new viewport:
 No resize behavior was changed by this audit. Actual Mobile shell resource
 availability, display-change notifications, compositor reallocation and
 round-trip physical reflow still require separate evidence.
+
+### Narrow mode-reporting foundation
+
+The virtual panel now reports source, target, preferred and DXGI mode-list dimensions from a live screen snapshot taken under the same user lock used by `arrange` and `resize_screen`. The one advertised mode remains 60 Hz; the default startup size is still 1440×2560. A native-host C++ compile-time matrix checks the serialized fields for synthetic cover, inner, default and rotated sizes. This does not execute the Windows calls, prove compositor reallocation, or resolve missing UIX resources. The next guest test should assert all mode-reporting APIs agree with the first fresh full frame after a mode switch, before attempting the Mobile shell round trip.

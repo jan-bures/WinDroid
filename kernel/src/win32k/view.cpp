@@ -9,12 +9,18 @@
 #include "../nls.hpp"
 #include "draw.hpp"
 #include "host.hpp"
+#include "panel_mode.hpp"
 #include "window.hpp"
 
 namespace pn::win32k {
 
 i32 screen_w() { return display().w; }
 i32 screen_h() { return display().h; }
+
+PanelMode current_panel_mode() {
+    UserGuard guard;
+    return {static_cast<u32>(screen_w()), static_cast<u32>(screen_h())};
+}
 
 // ---- the size of the screen ---------------------------------------------------------------
 

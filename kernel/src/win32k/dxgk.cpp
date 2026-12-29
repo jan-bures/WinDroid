@@ -27,6 +27,7 @@
 #include "draw.hpp"
 #include "internal.hpp"
 #include "panel.hpp"
+#include "panel_mode.hpp"
 #include "win32k.hpp"
 #include "window.hpp"
 
@@ -289,11 +290,10 @@ NTSYS(NtGdiDdDDIQueryAdapterInfo) {
 constexpr u32 kInternal = 0x80000000;  // DISPLAYCONFIG_OUTPUT_TECHNOLOGY_INTERNAL: the panel of the device
 
 // DISPLAYCONFIG_VIDEO_SIGNAL_INFO {pixel rate, lines and pictures in a second, visible and total size, standard, line order}
-static void describe_signal(u64 p) {
-    const u32 w = g_config.screen_w, h = g_config.screen_h;
-    *gp<u64>(p) = u64(w) * h * 60;
-    const u32 rest[10] = {h * 60, 1, 60, 1, w, h, w, h, 255 /* some other standard */, 1 /* progressive */};
-    std::memcpy(gp<void>(p + 8), rest, sizeof rest);
+static void describe_signal(u64 p, PanelMode mode) {
+    *gp<u64>(p) = mode.pixel_rate();
+    const auto rest = mode.signal();
+    std::memcpy(gp<void>(p + 8), rest.data(), rest.size() * sizeof(rest[0]));
 }
 
 // One of QDC_ALL_PATHS 1, _ONLY_ACTIVE_PATHS 2, _DATABASE_CURRENT 4, perhaps with _VIRTUAL_MODE_AWARE 0x10
@@ -326,10 +326,11 @@ NTSYS(NtUserQueryDisplayConfig) {
                           1 /* active */};
     std::memcpy(gp<void>(paths), path, sizeof path);
     // DISPLAYCONFIG_MODE_INFO {source 1 or target 2, id, LUID, the mode}
-    const u32 source[16] = {1, 0, luid, kLuidHigh, u32(g_config.screen_w), u32(g_config.screen_h), 4 /* 32 bits */}, target[4] = {2, 0, luid, kLuidHigh};
+    const auto mode = current_panel_mode();
+    const u32 source[16] = {1, 0, luid, kLuidHigh, mode.width, mode.height, 4 /* 32 bits */}, target[4] = {2, 0, luid, kLuidHigh};
     std::memcpy(gp<void>(modes), source, sizeof source);
     std::memcpy(gp<void>(modes + 0x40), target, sizeof target);
-    describe_signal(modes + 0x50);
+    describe_signal(modes + 0x50, mode);
     if (topology) *gp<u32>(topology) = 1;  // DISPLAYCONFIG_TOPOLOGY_INTERNAL
     return st::SUCCESS;
 }
@@ -365,12 +366,14 @@ NTSYS(NtUserDisplayConfigGetDeviceInfo) {
         put(p + 0x24, u"PocketNT Display");
         put(p + 0xA4, kMonitorInterface);
         return st::SUCCESS;
-    case 3:  // GET_TARGET_PREFERRED_MODE {width, height, its signal}
+    case 3: {  // GET_TARGET_PREFERRED_MODE: the virtual panel advertises only its current mode.
         if (size < 0x50) return st::INVALID_PARAMETER;
-        *gp<u32>(p + 0x14) = static_cast<u32>(g_config.screen_w);
-        *gp<u32>(p + 0x18) = static_cast<u32>(g_config.screen_h);
-        describe_signal(p + 0x20);
+        const auto mode = current_panel_mode();
+        *gp<u32>(p + 0x14) = mode.width;
+        *gp<u32>(p + 0x18) = mode.height;
+        describe_signal(p + 0x20, mode);
         return st::SUCCESS;
+    }
     case 6:  // GET_TARGET_BASE_TYPE: what the technology is without wires and docks between
         if (size < 0x18) return st::INVALID_PARAMETER;
         *gp<u32>(p + 0x14) = kInternal;
@@ -392,11 +395,12 @@ NTSYS(NtUserDisplayConfigGetDeviceInfo) {
         std::memset(gp<void>(p + 0x14), 0, size - 0x14);
         describe_adapters(p, gpu);
         if (*gp<i32>(p + 0x10) < 0) return st::SUCCESS;  // no source: only the adapter is wanted
-        gp<i32>(p + 0x66C)[2] = g_config.screen_w;       // where it is on the desktop
-        gp<i32>(p + 0x66C)[3] = g_config.screen_h;
+        const auto mode = current_panel_mode();
+        gp<i32>(p + 0x66C)[2] = static_cast<i32>(mode.width);  // where it is on the desktop
+        gp<i32>(p + 0x66C)[3] = static_cast<i32>(mode.height);
         put(p + 0x67C, u"\\\\.\\DISPLAY1");
-        *gp<u32>(p + 0x784) = static_cast<u32>(g_config.screen_w);
-        *gp<u32>(p + 0x788) = static_cast<u32>(g_config.screen_h);
+        *gp<u32>(p + 0x784) = mode.width;
+        *gp<u32>(p + 0x788) = mode.height;
         *gp<u32>(p + 0x790) = 60;  // refreshed so often in a second,
         *gp<u32>(p + 0x794) = 1;
         *gp<u32>(p + 0x798) = 1;  // not rotated,
