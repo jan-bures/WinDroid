@@ -89,3 +89,33 @@ jobs:
         run: python3 services/interop/test_mail_preview.py
       - name: Nothing that must not be here
         run: scripts/check_tree.py
+
+  readiness:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Build isolated Android instrumentation pair without guest assets
+        run: |
+          app/gradlew -p lab --no-daemon assembleDebug assembleDebugAndroidTest
+          mkdir probe
+          cp lab/build/outputs/apk/debug/*.apk probe/app.apk
+          cp lab/build/outputs/apk/androidTest/debug/*.apk probe/test.apk
+          cd probe
+          for apk in app.apk test.apk; do
+            unzip -Z1 "$apk" > "$RUNNER_TEMP/entries"
+            if grep -Ei '^(lib/|assets/overlay/)|\.(w10p|cab|dll|exe|appx|msix)$' "$RUNNER_TEMP/entries"; then exit 1; fi
+            "$ANDROID_HOME/build-tools/36.0.0/aapt2" dump permissions "$apk" > "$RUNNER_TEMP/permissions"
+            if grep -E 'android.permission.(INTERNET|READ_EXTERNAL_STORAGE|MANAGE_EXTERNAL_STORAGE)' "$RUNNER_TEMP/permissions"; then exit 1; fi
+            "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify "$apk"
+          done
+          sha256sum app.apk test.apk > SHA256SUMS
+      - uses: actions/upload-artifact@v7
+        with:
+          name: synthetic-readiness
+          path: probe/
+          if-no-files-found: error
