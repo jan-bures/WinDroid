@@ -498,9 +498,17 @@ class SettingsActivity : Activity() {
                     onSuccess = { showReview(it, entry != null) },
                     onFailure = {
                         showWindows()
-                        val message = if (entry == null) getString(R.string.packages_failed, it.message.orEmpty())
-                            else getString(R.string.catalog_mismatch)
-                        packageMessage(message)
+                        val message = when ((it as? PackageImport.Rejected)?.issue) {
+                            PackageImport.Issue.SIZE -> R.string.package_size_error
+                            PackageImport.Issue.DIGEST -> R.string.package_digest_error
+                            PackageImport.Issue.SPACE -> R.string.package_space_error
+                            PackageImport.Issue.AMBIGUOUS -> R.string.package_metadata_error
+                            null -> R.string.package_read_error
+                        }
+                        // A retry must keep the original catalog constraints.
+                        ask(R.string.packages_title, getString(message), R.string.package_retry) {
+                            if (entry == null) pickPackage() else pickPackage(IMPORT_SELECTED, entry)
+                        }
                     }
                 )
             }

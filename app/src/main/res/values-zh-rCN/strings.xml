@@ -61,6 +61,7 @@
     <string name="ended_forbidden">Android 禁止了内核使用的一个系统调用（SIGSYS）。</string>
     <string name="restarts_often">Windows 连续多次重新启动。</string>
     <string name="ended_code">内核以代码 %1$d 结束。</string>
+    <string name="ended_segv">内核以代码 %1$d (SIGSEGV) 停止。若再次出现，请保留驱动器并查看日志。重试前，请确认使用原生 ARM64 Android 且内存页大小为 4 KiB。</string>
     <string name="ended_limit">被 Android 结束（SIGKILL），很可能是因为子进程超过了 32 个。点“重试”可以查看如何解除这个限制。</string>
     <string name="limit_title">启动 Windows 之前，先改一项设置</string>
     <string name="limit_why">Windows 需要很多进程。子进程超过 32 个时，Android 会结束它们，整个 Windows 也会随之停止。只有你能在 Android 设置里解除这个限制。</string>
@@ -176,7 +177,12 @@
     <string name="catalog_pick">打开本地目录</string>
     <string name="catalog_error">请选择有效的 WinDroid Lab 导出目录并重新选择条目。</string>
     <string name="catalog_confirm">%1$s · %2$s\n建议的依赖项导入顺序：%3$s\nSHA-256：%4$s\n\n请选择匹配的本地安装包。仅使用可信目录。摘要匹配不能证明发布者身份或兼容性。依赖项需单独导入。</string>
-    <string name="catalog_mismatch">请检查安装包格式、目录摘要、文件大小和可用空间。</string>
+    <string name="package_size_error">文件大小与所选目录条目不符。请检查版本并选择完整的安装包。</string>
+    <string name="package_digest_error">SHA-256 与所选目录条目不符。未复制任何文件。请确认来源并选择匹配的可信文件。</string>
+    <string name="package_space_error">请释放 Android 存储空间后重新选择安装包。WinDroid Lab 会预留 256 MiB。</string>
+    <string name="package_metadata_error">安装包清单或块映射存在冲突。请选择发布者提供的完整安装包。</string>
+    <string name="package_read_error">无法读取安装包。请选择包含有效清单和块映射、大小不超过 2 GiB 的本地 AppX 或 MSIX 文件或捆绑包。</string>
+    <string name="package_retry">重新选择</string>
     <string name="review_ready">复制前请检查清单和摘要。仍需由 Windows 验证并安装此包。</string>
     <string name="review_only">仅供预览，尚未复制到 Windows。请先完成设置并关机。发布者和兼容性未经验证。</string>
     <string name="review_matched">大小和 SHA-256 与所选目录条目一致。</string>

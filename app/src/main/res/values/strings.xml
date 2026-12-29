@@ -62,6 +62,7 @@
     <string name="ended_forbidden">Android forbids a system call that the kernel uses (SIGSYS).</string>
     <string name="restarts_often">Windows has restarted several times in a row.</string>
     <string name="ended_code">The kernel ended with code %1$d.</string>
+    <string name="ended_segv">The kernel stopped with code %1$d (SIGSEGV). If this repeats, keep the drive and review the logs. Check for native ARM64 Android with 4 KiB pages before retrying.</string>
     <string name="ended_limit">Android ended it (SIGKILL), most likely because there were more than 32 child processes. “Try again” shows how to lift that limit.</string>
     <string name="limit_title">One setting before Windows starts</string>
     <string name="limit_why">Windows has many processes. Android ends an app’s child processes beyond 32, and all of Windows with them, unless you allow more. Only you can do that, in Android’s settings.</string>
@@ -177,7 +178,12 @@
     <string name="catalog_pick">Open local catalog</string>
     <string name="catalog_error">Choose a valid WinDroid Lab catalog export and select the entry again.</string>
     <string name="catalog_confirm">%1$s · %2$s\nSuggested prerequisite order: %3$s\nSHA-256: %4$s\n\nChoose the matching local package. Only use a trusted catalog. A matching digest does not establish publisher identity or compatibility. Dependencies must be imported separately.</string>
-    <string name="catalog_mismatch">Check the package format, catalog digest, file size and available storage.</string>
+    <string name="package_size_error">File size differs from the selected catalog entry. Check the version and choose a complete package.</string>
+    <string name="package_digest_error">SHA-256 differs from the selected catalog entry. Nothing was copied. Check the source and choose a trusted matching file.</string>
+    <string name="package_space_error">Free up storage on Android, then select the package again. WinDroid Lab keeps 256 MiB free.</string>
+    <string name="package_metadata_error">Conflicting manifest or block map entries. Choose an intact package from the publisher.</string>
+    <string name="package_read_error">Cannot read this package. Choose a local AppX or MSIX file or bundle up to 2 GiB with a valid manifest and block map.</string>
+    <string name="package_retry">Choose again</string>
     <string name="review_ready">Check the manifest and digest before copying. Windows still needs to verify and install the package.</string>
     <string name="review_only">Preview only. Nothing copied to Windows. Finish setup and turn off Windows before copying. Publisher and compatibility are unverified.</string>
     <string name="review_matched">Size and SHA-256 match the selected catalog entry.</string>

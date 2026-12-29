@@ -55,7 +55,9 @@ public class LocalCatalogTest {
                                       Arrays.copyOf(bytes, bytes.length + 1)}) {
             try (var stage = selected.stage(new ByteArrayInputStream(bad), "Sample.appx", cache)) {
                 throw new AssertionError("accepted changed package");
-            } catch (IOException expected) { }
+            } catch (PackageImport.Rejected rejected) {
+                check(rejected.issue == (bad == changed ? PackageImport.Issue.DIGEST : PackageImport.Issue.SIZE));
+            }
             try (var files = Files.list(cache)) { check(files.count() == 0); }
         }
         try (var stage = selected.stage(new ByteArrayInputStream(bytes), "Sample.appx", cache)) {

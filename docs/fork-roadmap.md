@@ -258,3 +258,33 @@ have a 60-minute test limit and physical devices have a 45-minute limit.
 Neither a suitable page size nor guest execution is established there.
 No private image transfer, external project or device reservation is authorized
 by this test plan.
+
+### Crash comparison and recovery
+
+The kernel Git tree at the [upstream base](https://github.com/WindySha/WinDroid/tree/50ff5caa35ca81702592876614b41fa52eac3f2b/kernel)
+and b8fddc5 was identical (`f4eeff66c27156fb10eecf57083964bf604bf929`).
+The kernel depends on native ARM64 register contexts and signal handling in
+`kernel/src/thread.hpp` and `kernel/src/trap.cpp`. The two Android crash records
+showed an x86_64 translation runner, SI_KERNEL, SIGSEGV and one anonymous
+frame each at relative PC 0xa588e. There is no resolved ARM64 frame or
+evidence identifying a specific source fix. An identical source tree leaves
+build differences, runtime differences and an upstream defect possible.
+
+An independent attempt with the official Android 12 default arm64-v8a r03
+image passed the SDK repository checksum. Emulator 37.3.10 rejected the
+arm64 AVD on this x86_64 host before Android started, including with software
+TCG enabled. No private Windows data was provided to this AVD.
+
+On any future approved native lane, first record the ABI, page size, Android
+version, normal child process policy and available storage using synthetic data.
+Require private storage, no shared artifacts or remote recording of the image,
+and a way to shut down cleanly and retain one isolated drive across launches.
+Only after separate authorization for that environment should a clean image
+be tested. Earlier builds included an inherited Xbox resource edit at startup.
+The fork now leaves that signed configuration alone. The earlier drive cannot
+be assumed pristine. Preserve it for diagnosis only.
+
+The local package picker now distinguishes size and SHA-256 mismatches, low
+space and conflicting manifest or block map names. Choose again retains the
+original catalog entry, including its size and digest. Cancelling leaves Windows
+untouched. A successful preview does not verify the signature or install the app.

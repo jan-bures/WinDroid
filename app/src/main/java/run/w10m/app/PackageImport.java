@@ -23,6 +23,16 @@ public final class PackageImport {
 
     private PackageImport() {}
 
+    public enum Issue { SIZE, DIGEST, SPACE, AMBIGUOUS }
+
+    public static final class Rejected extends IOException {
+        public final Issue issue;
+        private Rejected(Issue issue, String message) {
+            super(message);
+            this.issue = issue;
+        }
+    }
+
     public enum Warning { X86_ONLY, OTHER_DEVICE_FAMILY, NEWER_BUILD, BUNDLE }
 
     public static final class Staged implements AutoCloseable {
@@ -69,27 +79,40 @@ public final class PackageImport {
             // Android 12 throws UnsupportedOperationException from Files.getFileStore.
             long limit = Math.min(Math.min(size, MAX_BYTES), cache.toFile().getUsableSpace() - RESERVE);
             if (limit <= 0 || (expected != null && size > limit))
-                throw new IOException("Package is too large or storage is low");
+                throw new Rejected(Issue.SPACE, "Not enough space for the package");
             long total = 0;
             try (OutputStream out = Files.newOutputStream(temporary)) {
                 byte[] buffer = new byte[128 * 1024];
                 for (int n; (n = input.read(buffer)) != -1;) {
                     total += n;
-                    if (total > limit) throw new IOException("Package is too large or storage is low");
+                    if (expected != null && total > size) throw new Rejected(Issue.SIZE, "Package exceeds catalog size");
+                    if (total > MAX_BYTES) throw new IOException("Package exceeds 2 GiB");
+                    if (total > limit) throw new Rejected(Issue.SPACE, "Not enough space for the package");
                     out.write(buffer, 0, n);
                     hash.update(buffer, 0, n);
                 }
             }
             String digest = hex(hash.digest());
-            if (expected != null && (total != size || !expected.equals(digest)))
-                throw new IOException("Package content does not match selection");
+            if (expected != null && total != size) throw new Rejected(Issue.SIZE, "Package shorter than catalog size");
+            if (expected != null && !expected.equals(digest)) throw new Rejected(Issue.DIGEST, "Package SHA-256 mismatch");
             String lower = name.toLowerCase(Locale.ROOT);
             String manifest = lower.endsWith("bundle") ? "AppxMetadata/AppxBundleManifest.xml" : "AppxManifest.xml";
             String summary;
             List<Warning> warnings = new ArrayList<>();
             try (ZipFile zip = new ZipFile(temporary.toFile())) {
+                // Do not let ZIP entry order choose which metadata is shown for a Windows path.
+                int manifests = 0, maps = 0;
+                var entries = zip.entries();
+                while (entries.hasMoreElements()) {
+                    String path = entries.nextElement().getName().replace('\\', '/');
+                    if (path.equalsIgnoreCase(manifest)) manifests++;
+                    if (path.equalsIgnoreCase("AppxBlockMap.xml")) maps++;
+                    if (manifests > 1 || maps > 1)
+                        throw new Rejected(Issue.AMBIGUOUS, "Conflicting package metadata");
+                }
                 var entry = zip.getEntry(manifest);
-                if (entry == null || entry.isDirectory() || entry.getSize() <= 0 || entry.getSize() > (1 << 20) || zip.getEntry("AppxBlockMap.xml") == null)
+                var map = zip.getEntry("AppxBlockMap.xml");
+                if (entry == null || entry.isDirectory() || entry.getSize() <= 0 || entry.getSize() > (1 << 20) || map == null || map.isDirectory() || map.getSize() <= 0)
                     throw new IOException("Not a recognized Windows package");
                 try (InputStream manifestIn = zip.getInputStream(entry)) {
                     summary = inspectManifest(manifestIn, lower.endsWith("bundle"), warnings);

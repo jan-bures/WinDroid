@@ -476,6 +476,7 @@ class Windows(private val context: Context) {
     fun why(code: Int): String = when (code) {
         128 + OsConstants.SIGKILL -> context.getString(if (limit.lifted()) R.string.ended_killed else R.string.ended_limit)
         128 + OsConstants.SIGSYS -> context.getString(R.string.ended_forbidden)
+        128 + OsConstants.SIGSEGV -> context.getString(R.string.ended_segv, code)
         else -> context.getString(R.string.ended_code, code)
     } + "\n\n" + tail(kernelLog, 600)
 

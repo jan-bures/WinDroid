@@ -8,7 +8,7 @@ import java.util.HexFormat;
 
 public class PackageImportTest {
     private static void check(boolean ok) { if (!ok) throw new AssertionError(); }
-    private static byte[] zip(String manifest) throws Exception {
+    private static byte[] zip(String manifest, String... extra) throws Exception {
         var out = new ByteArrayOutputStream();
         try (var zip = new ZipOutputStream(out)) {
             for (String entry : new String[]{manifest, "AppxBlockMap.xml"}) {
@@ -18,6 +18,11 @@ public class PackageImportTest {
                         "<Package xmlns='urn:test'><Identity Name='Sample' Version='1.0.0.0' ProcessorArchitecture='arm64'/><Dependencies><TargetDeviceFamily Name='Windows.Mobile' MinVersion='10.0.15254.0'/><PackageDependency Name='Test.Framework' MinVersion='2.0.0.0'/></Dependencies></Package>";
                     zip.write(xml.getBytes(java.nio.charset.StandardCharsets.UTF_8));
                 } else zip.write(1);
+                zip.closeEntry();
+            }
+            for (String alias : extra) {
+                zip.putNextEntry(new ZipEntry(alias));
+                zip.write(1);
                 zip.closeEntry();
             }
         }
@@ -47,6 +52,17 @@ public class PackageImportTest {
                 "<TargetDeviceFamily Name='Windows.Mobile' MinVersion='10.0.15254.1'/></Package>").getBytes()), false, warnings);
             check(warnings.isEmpty());
             var bytes = zip("AppxManifest.xml");
+            for (String alias : new String[]{"APPXMANIFEST.XML", "appxblockmap.xml", "AppxMetadata\\AppxBundleManifest.xml"}) {
+                boolean bundle = alias.contains("Bundle");
+                String key = bundle ? "AppxMetadata/AppxBundleManifest.xml" : "AppxManifest.xml";
+                try (var stage = PackageImport.stage(new ByteArrayInputStream(zip(key, alias)),
+                        bundle ? "Game.appxbundle" : "Game.appx", cache)) {
+                    throw new AssertionError("ambiguous metadata accepted");
+                } catch (PackageImport.Rejected rejected) {
+                    check(rejected.issue == PackageImport.Issue.AMBIGUOUS);
+                }
+                try (var files = Files.list(cache)) { check(files.count() == 0); }
+            }
             for (int i = 0; i < 2; i++) try (var staged = PackageImport.stage(new ByteArrayInputStream(bytes), i == 0 ? "Game.appx" : "game.APPX", cache)) {
                 check(staged.summary().contains("Architecture: arm64") && staged.summary().contains("Test.Framework · 2.0.0.0"));
                 check(staged.sha256().equals(HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes))));

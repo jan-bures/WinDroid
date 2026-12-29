@@ -93,7 +93,7 @@ class CatalogImportTest(unittest.TestCase):
             handler.end_headers()
             handler.wfile.write(data)
         self.server.RequestHandlerClass.do_GET = respond
-        self.assertIn("Package content does not match selection", self.run_client().stderr)
+        self.assertIn("Package SHA-256 mismatch", self.run_client().stderr)
         self.assertEqual(list(self.downloads.iterdir()), [])
 
 
