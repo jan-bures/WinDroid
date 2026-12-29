@@ -51,6 +51,16 @@ class OfflineTest(unittest.TestCase):
         subprocess.run(["java", "-cp", self.root, "run.w10m.app.LocalCatalogTest", self.root],
                        check=True, timeout=15)
 
+    def test_picker_fixtures(self):
+        folder = self.root / "picker"
+        subprocess.run([sys.executable, ROOT / "services/catalog/fixtures.py", folder], check=True, timeout=5)
+        catalog = Catalog(folder, folder / "index.json")
+        self.assertEqual(catalog.list()["packages"][0]["dependencies"], ["Kit"])
+        self.assertEqual(len((folder / "Test.tsv").read_text().splitlines()), 3)
+        for package in folder.glob("*.appx"):
+            with zipfile.ZipFile(package) as archive:
+                self.assertEqual(archive.namelist(), ["AppxManifest.xml", "AppxBlockMap.xml"])
+
     def test_invalid_export(self):
         for title in ("tab\there", "line\nbreak", "hidden\u202e"):
             self.rows[0]["title"] = title

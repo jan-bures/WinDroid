@@ -66,7 +66,10 @@ public final class PackageImport {
             MessageDigest hash;
             try { hash = MessageDigest.getInstance("SHA-256"); }
             catch (NoSuchAlgorithmException e) { throw new IOException(e); }
-            long limit = Math.min(Math.min(size, MAX_BYTES), Files.getFileStore(cache).getUsableSpace() - RESERVE);
+            // Android 12 throws UnsupportedOperationException from Files.getFileStore.
+            long limit = Math.min(Math.min(size, MAX_BYTES), cache.toFile().getUsableSpace() - RESERVE);
+            if (limit <= 0 || (expected != null && size > limit))
+                throw new IOException("Package is too large or storage is low");
             long total = 0;
             try (OutputStream out = Files.newOutputStream(temporary)) {
                 byte[] buffer = new byte[128 * 1024];

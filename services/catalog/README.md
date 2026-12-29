@@ -78,3 +78,19 @@ Downloads** to place one reviewed package. Windows still handles trust and insta
 The HTTP adapter above is only exercised by host tests. Android never starts or queries the service.
 
 Run `python3 services/catalog/test_local.py` to exercise export and Java import with synthetic data.
+
+## Reproduce the Android 12 picker test
+
+Run `python3 services/catalog/fixtures.py /tmp/new-picker-test` on the test host and copy only
+`Test.tsv`, `Kit.appx` and `Demo.appx` into Downloads on a disposable test AVD. The packages
+contain two XML files each and no executable content. Do not install them.
+
+1. Open WinDroid Lab Settings on an empty drive. Choose **Open local catalog** and select `Test.tsv`.
+2. Confirm Kit appears before Demo. Choose Demo. Its prerequisite should be Kit.
+3. Choose **Review app package** and select `Demo.appx`. Expect a digest match, the x64 and
+   newer-build warnings and a read-only preview. Copy must be unavailable.
+4. Dismiss the preview. Repeat with Demo selected but choose `Kit.appx` in the file picker.
+   Expect rejection. Test **Review app package** directly with `Kit.appx` to exercise unpinned review.
+
+Desktop Java can support filesystem queries that throw on Android. Exercise the actual picker on
+API 31 whenever changing the storage path.
