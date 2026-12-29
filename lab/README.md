@@ -76,8 +76,10 @@ synthetic pair from the same run. No Windows image, WinDroid APK or user input
 belongs in this job. Runner capacity can prevent the job from starting.
 An empty step list with a runner allocation error provides no device evidence.
 
-The script requests the API 31 Arm AOSP image using the existing SDK licenses
-and stops if it is unavailable. It uses Google's [software emulation diagnostic
+The script uses the existing SDK licenses. It tries Google's preview emulator
+with the API 37.0 Arm AOSP image. If the preview emulator is unavailable it
+tries the classic API 31 configuration with hardware acceleration explicitly
+off. It stops if its chosen image is unavailable. It uses Google's [software emulation diagnostic
 mode](https://developer.android.com/studio/run/emulator-commandline) with a
 15-minute Android startup budget. Google labels this mode unsupported.
 A successful run should show the Android boot time, guest characteristics

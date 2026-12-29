@@ -6,12 +6,24 @@ set -euo pipefail
 cd "$RUNNER_TEMP/pair"
 shasum -a 256 -c SHA256SUMS
 export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
-emulator -version
-image='system-images;android-31;default;arm64-v8a'
-# Only already licensed components. Never answer a license prompt.
-sdkmanager "$image" </dev/null > "$RUNNER_TEMP/sdk.log" || { tail -n 4 "$RUNNER_TEMP/sdk.log"; exit 1; }
-[[ -f "$ANDROID_HOME/system-images/android-31/default/arm64-v8a/system.img" ]] || {
-    echo 'API 31 Arm image unavailable with existing SDK licenses'; exit 1;
+# The classic launcher still requested Apple's hypervisor with -accel off.
+# Use Google's separate QEMU 11 package only under existing runner licenses.
+sdkmanager --channel=2 'emulators;latest' </dev/null > "$RUNNER_TEMP/sdk.log" || true
+if [[ -x "$ANDROID_HOME/emulators/latest/emulator" ]]; then
+    launcher="$ANDROID_HOME/emulators/latest/emulator"
+    api=37.0
+    graphics=(-gpu lavapipe)
+else
+    echo "Preview unavailable, trying classic software mode"
+    launcher="$ANDROID_HOME/emulator/emulator"
+    api=31
+    graphics=(-gpu software -feature -HVF)
+fi
+echo "Testing $launcher on Android API $api"
+image="system-images;android-$api;default;arm64-v8a"
+sdkmanager "$image" </dev/null > "$RUNNER_TEMP/image.log" || { tail -n 4 "$RUNNER_TEMP/image.log"; exit 1; }
+[[ -f "$ANDROID_HOME/system-images/android-$api/default/arm64-v8a/system.img" ]] || {
+    echo "API $api Arm image unavailable with existing SDK licenses"; exit 1;
 }
 export ANDROID_AVD_HOME="$RUNNER_TEMP/avds"
 mkdir "$ANDROID_AVD_HOME"
@@ -30,13 +42,14 @@ INI
 export ANDROID_SERIAL=emulator-5554
 adb start-server
 # Google's documented TCG diagnostic mode. No hypervisor or host changes.
-ANDROID_I_WANT_MY_TCG=yes emulator -avd wdprobe -port 5554 -accel off -no-window -no-audio \
-    -no-boot-anim -no-snapshot -no-metrics -gpu software > "$RUNNER_TEMP/avd.log" 2>&1 &
+ANDROID_I_WANT_MY_TCG=yes "$launcher" -avd wdprobe -port 5554 -accel off -no-window -no-audio \
+    -no-boot-anim -show-kernel "${graphics[@]}" > "$RUNNER_TEMP/avd.log" 2>&1 &
 pid=$!
 trap 'kill "$pid" 2>/dev/null || true' EXIT
 start=$SECONDS
 while [[ $(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true) != 1 ]]; do
     if ! kill -0 "$pid" 2>/dev/null || (( SECONDS - start > 900 )); then
+        grep -Ei "tcg|hvf|accelerat|error|fatal|panic|qemu version" "$RUNNER_TEMP/avd.log" | tail -n 15 || true
         tail -n 25 "$RUNNER_TEMP/avd.log"
         exit 1
     fi
