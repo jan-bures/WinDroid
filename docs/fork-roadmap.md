@@ -231,3 +231,30 @@ submission or People or Calendar sync. For [Exchange Online OAuth](https://learn
 a configurable IMAP server alone cannot establish support for modern authorization.
 Keep any future delegated access on the host. Do not point Microsoft sign-in
 at another service or place an access token in a guest password field.
+
+### First guest launch on translated Android 12
+
+The [b8fddc5 APK](https://github.com/jan-bures/WinDroid/actions/runs/52538080343)
+ran on the x86_64 software emulator described above, with 4096-byte pages and
+`libndk_translation.so`. This guest attempt predates the additional Rust diagnostics.
+The local image passed the source checksum check. Android's picker, copy and
+unpack completed with the normal child process limits in place. From UNPACK to
+the next Starting state took 4,333,972 ms, including host preparation. The overlay
+reported 72 unchanged files, zero updates and zero skips.
+
+The first launch and one normal Try again both ended with exit 139. Android
+reported SIGSEGV (SI_KERNEL) in libpocketnt.so under its ARM64 translation runner,
+with the same relative PC in an anonymous mapping. This does not isolate the cause.
+The setup spinner belongs to Android. There were zero first-frame markers, no
+Windows setup page or Start screen and no completed cold relaunch. Package
+installation, offline launch and original-client behavior remain untested.
+Do not use this run to estimate native speed.
+
+A useful next comparison would require an approved isolated ARM64 Android 12+
+environment with 4096-byte pages and native execution. Start with a synthetic
+probe of architecture, page size, process launch and normal shutdown before
+considering private image testing. [Test Lab's Arm virtual devices](https://firebase.google.com/docs/test-lab/android/avds)
+have a 60-minute test limit and physical devices have a 45-minute limit.
+Neither a suitable page size nor guest execution is established there.
+No private image transfer, external project or device reservation is authorized
+by this test plan.
