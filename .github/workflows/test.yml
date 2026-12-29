@@ -76,5 +76,9 @@ jobs:
         run: python3 services/catalog/test_catalog.py
       - name: Catalog to Java package importer
         run: python3 services/catalog/test_import.py
+      - name: Offline catalog selection and verified import
+        run: python3 services/catalog/test_local.py
+      - name: Synthetic client handoff files
+        run: python3 services/interop/test_fixtures.py
       - name: Nothing that must not be here
         run: scripts/check_tree.py

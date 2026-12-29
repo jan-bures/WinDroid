@@ -174,4 +174,8 @@
     <string name="packages_stopped">Turn off Windows before importing a package.</string>
     <string name="packages_ready">Copied %1$s to Windows Downloads. Start Windows and open it in File Explorer. Package compatibility and authenticity have not been verified.\n\nSHA-256: %2$s</string>
     <string name="packages_failed">Could not import: %1$s</string>
+    <string name="catalog_pick">Open local catalog</string>
+    <string name="catalog_error">Choose a valid WinDroid Lab catalog export and select the entry again.</string>
+    <string name="catalog_confirm">%1$s · %2$s\nDependencies: %3$s\nSHA-256: %4$s\n\nChoose the matching local package. Only use a trusted catalog. A matching digest does not establish publisher identity or compatibility. Dependencies must be imported separately.</string>
+    <string name="catalog_mismatch">Import stopped. Check the selected file, size, digest, available space and Windows shutdown state.</string>
 </resources>

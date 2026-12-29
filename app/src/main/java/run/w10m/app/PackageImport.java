@@ -45,6 +45,10 @@ public final class PackageImport {
     }
 
     public static Staged stage(InputStream input, String name, Path cache) throws IOException {
+        return stageVerified(input, name, cache, MAX_BYTES, null);
+    }
+
+    static Staged stageVerified(InputStream input, String name, Path cache, long size, String expected) throws IOException {
         name = packageName(name);
         Path temporary = Files.createTempFile(cache, "wd-package-", ".part");
         boolean complete = false;
@@ -52,7 +56,7 @@ public final class PackageImport {
             MessageDigest hash;
             try { hash = MessageDigest.getInstance("SHA-256"); }
             catch (NoSuchAlgorithmException e) { throw new IOException(e); }
-            long limit = Math.min(MAX_BYTES, Files.getFileStore(cache).getUsableSpace() - RESERVE);
+            long limit = Math.min(Math.min(size, MAX_BYTES), Files.getFileStore(cache).getUsableSpace() - RESERVE);
             long total = 0;
             try (OutputStream out = Files.newOutputStream(temporary)) {
                 byte[] buffer = new byte[128 * 1024];
@@ -63,6 +67,9 @@ public final class PackageImport {
                     hash.update(buffer, 0, n);
                 }
             }
+            String digest = hex(hash.digest());
+            if (expected != null && (total != size || !expected.equals(digest)))
+                throw new IOException("Package content does not match selection");
             String lower = name.toLowerCase(Locale.ROOT);
             String manifest = lower.endsWith("bundle") ? "AppxMetadata/AppxBundleManifest.xml" : "AppxManifest.xml";
             String summary;
@@ -75,7 +82,7 @@ public final class PackageImport {
                 }
             }
             complete = true;
-            return new Staged(temporary, name, hex(hash.digest()), summary);
+            return new Staged(temporary, name, digest, summary);
         } finally {
             if (!complete) Files.deleteIfExists(temporary);
         }

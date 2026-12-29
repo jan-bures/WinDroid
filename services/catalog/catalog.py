@@ -11,6 +11,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 import re
 import stat
+import unicodedata
 from urllib.parse import urlsplit
 
 _ID = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9._-]{0,95}\Z")
@@ -111,6 +112,23 @@ class Catalog:
     def list(self):
         return {"schema": 1, "packages": [self.entries[k][0] for k in sorted(self.entries)]}
 
+    def export_local(self, output):
+        """Export a minimal picker index without library paths or network routes."""
+        lines = ["WinDroid-Lab-1"]
+        for row in self.list()["packages"]:
+            fields = [row["id"], row["title"], row["version"], row["architecture"],
+                      str(row["size"]), row["sha256"], ",".join(row["dependencies"]) or "-"]
+            for value in fields:
+                if len(value.encode("utf-16-le")) > 1000 or any(
+                        unicodedata.category(c) in ("Cc", "Cf", "Zl", "Zp") for c in value):
+                    raise ValueError("invalid offline catalog field")
+            lines.append("\t".join(fields))
+        data = ("\n".join(lines) + "\n").encode()
+        if len(lines) == 1 or len(data) > _MAX_INDEX:
+            raise ValueError("offline catalog is empty or too large")
+        with open(output, "xb") as stream:
+            stream.write(data)
+
     def open_package(self, ident):
         record, relative, mtime = self.entries[ident]
         path = _package_path(self.root, relative)
@@ -194,7 +212,11 @@ def main():
     parser.add_argument("--library", required=True, help="directory of files the operator is authorized to serve")
     parser.add_argument("--index", required=True, help="operator-supplied catalog JSON")
     parser.add_argument("--port", type=int, default=8765)
+    parser.add_argument("--export-local", metavar="FILE", help="write a new offline Android index and exit")
     args = parser.parse_args()
+    if args.export_local:
+        Catalog(args.library, args.index).export_local(args.export_local)
+        return
     with make_server(Catalog(args.library, args.index), args.port) as server:
         print(f"WinDroid local catalog: http://127.0.0.1:{server.server_port}/v1/catalog", flush=True)
         server.serve_forever()

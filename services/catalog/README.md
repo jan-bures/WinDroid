@@ -46,3 +46,27 @@ Tests build synthetic local files and exercise real HTTP requests over loopback,
 Run `python3 services/catalog/test_import.py` from the checkout with Python 3 and JDK 21 on PATH. This starts an ephemeral loopback server and compiles the Java download adapter alongside the Android package importer. A test client compares the listed digest with an independent fixture pin, previews manifest metadata and places the intact ZIP on a temporary mock drive. The suite also checks cleanup on missing packages, stale pins, wrong lengths and altered content.
 
 `CatalogDownload.stage` takes an explicit ID, destination filename, byte count and trusted digest. It contacts only the local IPv4 loopback service, without redirects or proxies. The caller must supply a trusted pin independently of the HTTP response and close the returned staging handle. The catalog does not yet supply a trusted filename or a signed index. No Android UI invokes the adapter, no network policy changes are required for host tests and no Store integration is implied.
+
+## Offline Android picker
+
+With the same authorized index and library as above, create a new file locally.
+
+```sh
+python3 services/catalog/catalog.py --library /path/to/authorized-packages --index /path/to/index.json --export-local catalog.tsv
+```
+
+This mode exits without starting a server. It validates the library and exports UTF-8 text with a
+`WinDroid-Lab-1` header and seven tab-separated columns per row (ID, title, version, architecture,
+byte count, lowercase SHA-256, comma-separated dependency IDs or `-`). Keep this file private.
+Titles and IDs can reveal what you have. The export omits paths, download routes, licenses and source
+fields. Confirm distribution rights and provenance before export and obtain the index independently
+from a trusted operator. It is unsigned and a matching file hash alone does not authenticate the publisher.
+
+After initial Windows setup, shut down Windows and open WinDroid Lab settings. Choose **Open local
+catalog**, select the exported file, select an entry and check its details. Pick its package separately.
+The picker requests local files and grants no folder access. The app verifies size and SHA-256 before
+reading the manifest or moving anything into Windows Downloads. If selection state is lost, select the
+catalog again. Import dependencies separately. Installation still requires the original Windows checks.
+The HTTP adapter above is only exercised by host tests. Android never starts or queries the service.
+
+Run `python3 services/catalog/test_local.py` to exercise export and Java import with synthetic data.

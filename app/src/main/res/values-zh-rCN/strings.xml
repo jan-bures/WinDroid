@@ -173,4 +173,8 @@
     <string name="packages_stopped">导入应用包前请关闭 Windows。</string>
     <string name="packages_ready">已将 %1$s 复制到 Windows 下载文件夹。启动 Windows 后在文件资源管理器中打开。尚未验证应用包的兼容性或真实性。\n\nSHA-256：%2$s</string>
     <string name="packages_failed">无法导入：%1$s</string>
+    <string name="catalog_pick">打开本地目录</string>
+    <string name="catalog_error">请选择有效的 WinDroid Lab 导出目录并重新选择条目。</string>
+    <string name="catalog_confirm">%1$s · %2$s\n依赖项：%3$s\nSHA-256：%4$s\n\n请选择匹配的本地安装包。仅使用可信目录。摘要匹配不能证明发布者身份或兼容性。依赖项需单独导入。</string>
+    <string name="catalog_mismatch">导入已停止。请检查所选文件、大小、摘要和可用空间，并确认 Windows 已关机。</string>
 </resources>

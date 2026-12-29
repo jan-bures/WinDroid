@@ -68,6 +68,8 @@ class SettingsActivity : Activity() {
     // The rest
     private lateinit var gpuRow: View
     private lateinit var packagePick: Button
+    private lateinit var catalogPick: Button
+    private var selection: LocalCatalog.Entry? = null
     private var importingPackage = false
     private lateinit var logsAbout: TextView
 
@@ -183,6 +185,11 @@ class SettingsActivity : Activity() {
                     setOnClickListener { pickPackage() }
                 }
                 addView(packagePick, full(12))
+                catalogPick = look.button(Look.Kind.TONAL).apply {
+                    setText(R.string.catalog_pick)
+                    setOnClickListener { pickPackage(OPEN_CATALOG) }
+                }
+                addView(catalogPick, full(10))
             })
             heading(R.string.settings_section_update)
             addView(look.card().apply {
@@ -317,7 +324,9 @@ class SettingsActivity : Activity() {
             power.setOnClickListener { askTurnOff() }
         }
         showImage(s)
-        look.enable(packagePick, canImportPackage() && !importingPackage)
+        val available = canImportPackage() && !importingPackage
+        look.enable(packagePick, available)
+        look.enable(catalogPick, available)
         gpuRow.visibility = if (w.gpuDriver()) View.VISIBLE else View.GONE
     }
 
@@ -407,17 +416,56 @@ class SettingsActivity : Activity() {
     private fun canImportPackage() = session.state == Session.State.Off &&
         session.windows.firstStart() == Windows.FirstStart.DONE
 
-    private fun pickPackage() {
+    private fun pickPackage(request: Int = IMPORT_PACKAGE, entry: LocalCatalog.Entry? = null) {
         if (!canImportPackage() || importingPackage) return
         try {
-            startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), IMPORT_PACKAGE)
+            val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                .setType("*/*").putExtra(Intent.EXTRA_LOCAL_ONLY, true)
+            startActivityForResult(intent, request)
+            selection = entry
         } catch (e: ActivityNotFoundException) {
             Toast.makeText(this, "$e", Toast.LENGTH_LONG).show()
         }
     }
 
+    private fun catalogError() = Toast.makeText(this, R.string.catalog_error, Toast.LENGTH_LONG).show()
+
+    private fun openCatalog(uri: Uri) {
+        if (!canImportPackage() || importingPackage) return
+        importingPackage = true
+        showWindows()
+        val resolver = applicationContext.contentResolver
+        Thread {
+            val result = runCatching {
+                requireNotNull(resolver.openInputStream(uri)).use { LocalCatalog.read(it) }
+            }
+            main.post {
+                if (isDestroyed || isFinishing) return@post
+                importingPackage = false
+                showWindows()
+                if (!canImportPackage()) return@post
+                val entries = result.getOrNull()
+                if (entries == null) {
+                    catalogError()
+                    return@post
+                }
+                val labels = entries.map { "${it.title} · ${it.version}\n${it.architecture} · ${it.id}" }.toTypedArray()
+                AlertDialog.Builder(this).setTitle(R.string.catalog_pick)
+                    .setItems(labels) { _, index ->
+                        val entry = entries[index]
+                        val description = getString(R.string.catalog_confirm, labels[index],
+                            Formatter.formatFileSize(this, entry.size), entry.dependencies, entry.sha256)
+                        ask(R.string.catalog_pick, description, R.string.packages_pick) {
+                            pickPackage(IMPORT_SELECTED, entry)
+                        }
+                    }
+                    .setNegativeButton(android.R.string.cancel, null).show()
+            }
+        }.start()
+    }
+
     /** Read from the Android picker first, then move an intact package into Windows while the guest is off. */
-    private fun importPackage(uri: Uri) {
+    private fun importPackage(uri: Uri, entry: LocalCatalog.Entry?) {
         if (!canImportPackage() || importingPackage) return
         importingPackage = true
         packagePick.setText(R.string.packages_copying)
@@ -430,7 +478,7 @@ class SettingsActivity : Activity() {
                     if (it.moveToFirst()) it.getString(0) else null
                 } ?: throw java.io.IOException("Missing package name")
                 val stream = resolver.openInputStream(uri) ?: throw java.io.IOException("Cannot read package")
-                stream.use { PackageImport.stage(it, name, staging) }
+                stream.use { entry?.stage(it, name, staging) ?: PackageImport.stage(it, name, staging) }
             }
             main.post {
                 if (isDestroyed || isFinishing) {
@@ -448,7 +496,7 @@ class SettingsActivity : Activity() {
                 showWindows()
                 val message = placed.fold(
                     onSuccess = { (name, sha, summary) -> getString(R.string.packages_ready, name, sha) + "\n\n" + summary },
-                    onFailure = { getString(R.string.packages_failed, it.message.orEmpty()) }
+                    onFailure = { if (entry == null) getString(R.string.packages_failed, it.message.orEmpty()) else getString(R.string.catalog_mismatch) }
                 )
                 AlertDialog.Builder(this).setTitle(R.string.packages_title).setMessage(message)
                     .setPositiveButton(android.R.string.ok, null).show()
@@ -458,8 +506,17 @@ class SettingsActivity : Activity() {
 
     override fun onActivityResult(code: Int, result: Int, data: Intent?) {
         super.onActivityResult(code, result, data)
-        if (code == IMPORT_PACKAGE) {
-            if (result == RESULT_OK) data?.data?.let(::importPackage)
+        if (code == IMPORT_PACKAGE || code == OPEN_CATALOG || code == IMPORT_SELECTED) {
+            val entry = selection
+            selection = null
+            val uri = data?.data ?: return
+            if (result != RESULT_OK || uri.scheme != "content") return
+            when (code) {
+                OPEN_CATALOG -> openCatalog(uri)
+                // If Android recreated the activity during selection, require a fresh pin.
+                IMPORT_SELECTED -> if (entry == null) catalogError() else importPackage(uri, entry)
+                IMPORT_PACKAGE -> importPackage(uri, null)
+            }
             return
         }
         val pack = (if (code == PACK) data?.data else null) ?: return
@@ -568,10 +625,10 @@ class SettingsActivity : Activity() {
         /** Extra: opened over Windows, which is seen again after it, and not from the launcher. */
         const val FROM_WINDOWS = "from_windows"
 
-        /** So many lines of what is new are shown at first. */
-
         /** The number of the question for a file. */
         private const val PACK = 1
         private const val IMPORT_PACKAGE = 2
+        private const val OPEN_CATALOG = 3
+        private const val IMPORT_SELECTED = 4
     }
 }

@@ -4,7 +4,6 @@ import java.io.IOException;
 import java.net.HttpURLConnection;
 import java.net.Proxy;
 import java.net.URI;
-import java.nio.file.Files;
 import java.nio.file.Path;
 
 /** Loopback transport only. The caller must pin the selected package from a trusted index. */
@@ -35,10 +34,8 @@ public final class CatalogDownload {
             boolean verified = false;
             try {
                 try (var input = http.getInputStream()) {
-                    staged = PackageImport.stage(input, filename, cache);
+                    staged = PackageImport.stageVerified(input, filename, cache, size, sha256);
                 }
-                if (!sha256.equals(staged.sha256()) || Files.size(staged.file()) != size)
-                    throw new IOException("Package content does not match selection");
                 verified = true;
                 return staged;
             } finally {

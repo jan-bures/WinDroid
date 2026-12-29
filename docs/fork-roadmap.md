@@ -49,3 +49,29 @@ The Tests workflow runs the Rust crates, Java importer, boot parser and loopback
 - **Mail launch.** [Windows documents mailto](https://learn.microsoft.com/en-us/windows/apps/develop/launch/launch-default-app#email-uri-scheme) for the default mail handler. [Browser+](../apps/browser/main.cpp) handles unsupported URI schemes through a consent prompt and Windows.System.Launcher. Its navigation handler can also cancel non-web addresses. The actual event order on this image needs testing. Open [the standalone HTML fixture](mail-handoff.html) as a local file in Browser+ inside Windows. Keep networking off. Cancel the first prompt and confirm no handoff. Retry, allow it, and record the handler, setup screen, draft recipient or error for each link. Stop at setup without signing in. Discard drafts without sending. Record the OS build and app versions. A handler launch alone establishes neither Outlook identity nor mailbox sync.
 - **Mailbox setup.** [EMAIL2](https://learn.microsoft.com/en-us/windows/client-management/mdm/email2-csp) describes IMAP4 configuration, but its current edition table does not establish support on Mobile. Check the original account settings for manual Internet email setup and record incoming server, port, TLS and outgoing server options before building a bridge. Do not provision a profile from this document. A later read-only test requires a dedicated synthetic mailbox and a trusted TLS endpoint. Stop if the client requires personal credentials or an outbound send. Check removal and absence of further sync independently.
 - **Store.** The documented [Store URI scheme](https://learn.microsoft.com/en-us/windows/apps/develop/launch/launch-store-app) navigates to Store pages. It supplies no documented switch for our catalog base URL. Keep the loopback adapter separate until a supported client binding can be demonstrated.
+
+### WinDroid Lab host and original client boundaries
+
+The fork uses a separate Android identity and manual updates. See [build and signing notes](building.md).
+The optional [offline catalog](../services/catalog/README.md#offline-android-picker) checks a selected
+file against user-supplied metadata. It has synthetic host coverage. No native Store connection,
+package installation, Windows session, real account access or synchronization has been demonstrated.
+The picker requires completed guest setup and shutdown, so it cannot be tested end to end on an empty drive.
+
+For an isolated handler test, run `python3 services/interop/fixtures.py /tmp/new-fixtures` with a new directory.
+It creates a plain synthetic .eml, a 30-minute UTC [iCalendar](https://www.rfc-editor.org/rfc/rfc5545.html)
+event and a [vCard 4.0](https://www.rfc-editor.org/rfc/rfc6350.html) contact. It reads no account data,
+sends nothing and does not modify the guest. On a future authorized offline guest, open copies one at
+a time in File Explorer. Record the build, chosen handler, preview fields, time zone and whether cancellation
+leaves data unchanged. Stop at setup or a save prompt. File associations and format support on Mobile
+are unknown. A failed association does not rule out native API support.
+
+| Experience | Documented Windows interface to test from a future guest process | What would count |
+| --- | --- | --- |
+| Mail | [EmailManager.ShowComposeNewEmailAsync](https://learn.microsoft.com/en-us/windows/uwp/contacts-and-calendar/sending-email) | Inspect the default compose dialog and discard without sending. |
+| Calendar | [AppointmentManager.ShowAddAppointmentAsync](https://learn.microsoft.com/en-us/windows/uwp/contacts-and-calendar/managing-appointments) | Check the user-controlled preview and cancel without saving. |
+| People | [ContactManager.ShowContactCard](https://learn.microsoft.com/en-us/uwp/api/Windows.ApplicationModel.Contacts.ContactManager) | Check API availability, permissions and platform support before showing a synthetic card. No address-book enumeration. |
+
+These are UI entry points. None supplies a replacement Microsoft login or a synchronization backend.
+The fixture tests check serialization only. Any future account bridge needs explicit browser consent,
+host-only tokens, separately scoped access and removal tests.
