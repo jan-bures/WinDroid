@@ -31,7 +31,6 @@ import android.window.OnBackInvokedDispatcher
 /** The screen of Windows; before it is there, how far it is; and the Menu button over both. */
 class MainActivity : Activity() {
     private lateinit var session: Session
-    private lateinit var updater: AppUpdater
     private lateinit var screen: Screen
     private lateinit var root: FrameLayout
     private lateinit var panel: Panel
@@ -42,8 +41,6 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         session = Session.get(this)
-        updater = AppUpdater.get(this)
-        updater.onAppStart()
 
         screen = Screen(this)
         root = FrameLayout(this).apply {
@@ -142,7 +139,6 @@ class MainActivity : Activity() {
     override fun onPause() {
         super.onPause()
         resumed = false
-        updater.onActivityPaused(this)
     }
 
     override fun onResume() {
@@ -151,7 +147,6 @@ class MainActivity : Activity() {
         guide.look()
         askForCamera()
         askForNames()
-        updater.onActivityResumed(this)
     }
 
     /** A question for a permission is on the screen: the camera's, or that for the names of Wi-Fi networks. */
@@ -249,7 +244,6 @@ class MainActivity : Activity() {
 
     override fun onDestroy() {
         super.onDestroy()
-        updater.onActivityDestroyed(this)
         session.onState = {}
         session.onSoundHint = {}
         session.camera.onAsk = {}

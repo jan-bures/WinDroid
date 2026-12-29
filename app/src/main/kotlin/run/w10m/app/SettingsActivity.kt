@@ -14,8 +14,6 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.provider.OpenableColumns
-import android.text.TextUtils
-import android.text.format.DateUtils
 import android.text.format.Formatter
 import android.view.Gravity
 import android.view.View
@@ -41,7 +39,6 @@ class SettingsActivity : Activity() {
     private enum class LogSource { KERNEL, UNPACK, PREVIOUS }
 
     private lateinit var session: Session
-    private lateinit var updater: AppUpdater
     private lateinit var look: Look
     private val main = Handler(Looper.getMainLooper())
 
@@ -64,18 +61,9 @@ class SettingsActivity : Activity() {
     private lateinit var imageChip: TextView
     private lateinit var imageHint: TextView
     private lateinit var imageBar: ProgressBar
-    private lateinit var imageDownload: Button
     private lateinit var imagePick: Button
     private lateinit var imageDetails: LinearLayout
     private lateinit var imageDetailsArrow: ImageView
-
-    // The app's updates
-    private lateinit var updateText: TextView
-    private lateinit var updateCheck: Button
-    private lateinit var updateMore: LinearLayout
-    private lateinit var updateBar: ProgressBar
-    private lateinit var updateNotes: TextView
-    private lateinit var updateGo: Button
 
     // The rest
     private lateinit var gpuRow: View
@@ -88,7 +76,6 @@ class SettingsActivity : Activity() {
     private lateinit var logScroll: ScrollView
     private lateinit var logText: TextView
 
-    private val onUpdate: (AppUpdater.State) -> Unit = { if (!isDestroyed) showUpdate(it) }
     private val onSession: (Session.State) -> Unit = { if (!isDestroyed) showWindows() }
     private val refreshLog = object : Runnable {
         override fun run() {
@@ -102,8 +89,6 @@ class SettingsActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         session = Session.get(this)
-        updater = AppUpdater.get(this)
-        updater.onAppStart()
         look = Look(this)
 
         settingsPage = settingsPage()
@@ -135,26 +120,15 @@ class SettingsActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
-        updater.settingsInFront = true
-        updater.onActivityResumed(this)
-        updater.addListener(onUpdate)
         session.watch(onSession)
         if (logs) main.post(refreshLog)
     }
 
     override fun onPause() {
         session.unwatch(onSession)
-        updater.removeListener(onUpdate)
-        updater.settingsInFront = false
-        updater.onActivityPaused(this)
         main.removeCallbacks(refreshLog)
         if (intent.getBooleanExtra(FROM_WINDOWS, false) && (session.state == Session.State.Off || session.state == Session.State.Closing)) session.stayOff = true
         super.onPause()
-    }
-
-    override fun onDestroy() {
-        updater.onActivityDestroyed(this)
-        super.onDestroy()
     }
 
     /** The logs are a page behind the settings, unless they were asked for from elsewhere. */
@@ -211,7 +185,12 @@ class SettingsActivity : Activity() {
                 addView(packagePick, full(12))
             })
             heading(R.string.settings_section_update)
-            addView(updateCard())
+            addView(look.card().apply {
+                addView(look.text(14f).apply {
+                    setPadding(dp(16), dp(16), dp(16), dp(16))
+                    text = getString(R.string.settings_version, BuildConfig.VERSION_NAME)
+                })
+            })
             heading(R.string.settings_section_tools)
             addView(toolsCard())
         }
@@ -264,7 +243,6 @@ class SettingsActivity : Activity() {
         imageChip = look.chip()
         imageHint = look.text(13f, R.color.text_soft).apply { setLineSpacing(0f, 1.15f) }
         imageBar = look.bar()
-        imageDownload = look.button(Look.Kind.MAIN).apply { setOnClickListener { askDownload() } }
         imagePick = look.button(Look.Kind.TONAL).apply {
             setText(R.string.pick)
             setOnClickListener { pick() }
@@ -277,7 +255,6 @@ class SettingsActivity : Activity() {
             })
             addView(imageHint, full(6))
             addView(imageBar, full(8))
-            addView(imageDownload, full(16))
             addView(imagePick, full(10))
         })
         line()
@@ -295,39 +272,6 @@ class SettingsActivity : Activity() {
         })
         imageDetails = look.column().apply { setPadding(dp(16), 0, dp(16), dp(14)) }
         addView(imageDetails)
-    }
-
-    private fun updateCard() = look.card().apply {
-        updateCheck = look.button(Look.Kind.TONAL, small = true).apply { setOnClickListener { updater.checkNow() } }
-        val name = "${updater.installedVersionName} (${updater.installedVersionCode})${if (BuildConfig.DEBUG) " · debug" else ""}"
-        val (row, about) = look.entry(R.drawable.ic_update, R.string.app_name, "", updateCheck, null)
-        ((about.parent as LinearLayout).getChildAt(0) as TextView).text = getString(R.string.settings_version, name)
-        updateText = about
-        addView(row)
-
-        updateBar = look.bar()
-        updateNotes = look.text(13f, R.color.text_soft).apply {
-            background = look.shape(look.color(R.color.page_bottom), 14)
-            setPadding(dp(14), dp(12), dp(14), dp(12))
-            setLineSpacing(0f, 1.2f)
-            // The button below is to be seen without moving the page. A tap shows the rest.
-            maxLines = NOTES
-            ellipsize = TextUtils.TruncateAt.END
-            setOnClickListener { maxLines = if (maxLines == NOTES) Int.MAX_VALUE else NOTES }
-        }
-        updateGo = look.button(Look.Kind.MAIN)
-        updateMore = look.column().apply {
-            setPadding(dp(16), 0, dp(16), dp(16))
-            addView(updateBar, full(0))
-            addView(updateNotes, full(6))
-            addView(updateGo, full(12))
-        }
-        addView(updateMore)
-        line(start = 68)
-        addView(look.switchRow(R.drawable.ic_auto, R.string.settings_auto_update, R.string.settings_auto_update_about, updater.autoUpdateEnabled) { on ->
-            updater.autoUpdateEnabled = on
-            if (on) updater.checkIfDue()
-        }.first)
     }
 
     private fun toolsCard() = look.card().apply {
@@ -365,8 +309,7 @@ class SettingsActivity : Activity() {
         if (off) {
             look.dress(power, Look.Kind.MAIN).setText(R.string.start)
             power.setOnClickListener {
-                // The card below says that there is a new image; who starts Windows here does not want it now.
-                if (w.hasImageUpdate()) session.skipImageUpdate() else session.start()
+                session.start()
                 openWindows()
             }
         } else {
@@ -389,21 +332,16 @@ class SettingsActivity : Activity() {
             tag.startsWith(Windows.LOCAL_TAG_PREFIX) -> getString(R.string.image_installed_local)
             else -> getString(R.string.image_installed, tag)
         }
-        val newer = w.hasImageUpdate(evenSkipped = true)
         val coming = s as? Session.State.Unpacking
         when {
             coming != null -> look.chip(imageChip, Look.Kind.TONAL, R.string.image_status_busy)
             !there -> imageChip.visibility = View.GONE
-            newer -> look.chip(imageChip, Look.Kind.WARN, R.string.image_status_update)
             else -> look.chip(imageChip, Look.Kind.GOOD, R.string.image_status_ok)
         }
-        val begun = w.downloaded()
         imageHint.text = when {
             coming != null -> listOfNotNull(getString(coming.work.title), coming.done?.let { "${(it * 100).toInt()}%" }, coming.pace).joinToString(" · ")
             w.packed -> getString(R.string.image_hint_packed)
-            begun > 0 -> getString(R.string.image_hint_begun, w.imageTag, Formatter.formatShortFileSize(this, begun))
-            !there -> getString(R.string.image_hint_none, w.imageTag)
-            newer -> getString(R.string.image_hint_update, w.imageTag)
+            !there -> getString(R.string.image_hint_none)
             else -> getString(R.string.image_hint_ok)
         }
         imageBar.visibility = if (coming != null) View.VISIBLE else View.GONE
@@ -412,10 +350,7 @@ class SettingsActivity : Activity() {
 
         // With Windows' files in the app a newer app brings them.
         val may = !w.packed && w.unfit() == null
-        imageDownload.visibility = if (may && coming == null) View.VISIBLE else View.GONE
-        imageDownload.setText(if (there) R.string.download_update else R.string.download_image)
         imagePick.visibility = if (may) View.VISIBLE else View.GONE
-        look.enable(imageDownload, session.canChangeImage)
         look.enable(imagePick, session.canChangeImage)
         showDetails()
     }
@@ -446,83 +381,6 @@ class SettingsActivity : Activity() {
         )
     }
 
-    private fun showUpdate(s: AppUpdater.State) {
-        fun size(bytes: Long) = Formatter.formatShortFileSize(this, bytes)
-        var update: UpdateManifest? = null
-        var done: Float? = null
-        var waits = false
-        var go: Pair<Int, () -> Unit>? = null
-        var check: Int? = null
-        updateText.text = when (s) {
-            AppUpdater.State.Idle -> {
-                update = updater.pendingUpdate
-                if (update != null) {
-                    go = R.string.update_action_download to updater::checkNow
-                    getString(R.string.update_status_available, update.versionName, size(update.size))
-                } else {
-                    check = R.string.update_action_check
-                    checkedAt() ?: getString(R.string.update_status_never_checked)
-                }
-            }
-            AppUpdater.State.Checking -> {
-                waits = true
-                getString(R.string.update_status_checking)
-            }
-            AppUpdater.State.UpToDate -> {
-                check = R.string.update_action_check
-                listOfNotNull(getString(R.string.update_status_up_to_date), checkedAt()).joinToString(" · ")
-            }
-            is AppUpdater.State.Downloading -> {
-                update = s.update
-                waits = true
-                done = if (s.update.size > 0) (s.bytes.toFloat() / s.update.size).coerceIn(0f, 1f) else null
-                getString(R.string.update_status_downloading, s.update.versionName, size(s.bytes), size(s.update.size))
-            }
-            is AppUpdater.State.Ready -> {
-                update = s.update
-                go = R.string.update_action_install to { updater.install(this) }
-                getString(R.string.update_status_ready, s.update.versionName, size(s.update.size))
-            }
-            is AppUpdater.State.Installing -> {
-                update = s.update
-                waits = true
-                getString(R.string.update_status_installing)
-            }
-            is AppUpdater.State.Failed -> {
-                check = R.string.update_action_retry
-                getString(R.string.update_status_failed, AppUpdater.describe(this, s.reason))
-            }
-        }
-        updateCheck.visibility = if (check != null) View.VISIBLE else View.GONE
-        check?.let(updateCheck::setText)
-        updateBar.visibility = if (waits) View.VISIBLE else View.GONE
-        updateBar.isIndeterminate = done == null
-        updateBar.progress = ((done ?: 0f) * 1000).toInt()
-        val notes = update?.let(::notes).orEmpty()
-        updateNotes.text = notes
-        updateNotes.visibility = if (notes.isEmpty()) View.GONE else View.VISIBLE
-        updateGo.visibility = if (go != null) View.VISIBLE else View.GONE
-        go?.let { (what, tap) ->
-            updateGo.setText(what)
-            updateGo.setOnClickListener { tap() }
-        }
-        updateMore.visibility = if (waits || notes.isNotEmpty() || go != null) View.VISIBLE else View.GONE
-    }
-
-    private fun notes(update: UpdateManifest): String {
-        val w = session.windows
-        val installed = w.installedImageTag()?.removePrefix(Windows.LOCAL_TAG_PREFIX)
-        val image = if (!w.packed && update.imageTag.isNotEmpty() && installed != null && installed != update.imageTag) getString(R.string.update_prompt_image_note, update.imageTag) else null
-        return listOfNotNull(update.notes.trim().ifEmpty { null }, image).joinToString("\n\n")
-    }
-
-    private fun checkedAt(): String? {
-        val at = updater.lastCheckedAt.takeIf { it > 0L } ?: return null
-        val now = System.currentTimeMillis()
-        val ago = if (now - at in 0 until DateUtils.MINUTE_IN_MILLIS) getString(R.string.update_just_now) else DateUtils.getRelativeTimeSpanString(at, now, DateUtils.MINUTE_IN_MILLIS).toString()
-        return getString(R.string.update_last_checked, ago)
-    }
-
     // ── What the user is asked ──────────────────────────────────────────────
 
     private fun ask(title: Int, text: String, yes: Int, act: () -> Unit) {
@@ -536,18 +394,6 @@ class SettingsActivity : Activity() {
     private fun warning() = getString(if (session.settingUp) R.string.image_ask_setting_up else R.string.image_ask_running)
 
     private fun askTurnOff() = ask(R.string.turn_off, getString(if (session.settingUp) R.string.image_ask_setting_up else R.string.settings_turn_off_confirm), R.string.turn_off) { session.turnOff() }
-
-    private fun askDownload() {
-        val w = session.windows
-        val go = {
-            session.download()
-            openWindows()
-        }
-        val again = if (w.isImageInstalled() && !w.hasImageUpdate(evenSkipped = true)) getString(R.string.image_ask_again, w.imageTag) else null
-        val stops = if (session.on) warning() else null
-        val text = listOfNotNull(again, stops)
-        if (text.isEmpty()) go() else ask(R.string.download_update, text.joinToString("\n\n"), if (again != null) R.string.image_again else R.string.image_update, go)
-    }
 
     /** Android has no type for a pack, so every file can be chosen. */
     private fun pick() {
@@ -723,7 +569,6 @@ class SettingsActivity : Activity() {
         const val FROM_WINDOWS = "from_windows"
 
         /** So many lines of what is new are shown at first. */
-        private const val NOTES = 5
 
         /** The number of the question for a file. */
         private const val PACK = 1

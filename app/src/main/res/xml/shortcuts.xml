@@ -9,7 +9,7 @@
         android:shortcutLongLabel="@string/settings_title">
         <intent
             android:action="android.intent.action.VIEW"
-            android:targetPackage="run.w10m.app"
+            android:targetPackage="io.github.janbures.windroid"
             android:targetClass="run.w10m.app.SettingsActivity" />
     </shortcut>
 </shortcuts>

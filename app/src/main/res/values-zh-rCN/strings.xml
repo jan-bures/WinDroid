@@ -1,10 +1,10 @@
 <resources>
     <string name="ask_install">安装 Windows</string>
-    <string name="ask_install_text">下载系统镜像 %1$s，或者导入手机里已有的 windows.w10p 文件。</string>
+    <string name="ask_install_text">请选择您有权使用的本地 windows.w10p 映像。本分支不会下载 Windows。</string>
     <string name="ask_repair">Windows 需要修复</string>
-    <string name="ask_repair_text">首次启动或更新时被中断，无法接着进行。请重新下载系统镜像 %1$s，或导入本地文件，修复后会自动启动。</string>
-    <string name="ask_update">有新的系统镜像</string>
-    <string name="ask_update_text">可以更新到 %1$s。你的文件和设置都会保留。</string>
+    <string name="ask_repair_text">请导入您有权使用的本地 windows.w10p 映像以修复 Windows。</string>
+    <string name="ask_update">导入 Windows 映像</string>
+    <string name="ask_update_text">请选择本地 windows.w10p 文件。</string>
     <string name="ask_wrong">镜像没有安装成功</string>
     <string name="download_image">下载镜像</string>
     <string name="download_update">下载并更新</string>
@@ -96,7 +96,7 @@
 
     <!-- Settings & Menu -->
     <string name="menu">菜单</string>
-    <string name="settings_version">WinDroid %1$s</string>
+    <string name="settings_version">WinDroid Lab %1$s · 独立分支，需手动安装更新。</string>
     <string name="settings_title">设置</string>
     <string name="back">返回</string>
     <string name="settings_section_update">应用</string>
@@ -119,7 +119,7 @@
     <string name="image_installed_none">尚未安装</string>
     <string name="image_installed_unknown">已安装</string>
     <string name="image_installed_local">本地导入的镜像</string>
-    <string name="image_status_ok">已是最新</string>
+    <string name="image_status_ok">已安装</string>
     <string name="image_status_update">可更新</string>
     <string name="image_overlay_summary">%1$d 个文件（%2$s）</string>
     <string name="image_overlay_none">无</string>
@@ -127,7 +127,7 @@
     <string name="image_status_busy">进行中</string>
     <string name="image_details">详细信息</string>
     <string name="image_hint_packed">更新应用时会一起更新镜像。</string>
-    <string name="image_hint_none">可以下载 %1$s，或导入手机里已有的文件。</string>
+    <string name="image_hint_none">请导入您有权使用的本地 windows.w10p 文件。</string>
     <string name="image_hint_update">可更新到 %1$s，文件和设置都会保留。</string>
     <string name="image_hint_begun">%1$s 已下载 %2$s，会从这里继续。</string>
     <string name="image_hint_ok">更新或导入时，文件和设置都会保留。</string>

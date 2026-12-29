@@ -27,9 +27,11 @@ cd app
 adb install -r build/outputs/apk/release/WinDroid-release.apk
 ```
 
-Gradle builds the Rust parts by itself. Without a pack at `work/pack/core.w10p` the APK has no Windows in it, and says so while it is
-being built; the app then asks for a pack on the phone. With one, the pack becomes part of the APK. Such an APK contains Microsoft's
-files: it is for your own phone and must not be passed on.
+WinDroid Lab uses `io.github.janbures.windroid`. Android gives it its own private drive, preferences,
+cache, task and Files authority. The Java namespace remains `run.w10m.app` for compatibility with native code.
+Look for the teal launcher and the WinDroid Lab Files root. Do not share a writable drive with upstream.
+The default build and CI omit Windows even if a pack exists locally. Import an authorized image through the picker.
+Explicitly embedding a pack is for private testing only. Never distribute that APK.
 
 | Property (`-P…`) | Meaning |
 | --- | --- |
@@ -50,15 +52,13 @@ that of `kernel/scripts/vm.sh` say how the device is prepared.
 
 ## Signing
 
-Android takes an update only if it is signed with the key of the version before, so there is one key for the project.
-
-- Gradle signs with the debug key of your computer. That is fine for your own phone, but such a build cannot replace a released one,
-  or the other way round, without uninstalling, which deletes Windows with all its files.
-- `scripts/sign_apk.sh IN.apk OUT.apk` signs with the project's key. The keystore and its password are not in the repository; the
-  script says where it looks for them.
-- `scripts/signing-lineage.bin` is Android's proof of rotation from the key used until 0.7.2 to the present one. It lets old
-  installations take new versions, and contains certificates only, no private key.
-- If you publish a changed version, use another application id, name and icon.
+The fork has manual updates only. Gradle uses the local debug key. PR artifacts use a fresh disposable
+signing key per run, so two different runs cannot update each other in place. Uninstalling deletes the
+fork’s private Windows drive. For persistent tests keep the same private fork signing key offline,
+increase versionCode for upgrades and verify the certificate before installing. With `scripts/sign_apk.sh`,
+set `WINDROID_KEYSTORE` to the fork keystore, `WINDROID_KEYSTORE_PASS` to its password file and
+`WINDROID_LINEAGE=none`. Never use the upstream key or its rotation lineage. Keep secrets outside the repository.
+Side-by-side installation has not been exercised on Android.
 
 ## GitHub Actions
 

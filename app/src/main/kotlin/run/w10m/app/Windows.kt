@@ -15,7 +15,6 @@ import java.io.FileInputStream
 import java.io.FileNotFoundException
 import java.io.IOException
 import java.io.RandomAccessFile
-import java.net.HttpURLConnection
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.channels.FileChannel
@@ -24,17 +23,8 @@ import java.util.concurrent.TimeUnit
 
 /** Where the parts of Windows are, and the processes that work on them. */
 class Windows(private val context: Context) {
-    /** Progress snapshot while probing mirrors or downloading the Windows image. */
-    data class DownloadProgress(
-        val fraction: Float?,
-        val doneBytes: Long,
-        val totalBytes: Long?,
-        val bytesPerSec: Long?,
-        val host: String?,
-    )
-    /** What is done with the drive: the first two by the app, the others by the unpacker. */
+    /** What is done with the drive: the first by the app, the others by the unpacker. */
     enum class Work(val title: Int, val hint: Int) {
-        DOWNLOAD(R.string.downloading, R.string.downloading_hint),
         COPY(R.string.copying, R.string.copying_hint),
         UNPACK(R.string.unpacking, R.string.unpacking_hint),
         REPAIR(R.string.repairing, R.string.repairing_hint),
@@ -89,12 +79,9 @@ class Windows(private val context: Context) {
     private val chosenTag = File(context.filesDir, "$PACK.tag")
     private val chosenSha256 = File(context.filesDir, "$PACK.sha256")
     private val coming = File(context.filesDir, "$PACK.part")
-    private val downloading = File(context.filesDir, "$PACK.dl")
-    private val downloadingTag = File(context.filesDir, "$PACK.dl.tag")
     private val installedTagFile = File(files, ".w10m-tag")
     private val installedSha256File = File(files, ".w10m-sha256")
     private val overlayStampFile = File(files, ".w10m-overlay")
-    val mirrors = GitHubMirrors(context, BuildConfig.IMAGE_REPO)
 
     /** Summary of small Windows overlay files bundled inside this APK. */
     data class OverlayInfo(val fileCount: Int, val totalBytes: Long)
@@ -123,15 +110,13 @@ class Windows(private val context: Context) {
     /** Release tag and relative asset path on GitHub Releases for this APK build. */
     val imageTag: String = BuildConfig.IMAGE_TAG
     val imageAsset: String = BuildConfig.IMAGE_ASSET
-    private val imagePath: String = "releases/download/$imageTag/$imageAsset"
-    private val imageSha256Path: String = "$imagePath.sha256"
 
     val kernelLog = File(context.filesDir, "kernel.log")
     val unpackLog = File(context.filesDir, "unpack.log")
 
     /**
      * Programs to start as well once the kernel's screen is there, one to a line, `program<TAB>argument...`. For development:
-     * `adb shell run-as run.w10m.app sh -c 'echo cmd.exe > files/start'`.
+     * `adb shell run-as io.github.janbures.windroid sh -c 'echo cmd.exe > files/start'`.
      */
     fun toStart(): List<String> = File(context.filesDir, "start").let { if (it.isFile) it.readLines().filter(String::isNotBlank) else emptyList() }
 
@@ -190,337 +175,6 @@ class Windows(private val context: Context) {
     fun installedImageSha256(): String? =
         installedSha256File.takeIf { it.isFile }?.let { runCatching { it.readText().trim() }.getOrNull() }?.ifEmpty { null }
 
-    /**
-     * Whether a newer GitHub Release image is available: either this APK targets a newer [imageTag] than what is
-     * installed, or a refreshed `windows.w10p.sha256` was published on the current [imageTag]. One that the user has
-     * put off counts only with [evenSkipped].
-     */
-    fun hasImageUpdate(evenSkipped: Boolean = false): Boolean {
-        if (packed || ask() != Ask.UPDATE || chosen.isFile) return false
-        val installed = installedImageTag()
-        val tagUpdate = installed != imageTag && installed != "$LOCAL_TAG_PREFIX$imageTag"
-        if (tagUpdate && (evenSkipped || choices.getString(SKIPPED_IMAGE_TAG, null) != imageTag)) return true
-
-        val remoteSha = choices.getString(REMOTE_IMAGE_SHA256, null)
-        val installedSha = installedImageSha256()
-        if (remoteSha != null && installedSha != null && !remoteSha.equals(installedSha, ignoreCase = true)) {
-            if (evenSkipped || choices.getString(SKIPPED_IMAGE_SHA256, null) != remoteSha) return true
-        }
-        return false
-    }
-
-    /** Remember that the user chose to boot with their existing image instead of downloading the current update. */
-    fun skipImageUpdate() {
-        val edit = choices.edit().putString(SKIPPED_IMAGE_TAG, imageTag)
-        choices.getString(REMOTE_IMAGE_SHA256, null)?.let { edit.putString(SKIPPED_IMAGE_SHA256, it) }
-        edit.apply()
-    }
-
-    /**
-     * Non-blocking background check of `<asset>.sha256` on GitHub Release [imageTag] (via [GitHubMirrors]),
-     * throttled to at most once every [REMOTE_CHECK_INTERVAL_MS]. Allows detecting an in-place image re-upload
-     * without delaying Windows startup.
-     */
-    fun checkRemoteImageUpdateInBackground() {
-        if (packed || ask() != Ask.UPDATE) return
-        val now = System.currentTimeMillis()
-        val last = choices.getLong(REMOTE_CHECK_AT, 0L)
-        if (now - last in 0 until REMOTE_CHECK_INTERVAL_MS) return
-        Thread({
-            runCatching {
-                val sha = fetchExpectedSha256(preferredBase = null) { false }
-                val edit = choices.edit().putLong(REMOTE_CHECK_AT, System.currentTimeMillis())
-                if (sha != null) edit.putString(REMOTE_IMAGE_SHA256, sha)
-                edit.apply()
-            }
-        }, "image-check").start()
-    }
-
-    /** Abort an in-flight GitHub Release download (e.g. when the user switches to importing a local file). */
-    fun cancelDownload() {
-        mirrors.cancel()
-    }
-
-    /** How much of the image is there from a download that was stopped; the next one goes on from it. */
-    fun downloaded(): Long = if (downloadingTag.isFile && runCatching { downloadingTag.readText().trim() }.getOrNull() == imageTag) downloading.length() else 0L
-
-    private enum class Fetched { WHOLE, TOO_SLOW }
-
-    /**
-     * Downloads [imageAsset] from GitHub Release [imageTag] through [GitHubMirrors] (direct `github.com` or the
-     * fastest reachable proxy for China users), with HTTP Range resume across mirrors, automatic failover when a
-     * mirror fails or drops below [MIN_BYTES_PER_SECOND] over [SPEED_WINDOW_MS], optional SHA-256 verification
-     * against `<asset>.sha256`, and pack-index verification before promoting it to [chosen].
-     */
-    fun download(cancelled: () -> Boolean, progress: (DownloadProgress) -> Unit) {
-        // Drop any partial download left over from an earlier IMAGE_TAG so resume never mixes two files.
-        val prevTag = downloadingTag.takeIf { it.isFile }?.let { runCatching { it.readText().trim() }.getOrNull() }
-        if (prevTag != imageTag) {
-            downloading.delete()
-            downloadingTag.writeText(imageTag)
-        }
-
-        progress(DownloadProgress(null, if (downloading.isFile) downloading.length() else 0L, null, null, null))
-        val tried = mutableSetOf<String>()
-        val slow = mutableListOf<String>()
-        var base = mirrors.first(imagePath, cancelled = cancelled)
-        var patient = false
-        var attempt = 0
-        var verifiedSha256: String? = null
-
-        while (true) {
-            if (cancelled()) throw IOException("cancelled")
-            attempt++
-            tried += base
-            val host = GitHubMirrors.hostOf(base)
-            var officialNotFound = false
-            val failure: IOException? = try {
-                when (fetchFromBase(base, giveUpIfSlow = !patient, cancelled = cancelled, progress = progress)) {
-                    Fetched.WHOLE -> {
-                        val expectedSha = fetchExpectedSha256(preferredBase = base, cancelled = cancelled)
-                        if (expectedSha != null) {
-                            val actualSha = sha256Of(downloading, cancelled)
-                            if (!actualSha.equals(expectedSha, ignoreCase = true)) {
-                                // Pieces from disagreeing proxies, or a proxy serving a stale/corrupt file: restart.
-                                downloading.delete()
-                                IOException(context.getString(R.string.download_checksum))
-                            } else {
-                                verifiedSha256 = expectedSha
-                                break
-                            }
-                        } else {
-                            break
-                        }
-                    }
-                    Fetched.TOO_SLOW -> {
-                        slow += base
-                        null
-                    }
-                }
-            } catch (e: OfficialNotFoundException) {
-                officialNotFound = true
-                e
-            } catch (e: SpaceException) {
-                throw e
-            } catch (e: IOException) {
-                if (cancelled()) throw e
-                IOException("$host: ${e.message ?: e.javaClass.simpleName}", e)
-            }
-
-            if (officialNotFound) throw failure!!
-            Log.i(Session.TAG, "download from $host stopped at ${downloading.length()} bytes: ${failure?.message ?: "too slow"}")
-            if (attempt >= MAX_DOWNLOAD_ATTEMPTS) {
-                throw failure ?: IOException(context.getString(R.string.download_too_slow))
-            }
-            progress(DownloadProgress(null, if (downloading.isFile) downloading.length() else 0L, null, null, null))
-            val next = mirrors.next(imagePath, tried, cancelled = cancelled)
-                ?: slow.firstOrNull()?.also { patient = true }
-            base = next ?: throw failure ?: IOException(context.getString(R.string.download_no_mirror))
-        }
-
-        if (cancelled()) throw IOException("cancelled")
-
-        // Verify pack footer & index, and confirm there is enough space to unpack.
-        try {
-            RandomAccessFile(downloading, "r").channel.use { ch -> endOf(ch, ch.size()) }
-            val unpacked = look(downloading)
-            val need = RESERVE + if (ask() == Ask.INSTALL && !part.exists()) unpacked else 0L
-            if (context.filesDir.usableSpace < need) throw IOException(tooFull(context.filesDir.usableSpace, need))
-        } catch (e: IOException) {
-            if (e.message == context.getString(R.string.pack_wrong)) {
-                downloading.delete()
-                downloadingTag.delete()
-            }
-            throw e
-        }
-
-        chosen.delete()
-        if (!downloading.renameTo(chosen)) throw IOException("$chosen")
-        downloadingTag.delete()
-        chosenTag.writeText(imageTag)
-        if (verifiedSha256 != null) chosenSha256.writeText(verifiedSha256) else chosenSha256.delete()
-        choices.edit()
-            .remove(SKIPPED_IMAGE_TAG)
-            .remove(SKIPPED_IMAGE_SHA256)
-            .apply()
-    }
-
-    private class OfficialNotFoundException(message: String) : IOException(message)
-    private class SpaceException(message: String) : IOException(message)
-
-    private fun fetchFromBase(
-        base: String,
-        giveUpIfSlow: Boolean,
-        cancelled: () -> Boolean,
-        progress: (DownloadProgress) -> Unit,
-    ): Fetched {
-        val host = GitHubMirrors.hostOf(base)
-        var resumeFrom = if (downloading.isFile) downloading.length() else 0L
-        var retriedRange = false
-
-        while (true) {
-            if (cancelled()) throw IOException("cancelled")
-            val url = GitHubMirrors.urlOf(base, imagePath)
-            val conn = mirrors.open(
-                url,
-                rangeHeader = if (resumeFrom > 0L) "bytes=$resumeFrom-" else null,
-                cancelled = cancelled,
-            )
-            try {
-                val code = conn.responseCode
-                val contentType = conn.contentType.orEmpty()
-                // A proxy's own HTML rate-limit / error page instead of the binary pack.
-                if ((code == HttpURLConnection.HTTP_OK || code == HttpURLConnection.HTTP_PARTIAL) &&
-                    contentType.startsWith("text/", ignoreCase = true)
-                ) {
-                    throw IOException("served HTML/text instead of $imageAsset")
-                }
-                when (code) {
-                    HttpURLConnection.HTTP_OK -> {
-                        val total = conn.contentLengthLong.takeIf { it > 0L }
-                        checkDownloadSpace(total)
-                        return streamToFile(conn, downloading, append = false, start = 0L, total = total, host = host, giveUpIfSlow = giveUpIfSlow, cancelled = cancelled, progress = progress)
-                    }
-                    HttpURLConnection.HTTP_PARTIAL -> {
-                        val parsed = parseContentRange(conn.getHeaderField("Content-Range"))
-                        val total = parsed?.second ?: conn.contentLengthLong.takeIf { it > 0L }?.let { resumeFrom + it }
-                        if (parsed != null && parsed.first != resumeFrom) {
-                            if (retriedRange) throw IOException("unexpected range (${conn.getHeaderField("Content-Range")})")
-                            retriedRange = true
-                            downloading.delete()
-                            resumeFrom = 0L
-                            continue
-                        }
-                        checkDownloadSpace(total?.let { (it - resumeFrom).coerceAtLeast(0L) })
-                        return streamToFile(conn, downloading, append = true, start = resumeFrom, total = total, host = host, giveUpIfSlow = giveUpIfSlow, cancelled = cancelled, progress = progress)
-                    }
-                    416 -> { // Range Not Satisfiable
-                        val total = parseContentRangeTotal(conn.getHeaderField("Content-Range"))
-                        if (total != null && resumeFrom == total) return Fetched.WHOLE
-                        if (!retriedRange) {
-                            retriedRange = true
-                            downloading.delete()
-                            resumeFrom = 0L
-                            continue
-                        }
-                        throw IOException(context.getString(R.string.download_http, code))
-                    }
-                    HttpURLConnection.HTTP_NOT_FOUND -> {
-                        val msg = context.getString(R.string.download_not_found, imageAsset, imageTag)
-                        if (base == mirrors.official) throw OfficialNotFoundException(msg)
-                        throw IOException("HTTP 404")
-                    }
-                    else -> throw IOException(context.getString(R.string.download_http, code))
-                }
-            } finally {
-                conn.disconnect()
-            }
-        }
-    }
-
-    private fun checkDownloadSpace(remainingBytes: Long?) {
-        if (remainingBytes == null) return
-        val need = remainingBytes + RESERVE
-        if (context.filesDir.usableSpace < need) throw SpaceException(tooFull(context.filesDir.usableSpace, need))
-    }
-
-    private fun streamToFile(
-        conn: HttpURLConnection,
-        dest: File,
-        append: Boolean,
-        start: Long,
-        total: Long?,
-        host: String,
-        giveUpIfSlow: Boolean,
-        cancelled: () -> Boolean,
-        progress: (DownloadProgress) -> Unit,
-    ): Fetched {
-        RandomAccessFile(dest, "rw").use { out ->
-            if (append) out.seek(start) else out.setLength(0L)
-            val buf = ByteArray(1 shl 18) // 256 KB
-            var done = start
-            var lastReported = 0L
-            var windowStart = SystemClock.uptimeMillis()
-            var windowBytes = 0L
-            var speedStart = windowStart
-            var speedBytes = 0L
-            var currentSpeed: Long? = null
-
-            progress(DownloadProgress(total?.let { (done.toFloat() / it).coerceIn(0f, 1f) }, done, total, null, host))
-            conn.inputStream.use { input ->
-                while (true) {
-                    if (cancelled()) throw IOException("cancelled")
-                    val n = input.read(buf)
-                    if (n < 0) break
-                    out.write(buf, 0, n)
-                    done += n
-                    windowBytes += n
-                    speedBytes += n
-                    val now = SystemClock.uptimeMillis()
-                    val speedElapsed = now - speedStart
-                    if (speedElapsed >= 1_000L) {
-                        currentSpeed = speedBytes * 1_000L / speedElapsed
-                        speedStart = now
-                        speedBytes = 0L
-                    }
-                    if (now - lastReported >= 200L || (total != null && done >= total)) {
-                        lastReported = now
-                        progress(DownloadProgress(total?.let { (done.toFloat() / it).coerceIn(0f, 1f) }, done, total, currentSpeed, host))
-                    }
-                    val windowElapsed = now - windowStart
-                    if (windowElapsed >= SPEED_WINDOW_MS) {
-                        if (giveUpIfSlow && windowBytes * 1_000L / windowElapsed < MIN_BYTES_PER_SECOND) {
-                            out.fd.sync()
-                            return Fetched.TOO_SLOW
-                        }
-                        windowStart = now
-                        windowBytes = 0L
-                    }
-                }
-            }
-            out.fd.sync()
-            if (total != null && done < total) throw IOException(context.getString(R.string.pack_cut_off))
-            progress(DownloadProgress(1f, done, total ?: done, currentSpeed, host))
-            return Fetched.WHOLE
-        }
-    }
-
-    private fun fetchExpectedSha256(preferredBase: String?, cancelled: () -> Boolean): String? {
-        val tried = mutableSetOf<String>()
-        var base: String? = preferredBase ?: mirrors.first(imagePath, cancelled = cancelled)
-        while (base != null && tried.size < 4) {
-            if (cancelled()) return null
-            tried += base
-            var conn: HttpURLConnection? = null
-            try {
-                conn = mirrors.open(
-                    GitHubMirrors.urlOf(base, imageSha256Path),
-                    connectTimeoutMs = 8_000,
-                    readTimeoutMs = 10_000,
-                    trackActive = false,
-                    cancelled = cancelled,
-                )
-                val code = conn.responseCode
-                val contentType = conn.contentType.orEmpty()
-                if (code == HttpURLConnection.HTTP_OK && !contentType.startsWith("text/html", ignoreCase = true)) {
-                    val text = conn.inputStream.bufferedReader().use { it.readText().take(4096) }
-                    if (!text.contains("<html", ignoreCase = true)) {
-                        val hex = Regex("\\b[0-9a-fA-F]{64}\\b").find(text)?.value
-                        if (hex != null) return hex.lowercase()
-                    }
-                } else if (code == HttpURLConnection.HTTP_NOT_FOUND && base == mirrors.official) {
-                    return null
-                }
-            } catch (_: Exception) {
-                // Try next mirror
-            } finally {
-                conn?.disconnect()
-            }
-            base = mirrors.next(imagePath, tried, cancelled = cancelled)
-        }
-        return null
-    }
-
     private fun sha256Of(file: File, cancelled: () -> Boolean): String {
         val md = MessageDigest.getInstance("SHA-256")
         val buf = ByteArray(1 shl 18)
@@ -534,14 +188,6 @@ class Windows(private val context: Context) {
         }
         return md.digest().joinToString("") { "%02x".format(it) }
     }
-
-    private fun parseContentRange(header: String?): Pair<Long, Long>? {
-        val m = header?.let { Regex("bytes\\s+(\\d+)-(\\d+)/(\\d+)").find(it) } ?: return null
-        return m.groupValues[1].toLong() to m.groupValues[3].toLong()
-    }
-
-    private fun parseContentRangeTotal(header: String?): Long? =
-        header?.let { Regex("bytes\\s+\\*/(\\d+)").find(it)?.groupValues?.get(1)?.toLong() }
 
     /** The name of a file that the user has chosen, and whether it can be a pack at all. Blocks; throws what the user is to be told. */
     fun check(pack: Uri): String {
@@ -587,11 +233,8 @@ class Windows(private val context: Context) {
                 }
             }
             if (!coming.renameTo(chosen)) throw IOException("$chosen")
-            downloading.delete()
-            downloadingTag.delete()
             chosenTag.writeText("$LOCAL_TAG_PREFIX$imageTag")
             chosenSha256.delete()
-            choices.edit().remove(SKIPPED_IMAGE_TAG).remove(SKIPPED_IMAGE_SHA256).apply()
         } finally {
             coming.delete()
         }
@@ -893,17 +536,7 @@ class Windows(private val context: Context) {
         private const val OVERLAY_MANIFEST = "overlay-manifest.tsv"
         private const val OVERLAY_MANIFEST_SHA256 = "overlay-manifest.sha256"
 
-        private const val SKIPPED_IMAGE_TAG = "skipped_image_tag"
-        private const val SKIPPED_IMAGE_SHA256 = "skipped_image_sha256"
-        private const val REMOTE_IMAGE_SHA256 = "remote_image_sha256"
-        private const val REMOTE_CHECK_AT = "remote_image_check_at"
         const val LOCAL_TAG_PREFIX = "local:"
-
-        /** Mirror failover & speed watchdog parameters (matching WindySha/Ditto `UpdateClient`). */
-        private const val MIN_BYTES_PER_SECOND = 48L * 1024
-        private const val SPEED_WINDOW_MS = 20_000L
-        private const val MAX_DOWNLOAD_ATTEMPTS = 12
-        private const val REMOTE_CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000L
 
         /** What the unpacker leaves free, too. */
         private const val RESERVE = 100L shl 20

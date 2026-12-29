@@ -2,7 +2,7 @@
   <img src="assets/icon.svg" alt="WinDroid 图标：蓝底上的四块白色方格" width="96" height="96">
 </p>
 
-<h1 align="center">WinDroid</h1>
+<h1 align="center">WinDroid Lab</h1>
 
 <p align="center">
   在普通的安卓应用里，直接运行未经改动的 Windows 10 Mobile。<br>
@@ -23,8 +23,8 @@ WinDroid 在安卓手机上启动 ARM64 版的 Windows 10 Mobile（版本 10.0.1
 微软的程序原样运行，直接跑在手机的处理器上。被替换的只有它们下面的那一层：一个用户态的 NT 内核，
 由 [PocketNT](https://github.com/everettjf/PocketNT) 派生而来，在应用的沙盒里回答它们的系统调用。
 
-> **开发中，供学习研究。** 还有不少毛病。首次启动时，WinDroid 会自动下载 Windows 10 Mobile 系统镜像（`windows.w10p`），
-> 也可以自行制作后从本地导入，见 [Windows 镜像](docs/windows-image.md)（英文）。
+> **[WinDroid](https://github.com/WindySha/WinDroid) 的独立测试分支。** 演示及功能列表来自上游，本分支尚未启动 Windows。见[兼容性进度](docs/fork-roadmap.md)。
+> 请导入您有权使用的本地 windows.w10p 文件。本分支不会自动下载系统镜像或应用更新。
 >
 > **感谢 Everett 的 [PocketNT](https://github.com/everettjf/PocketNT)。** WinDroid 的内核是它的修改版，没有 PocketNT 就没有 WinDroid。
 
@@ -59,7 +59,7 @@ WinDroid 在安卓手机上启动 ARM64 版的 Windows 10 Mobile（版本 10.0.1
 | **ARM32 程序** | 通过指令翻译运行（[dynarmic](kernel/third_party/dynarmic)），只有这一种情况会翻译指令 |
 | **图形** | 微软的合成器和 Direct3D，用它自带的软件渲染（WARP）；开始屏幕可以改由手机显卡经 Vulkan 绘制，默认关闭 |
 | **手机功能** | 触摸、按键、网络、声音、相机、电量、时区；Windows 的文件夹会出现在安卓的“文件”应用里 |
-| **镜像与更新** | 自动下载系统镜像，也可以导入本地 `.w10p` 文件；更新镜像后文件和设置保留 |
+| **镜像与更新** | 本地导入系统镜像，手动安装 APK 更新 |
 | **运行** | 切到后台继续运行，从通知里正常关机 |
 
 **不能用的：** 微软已停止服务的 Windows 10 Mobile 在线功能（如登录微软账号、从应用商店在线下载新应用、OneDrive 云同步等依赖已下线服务器的功能）。
@@ -84,13 +84,13 @@ Windows 10 Mobile 和安卓手机同为 arm64 架构，所以只需要替换内�
 | **内存页** | 4 KB。16 KB 内存页的手机不能运行 Windows，应用启动时会说明 |
 | **剩余空间** | 约 4–5 GB：Windows 解包后占约 2.6 GB，下载和解包期间 `windows.w10p` 镜像包另占约 0.65 GB |
 | **安卓的一项设置** | 开发者选项里的“停止限制子进程”。应用会带你过去；不打开也能用，只是同时能开的应用少一些 |
-| **Windows 镜像** | Windows 10 Mobile 10.0.15254 ARM64 镜像（`windows.w10p`）：应用会自动下载，也可以自行制作后从本地导入（[制作方法](docs/windows-image.md)） |
+| **Windows 镜像** | 已获授权的本地 Windows 10 Mobile 10.0.15254 ARM64 镜像 |
 
 ## 开始使用
 
-1. 从 [发布页](../../releases)下载安装 APK（也可从 [APK 工作流](../../actions/workflows/apk.yml)获取构建产物，或按 [docs/building.md](docs/building.md) 自行构建）。
-2. 打开 WinDroid，按引导解除安卓的子进程限制（推荐开启，可同时运行更多应用）。
-3. 点击应用内的**下载**按钮，WinDroid 会自动下载系统镜像；也可以选择自行制作并复制到手机的本地 `windows.w10p` 文件（[docs/windows-image.md](docs/windows-image.md)）。
+1. 参阅[构建与签名说明](docs/building.md)，自行构建或使用临时测试版。
+2. 打开 WinDroid Lab，无需卸载上游应用。
+3. 选择您有权使用的本地 windows.w10p 文件。
 4. 等待一到三分钟让 Windows 启动并完成首次初始化（语言、地区和微软许可条款）；首次配置完成后，`W10MApps` 会自动安装本项目配套应用，并将预装商店占位应用升级为完整版。
 
 操作和普通手机一样。屏幕底部是返回、开始、搜索三个键，长按返回键显示打开的应用。安卓通知里的“关机”会正常关闭 Windows。

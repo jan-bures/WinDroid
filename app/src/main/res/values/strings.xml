@@ -1,11 +1,11 @@
 <resources>
-    <string name="app_name" translatable="false">WinDroid</string>
+    <string name="app_name" translatable="false">WinDroid Lab</string>
     <string name="ask_install">Install Windows</string>
-    <string name="ask_install_text">Download the system image %1$s, or import a windows.w10p file that you have already.</string>
+    <string name="ask_install_text">Choose a local windows.w10p image you have permission to use. This fork does not download Windows.</string>
     <string name="ask_repair">Windows has to be repaired</string>
-    <string name="ask_repair_text">It was cut off during its first start or an update and cannot go on from there. Download the system image %1$s again or import a local file; Windows starts as soon as it is repaired.</string>
-    <string name="ask_update">A new system image is there</string>
-    <string name="ask_update_text">Image %1$s is ready to be downloaded. Your files and settings stay.</string>
+    <string name="ask_repair_text">Import an authorized local windows.w10p image to repair Windows.</string>
+    <string name="ask_update">Import a Windows image</string>
+    <string name="ask_update_text">Choose a local windows.w10p file.</string>
     <string name="ask_wrong">The image was not installed</string>
     <string name="download_image">Download image</string>
     <string name="download_update">Download &amp; update</string>
@@ -97,7 +97,7 @@
 
     <!-- Settings & Menu -->
     <string name="menu">Menu</string>
-    <string name="settings_version">WinDroid %1$s</string>
+    <string name="settings_version">WinDroid Lab %1$s · Independent fork. Install updates manually.</string>
     <string name="settings_title">Settings</string>
     <string name="back">Back</string>
     <string name="settings_section_update">App</string>
@@ -120,7 +120,7 @@
     <string name="image_installed_none">Not installed yet</string>
     <string name="image_installed_unknown">Installed</string>
     <string name="image_installed_local">Imported file</string>
-    <string name="image_status_ok">Up to date</string>
+    <string name="image_status_ok">Installed</string>
     <string name="image_status_update">Update available</string>
     <string name="image_overlay_summary">%1$d files (%2$s)</string>
     <string name="image_overlay_none">None</string>
@@ -128,7 +128,7 @@
     <string name="image_status_busy">In progress</string>
     <string name="image_details">Details</string>
     <string name="image_hint_packed">A newer version of the app brings a newer image.</string>
-    <string name="image_hint_none">Download %1$s, or import a file that you have already.</string>
+    <string name="image_hint_none">Import an authorized local windows.w10p file.</string>
     <string name="image_hint_update">%1$s is there. Your files and settings stay when you update.</string>
     <string name="image_hint_begun">%1$s: %2$s are downloaded already, and the rest goes on from there.</string>
     <string name="image_hint_ok">Your files and settings stay when you update or import.</string>
