@@ -314,3 +314,10 @@ mismatches or a storage warning using the upper end of the README estimate
 (5 GB before import). Exit 0 indicates a candidate only. Confirm physical device
 provenance, child process behavior, application storage, rights and session limits
 separately. First exercise only the Android picker and synthetic fixtures.
+
+
+### Physical ARM64 validation (2026-12-29)
+
+- Tested the `c2fac27c7cd25994df82b80c33ac799d2a389c6c` CI Lab APK on a physical ARM64 Android API 37 device with 4096-byte pages; both synthetic readiness/import instrumentation tests from the same head passed. The separately authorized local image matched the pinned upstream `v0.7.6` SHA-256. No Windows files are included here.
+- First launch: image copy approximately 3 seconds, preparation 25.378 seconds, kernel to first frame 99 ms, total first-frame timing from the start of preparation 25.477 seconds. This is a single physical first-run observation, not a cold/warm performance distribution. Initial setup including built-in app installation completed after the tester accepted the license.
+- Visually verified the original Windows Start tiles, all-apps list, and Photos empty collection. The original Calculator accepted normal touch input and computed `7 × 8 = 56`. No restart, independent app package installation, native Store download, real account login, content sync, or runtime download of the newly restored image downloader was tested. The latter is a separate build (`11a5fde14b5800635a6a1886df0843950be9ebda`) with successful APK and host-test CI, but not installed on the test device. No signature or security-policy changes were made to the device.
