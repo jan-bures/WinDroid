@@ -351,7 +351,6 @@ class Windows(private val context: Context) {
 
     /** Boots the phone. The kernel serves its screen on the abstract socket `socket`; see [Link]. */
     fun startKernel(socket: String, width: Int, height: Int): Process {
-        patchXboxConfig()
         syncOverlay()
         kernelLog.renameTo(File(context.filesDir, "kernel.last.log")) // what a restart was for
         started = System.currentTimeMillis()
@@ -373,34 +372,6 @@ class Windows(private val context: Context) {
             if (limited) environment()["POCKETNT_CANARY"] = spare.mapNotNull(::pidOf).joinToString(",")
             environment()["POCKETNT_LOGTIME"] = "1"  // seconds before each line, to see what waits for what
         }.start()
-    }
-
-    /**
-     * Removes the expired SmartGlass signature line from Xbox's bundled `7.rsrc` (expirationDate 2024-01-01) so
-     * `Microsoft.Xbox.SmartGlass.dll` takes its unsigned configuration path and Xbox opens normally.
-     */
-    private fun patchXboxConfig() {
-        fun childIgnoreCase(dir: File, name: String): File? =
-            dir.listFiles()?.firstOrNull { it.name.equals(name, ignoreCase = true) }
-
-        val windowsApps = childIgnoreCase(drive, "Data")
-            ?.let { childIgnoreCase(it, "Programs") }
-            ?.let { childIgnoreCase(it, "WindowsApps") }
-            ?: return
-        val xboxDirs = windowsApps.listFiles { f ->
-            f.isDirectory && f.name.startsWith("Microsoft.XboxApp_", ignoreCase = true)
-        } ?: return
-        for (pkg in xboxDirs) {
-            val rsrc = childIgnoreCase(pkg, "_Resources")?.let { childIgnoreCase(it, "7.rsrc") } ?: continue
-            if (!rsrc.isFile) continue
-            runCatching {
-                val text = rsrc.readText(Charsets.UTF_8)
-                val marker = "// SGSignature:"
-                if (!text.contains(marker)) return@runCatching
-                val updated = text.lineSequence().filterNot { it.startsWith(marker) }.joinToString("\r\n")
-                rsrc.writeText(updated, Charsets.UTF_8)
-            }
-        }
     }
 
     /**
