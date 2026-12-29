@@ -119,3 +119,20 @@ jobs:
           name: synthetic-readiness
           path: probe/
           if-no-files-found: error
+
+  arm-android-probe:
+    if: github.event_name == 'workflow_dispatch' && github.repository == 'jan-bures/WinDroid' && github.event.repository.private == false
+    needs: readiness
+    runs-on: macos-15
+    timeout-minutes: 23
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: lab/run-arm-probe.sh
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: synthetic-readiness
+          path: ${{ runner.temp }}/pair
+      - run: bash lab/run-arm-probe.sh
