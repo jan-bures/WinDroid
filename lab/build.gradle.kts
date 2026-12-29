@@ -24,9 +24,9 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-    sourceSets["main"].java.srcDir(layout.buildDirectory.dir("generated/offline"))
+    sourceSets["main"].java.srcDir(layout.buildDirectory.dir("generated/offline").get().asFile)
 }
-tasks.named("preBuild").configure { dependsOn(importer) }
+tasks.matching { it.name == "preBuild" }.configureEach { dependsOn(importer) }
 dependencies {
     androidTestImplementation("androidx.test:runner:1.6.2")
     androidTestImplementation("androidx.test.ext:junit:1.2.1")
