@@ -75,3 +75,24 @@ are unknown. A failed association does not rule out native API support.
 These are UI entry points. None supplies a replacement Microsoft login or a synchronization backend.
 The fixture tests check serialization only. Any future account bridge needs explicit browser consent,
 host-only tokens, separately scoped access and removal tests.
+
+### Android smoke test on Codex Cloud
+
+At [4539e84](https://github.com/jan-bures/WinDroid/commit/4539e849124dcded991f9f4de56422b3ffe1229b)
+the [PR APK](https://github.com/jan-bures/WinDroid/actions/runs/52510663783) installed and reached
+the local Windows image picker screen and Settings. The Android 12 Google APIs x86_64 image (API 31,
+revision 14) reported 4096-byte pages and `libndk_translation.so`. Android selected `arm64-v8a` for
+the app, `/data/user/0/io.github.janbures.windroid` for private data and `io.github.janbures.windroid.files`
+for the Files provider. No upstream app was installed alongside it. The disabled package and catalog
+buttons on the empty drive were observed. The Windows image picker was not given any file.
+
+Host setup used Google's Linux x86_64 emulator 37.3.10, platform tools 37.0.3 and a disposable AVD.
+No KVM device was present. The emulator required its explicit unsupported TCG software mode with
+`-accel off`, software graphics, no snapshots and no window. This is a functional check only.
+An early install failed in StorageManagerService during initialization. Wait until
+`adb shell getprop sys.boot_completed` returns 1 before installation. Android System UI briefly
+reported an unresponsive process, then recovered on Wait. No native ARM64 Android performance,
+Windows boot or real app compatibility follows from this test.
+
+Tinydroid was excluded because its Android 11 runtime is below the Android 12 minimum.
+The minimum SDK and native ABI requirements remain unchanged.

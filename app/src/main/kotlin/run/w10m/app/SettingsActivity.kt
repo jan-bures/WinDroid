@@ -179,6 +179,7 @@ class SettingsActivity : Activity() {
             addView(imageCard())
             heading(R.string.packages_title)
             addView(look.card().apply {
+                setPadding(dp(16), dp(16), dp(16), dp(16))
                 addView(look.text(13f, R.color.text_soft).apply { setText(R.string.packages_hint) })
                 packagePick = look.button(Look.Kind.TONAL).apply {
                     setText(R.string.packages_pick)
