@@ -96,3 +96,18 @@ Windows boot or real app compatibility follows from this test.
 
 Tinydroid was excluded because its Android 11 runtime is below the Android 12 minimum.
 The minimum SDK and native ABI requirements remain unchanged.
+
+### Read-only mail adapter
+
+`services/interop/mail_preview.py` accepts a dedicated, already authorized Python IMAP session and
+one explicitly approved INBOX message. It uses [IMAP EXAMINE, UID FETCH and BODY.PEEK](https://www.rfc-editor.org/rfc/rfc3501.html)
+to request only Subject, From and Date. A changed mailbox UIDVALIDITY, a different UID, incomplete
+headers or unexpected fields stop the preview. The function never creates an account, chooses a server,
+accepts login details, saves data or sends anything to the guest. The caller owns the session and must
+close it after use. The 8192-byte request is a protocol limit. A production integration would also
+need transport-level bounds and an independently trusted service.
+
+Run `python3 services/interop/test_mail_preview.py` for the private socket-pair tests with a synthetic
+mailbox. They verify the Python IMAP client exchange without a listening server. No live mailbox,
+Outlook integration, OAuth flow or Android consent screen is implemented. The explicit opt-in argument
+is a guard for a future caller, not a substitute for that consent screen.
