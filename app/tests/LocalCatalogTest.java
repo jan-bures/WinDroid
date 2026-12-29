@@ -33,6 +33,20 @@ public class LocalCatalogTest {
         var selected = entries.get(1);
         check(selected.id.equals("sample") && selected.dependencies.equals("framework"));
         check(selected.title.equals("Sample 示例"));
+        String prefix = "WinDroid-Lab-1\n";
+        String fields = "\tTest\t1.0.0.0\tarm64\t42\t" + "a".repeat(64) + "\t";
+        String graph = prefix + "game" + fields + "ui,audio\nui" + fields + "core\naudio" + fields
+                + "core\nother" + fields + "-\ncore" + fields + "-\n";
+        var ordered = LocalCatalog.read(new ByteArrayInputStream(graph.getBytes(StandardCharsets.UTF_8)));
+        var game = ordered.get(ordered.size() - 1);
+        check(game.id.equals("game"));
+        check(LocalCatalog.prerequisites(ordered, game).equals(Arrays.asList("core", "ui", "audio")));
+        reject(graph.replace("ui,audio", "ui,ui").getBytes(StandardCharsets.UTF_8));
+        reject(graph.replace("core" + fields + "-", "core" + fields + "game").getBytes(StandardCharsets.UTF_8));
+        StringBuilder deep = new StringBuilder(prefix);
+        for (int i = 4095; i >= 0; i--) deep.append(i).append(fields).append(i == 0 ? "-" : Integer.toString(i - 1)).append('\n');
+        var chain = LocalCatalog.read(new ByteArrayInputStream(deep.toString().getBytes(StandardCharsets.UTF_8)));
+        check(LocalCatalog.prerequisites(chain, chain.get(4095)).size() == 4095);
         byte[] bytes = Files.readAllBytes(root.resolve("Sample.appx"));
         Path cache = root.resolve("cache");
         var changed = bytes.clone();

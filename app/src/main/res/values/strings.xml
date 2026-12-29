@@ -168,14 +168,22 @@
     <string name="update_reason_verify">APK signature or checksum verification failed</string>
     <string name="update_reason_storage">not enough free storage space</string>
     <string name="packages_title">Windows app packages</string>
-    <string name="packages_hint">After setup, turn off Windows to copy an existing AppX or MSIX package from Android. Only use packages you trust and are entitled to use. Windows must still install and accept the package and its dependencies.</string>
-    <string name="packages_pick">Import app package</string>
+    <string name="packages_hint">Review a local package or a trusted catalog. To copy a package, complete Windows setup and shut it down first. Only use packages you have permission to use.</string>
+    <string name="packages_pick">Review app package</string>
     <string name="packages_copying">Copying and checking…</string>
     <string name="packages_stopped">Turn off Windows before importing a package.</string>
     <string name="packages_ready">Copied %1$s to Windows Downloads. Start Windows and open it in File Explorer. Package compatibility and authenticity have not been verified.\n\nSHA-256: %2$s</string>
     <string name="packages_failed">Could not import: %1$s</string>
     <string name="catalog_pick">Open local catalog</string>
     <string name="catalog_error">Choose a valid WinDroid Lab catalog export and select the entry again.</string>
-    <string name="catalog_confirm">%1$s · %2$s\nDependencies: %3$s\nSHA-256: %4$s\n\nChoose the matching local package. Only use a trusted catalog. A matching digest does not establish publisher identity or compatibility. Dependencies must be imported separately.</string>
-    <string name="catalog_mismatch">Import stopped. Check the selected file, size, digest, available space and Windows shutdown state.</string>
+    <string name="catalog_confirm">%1$s · %2$s\nSuggested prerequisite order: %3$s\nSHA-256: %4$s\n\nChoose the matching local package. Only use a trusted catalog. A matching digest does not establish publisher identity or compatibility. Dependencies must be imported separately.</string>
+    <string name="catalog_mismatch">Check the package format, catalog digest, file size and available storage.</string>
+    <string name="review_ready">Check the manifest and digest before copying. Windows still needs to verify and install the package.</string>
+    <string name="review_only">Preview only. Nothing copied to Windows. Finish setup and turn off Windows before copying. Publisher and compatibility are unverified.</string>
+    <string name="review_matched">Size and SHA-256 match the selected catalog entry.</string>
+    <string name="review_copy">Copy to Downloads</string>
+    <string name="review_x86">This x86 or x64 package does not target the ARM Windows guest.</string>
+    <string name="review_newer">The declared Mobile or Universal minimum is newer than Windows 10 Mobile build 15254.</string>
+    <string name="review_family">The manifest lists neither Windows.Mobile nor Windows.Universal as a target.</string>
+    <string name="review_bundle">Bundle preview only. Individual package requirements have not been checked.</string>
 </resources>

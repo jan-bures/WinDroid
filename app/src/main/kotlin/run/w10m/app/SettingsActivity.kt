@@ -71,6 +71,13 @@ class SettingsActivity : Activity() {
     private lateinit var catalogPick: Button
     private var selection: LocalCatalog.Entry? = null
     private var importingPackage = false
+    private var review: PackageImport.Staged? = null
+
+    override fun onDestroy() {
+        runCatching { review?.close() }
+        review = null
+        super.onDestroy()
+    }
     private lateinit var logsAbout: TextView
 
     // The page of the logs
@@ -325,7 +332,7 @@ class SettingsActivity : Activity() {
             power.setOnClickListener { askTurnOff() }
         }
         showImage(s)
-        val available = canImportPackage() && !importingPackage
+        val available = !importingPackage && review == null
         look.enable(packagePick, available)
         look.enable(catalogPick, available)
         gpuRow.visibility = if (w.gpuDriver()) View.VISIBLE else View.GONE
@@ -414,11 +421,8 @@ class SettingsActivity : Activity() {
         }
     }
 
-    private fun canImportPackage() = session.state == Session.State.Off &&
-        session.windows.firstStart() == Windows.FirstStart.DONE
-
     private fun pickPackage(request: Int = IMPORT_PACKAGE, entry: LocalCatalog.Entry? = null) {
-        if (!canImportPackage() || importingPackage) return
+        if (importingPackage || review != null) return
         try {
             val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
                 .setType("*/*").putExtra(Intent.EXTRA_LOCAL_ONLY, true)
@@ -432,7 +436,7 @@ class SettingsActivity : Activity() {
     private fun catalogError() = Toast.makeText(this, R.string.catalog_error, Toast.LENGTH_LONG).show()
 
     private fun openCatalog(uri: Uri) {
-        if (!canImportPackage() || importingPackage) return
+        if (importingPackage || review != null) return
         importingPackage = true
         showWindows()
         val resolver = applicationContext.contentResolver
@@ -444,7 +448,6 @@ class SettingsActivity : Activity() {
                 if (isDestroyed || isFinishing) return@post
                 importingPackage = false
                 showWindows()
-                if (!canImportPackage()) return@post
                 val entries = result.getOrNull()
                 if (entries == null) {
                     catalogError()
@@ -454,8 +457,11 @@ class SettingsActivity : Activity() {
                 AlertDialog.Builder(this).setTitle(R.string.catalog_pick)
                     .setItems(labels) { _, index ->
                         val entry = entries[index]
+                        val plan = LocalCatalog.prerequisites(entries, entry)
+                        val order = plan.take(30).joinToString(" → ").ifEmpty { "—" } +
+                            if (plan.size > 30) " … (${plan.size})" else ""
                         val description = getString(R.string.catalog_confirm, labels[index],
-                            Formatter.formatFileSize(this, entry.size), entry.dependencies, entry.sha256)
+                            Formatter.formatFileSize(this, entry.size), order, entry.sha256)
                         ask(R.string.catalog_pick, description, R.string.packages_pick) {
                             pickPackage(IMPORT_SELECTED, entry)
                         }
@@ -467,7 +473,7 @@ class SettingsActivity : Activity() {
 
     /** Read from the Android picker first, then move an intact package into Windows while the guest is off. */
     private fun importPackage(uri: Uri, entry: LocalCatalog.Entry?) {
-        if (!canImportPackage() || importingPackage) return
+        if (importingPackage || review != null) return
         importingPackage = true
         packagePick.setText(R.string.packages_copying)
         showWindows()
@@ -486,23 +492,63 @@ class SettingsActivity : Activity() {
                     result.getOrNull()?.let { runCatching { it.close() } }
                     return@post
                 }
-                val placed = result.mapCatching { staged ->
-                    staged.use {
-                        if (!session.canPlacePackage()) throw java.io.IOException(getString(R.string.packages_stopped))
-                        Triple(PackageImport.place(it, session.windows.drive.toPath()).fileName.toString(), it.sha256(), it.summary())
-                    }
-                }
                 importingPackage = false
                 packagePick.setText(R.string.packages_pick)
-                showWindows()
-                val message = placed.fold(
-                    onSuccess = { (name, sha, summary) -> getString(R.string.packages_ready, name, sha) + "\n\n" + summary },
-                    onFailure = { if (entry == null) getString(R.string.packages_failed, it.message.orEmpty()) else getString(R.string.catalog_mismatch) }
+                result.fold(
+                    onSuccess = { showReview(it, entry != null) },
+                    onFailure = {
+                        showWindows()
+                        val message = if (entry == null) getString(R.string.packages_failed, it.message.orEmpty())
+                            else getString(R.string.catalog_mismatch)
+                        packageMessage(message)
+                    }
                 )
-                AlertDialog.Builder(this).setTitle(R.string.packages_title).setMessage(message)
-                    .setPositiveButton(android.R.string.ok, null).show()
             }
         }.start()
+    }
+
+    private fun packageMessage(message: String) {
+        AlertDialog.Builder(this).setTitle(R.string.packages_title).setMessage(message)
+            .setPositiveButton(android.R.string.ok, null).show()
+    }
+
+    /** Reviewing a cached package never requires a drive. Only explicit confirmation can move it. */
+    private fun showReview(staged: PackageImport.Staged, pinned: Boolean) {
+        review = staged
+        showWindows()
+        val canCopy = session.canPlacePackage()
+        val notice = getString(if (canCopy) R.string.review_ready else R.string.review_only)
+        val verified = if (pinned) getString(R.string.review_matched) + "\n" else ""
+        val cautions = staged.warnings().joinToString("") {
+            getString(when (it) {
+                PackageImport.Warning.X86_ONLY -> R.string.review_x86
+                PackageImport.Warning.OTHER_DEVICE_FAMILY -> R.string.review_family
+                PackageImport.Warning.NEWER_BUILD -> R.string.review_newer
+                PackageImport.Warning.BUNDLE -> R.string.review_bundle
+            }) + "\n\n"
+        }
+        val dialog = AlertDialog.Builder(this).setTitle(R.string.packages_pick)
+            .setMessage("$notice\n\n$cautions$verified${staged.summary()}\n\nSHA-256: ${staged.sha256()}")
+            .setNegativeButton(if (canCopy) android.R.string.cancel else android.R.string.ok, null)
+            .setOnDismissListener {
+                if (review === staged) {
+                    review = null
+                    runCatching { staged.close() }
+                    if (!isDestroyed && !isFinishing) showWindows()
+                }
+            }
+        if (canCopy) dialog.setPositiveButton(R.string.review_copy) { _, _ ->
+            if (review !== staged || !session.canPlacePackage()) {
+                packageMessage(getString(R.string.packages_stopped))
+            } else {
+                val result = runCatching { PackageImport.place(staged, session.windows.drive.toPath()) }
+                packageMessage(result.fold(
+                    onSuccess = { getString(R.string.packages_ready, it.fileName.toString(), staged.sha256()) },
+                    onFailure = { getString(R.string.packages_failed, it.message.orEmpty()) }
+                ))
+            }
+        }
+        dialog.show()
     }
 
     override fun onActivityResult(code: Int, result: Int, data: Intent?) {

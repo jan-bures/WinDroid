@@ -23,10 +23,20 @@ public final class PackageImport {
 
     private PackageImport() {}
 
+    public enum Warning { X86_ONLY, OTHER_DEVICE_FAMILY, NEWER_BUILD, BUNDLE }
+
     public static final class Staged implements AutoCloseable {
         private final Path file;
         private final String name, sha256, summary;
-        private Staged(Path file, String name, String sha256, String summary) { this.file = file; this.name = name; this.sha256 = sha256; this.summary = summary; }
+        private final List<Warning> warnings;
+        private Staged(Path file, String name, String sha256, String summary, List<Warning> warnings) {
+            this.file = file;
+            this.name = name;
+            this.sha256 = sha256;
+            this.summary = summary;
+            this.warnings = java.util.Collections.unmodifiableList(warnings);
+        }
+        public List<Warning> warnings() { return warnings; }
         public Path file() { return file; }
         public String name() { return name; }
         public String sha256() { return sha256; }
@@ -73,16 +83,17 @@ public final class PackageImport {
             String lower = name.toLowerCase(Locale.ROOT);
             String manifest = lower.endsWith("bundle") ? "AppxMetadata/AppxBundleManifest.xml" : "AppxManifest.xml";
             String summary;
+            List<Warning> warnings = new ArrayList<>();
             try (ZipFile zip = new ZipFile(temporary.toFile())) {
                 var entry = zip.getEntry(manifest);
                 if (entry == null || entry.isDirectory() || entry.getSize() <= 0 || entry.getSize() > (1 << 20) || zip.getEntry("AppxBlockMap.xml") == null)
                     throw new IOException("Not a recognized Windows package");
                 try (InputStream manifestIn = zip.getInputStream(entry)) {
-                    summary = summarizeManifest(manifestIn, lower.endsWith("bundle"));
+                    summary = inspectManifest(manifestIn, lower.endsWith("bundle"), warnings);
                 }
             }
             complete = true;
-            return new Staged(temporary, name, digest, summary);
+            return new Staged(temporary, name, digest, summary, warnings);
         } finally {
             if (!complete) Files.deleteIfExists(temporary);
         }
@@ -90,6 +101,10 @@ public final class PackageImport {
 
     /** The manifest is untrusted metadata, not proof of authenticity or an installation decision. */
     static String summarizeManifest(InputStream stream, boolean bundle) throws IOException {
+        return inspectManifest(stream, bundle, new ArrayList<>());
+    }
+
+    static String inspectManifest(InputStream stream, boolean bundle, List<Warning> warnings) throws IOException {
         final int max = 1 << 20;
         ByteArrayOutputStream data = new ByteArrayOutputStream();
         byte[] buffer = new byte[8192];
@@ -125,6 +140,8 @@ public final class PackageImport {
             if (ids.getLength() != 1) throw new IOException("Package identity is missing or ambiguous");
             Element id = (Element) ids.item(0);
             if (id.getAttribute("Name").trim().isEmpty() || id.getAttribute("Version").trim().isEmpty()) throw new IOException("Package identity is incomplete");
+            if (bundle) warnings.add(Warning.BUNDLE);
+            else checkTarget(root, id, warnings);
             List<String> lines = new ArrayList<>();
             lines.add("Identity: " + shortValue(id.getAttribute("Name")) + " " + shortValue(id.getAttribute("Version")));
             if (!bundle) lines.add("Architecture: " + shortValue(id.getAttribute("ProcessorArchitecture")));
@@ -134,6 +151,29 @@ public final class PackageImport {
             return String.join("\n", lines);
         } catch (IOException e) { throw e; }
         catch (Exception e) { throw new IOException("Package manifest could not be read safely", e); }
+    }
+
+    // Advisory only. Compare major/minor/build, since the image revision is unknown.
+    private static void checkTarget(Element root, Element id, List<Warning> warnings) {
+        String cpu = id.getAttribute("ProcessorArchitecture").toLowerCase(Locale.ROOT);
+        if (cpu.equals("x86") || cpu.equals("x64")) warnings.add(Warning.X86_ONLY);
+        NodeList families = root.getElementsByTagNameNS("*", "TargetDeviceFamily");
+        if (families.getLength() == 0) return;
+        boolean mobile = false;
+        for (int i = 0; i < families.getLength(); i++) {
+            Element family = (Element) families.item(i);
+            String name = family.getAttribute("Name");
+            if (!name.equalsIgnoreCase("Windows.Mobile") && !name.equalsIgnoreCase("Windows.Universal")) continue;
+            mobile = true;
+            String min = family.getAttribute("MinVersion");
+            if (!min.matches("[0-9]{1,5}(\\.[0-9]{1,5}){3}")) return;
+            String[] version = min.split("\\.");
+            int major = Integer.parseInt(version[0]);
+            int minor = Integer.parseInt(version[1]);
+            int build = Integer.parseInt(version[2]);
+            if (major < 10 || (major == 10 && minor == 0 && build <= 15254)) return;
+        }
+        warnings.add(mobile ? Warning.NEWER_BUILD : Warning.OTHER_DEVICE_FAMILY);
     }
 
     private static String shortValue(String value) {

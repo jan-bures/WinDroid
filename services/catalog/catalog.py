@@ -88,6 +88,8 @@ class Catalog:
             deps = row.get("dependencies", [])
             if not isinstance(deps, list) or not all(isinstance(d, str) and _ID.fullmatch(d) for d in deps):
                 raise ValueError("invalid dependencies")
+            if len(set(deps)) != len(deps):
+                raise ValueError("duplicate dependency")
             record = {
                 "id": ident, "title": required_text(row, "title"), "version": required_text(row, "version"),
                 "license": required_text(row, "license"), "source": required_text(row, "source"),

@@ -167,14 +167,22 @@
     <string name="update_reason_verify">安装包签名或 SHA-256 校验未通过</string>
     <string name="update_reason_storage">存储空间不足</string>
     <string name="packages_title">Windows 应用包</string>
-    <string name="packages_hint">完成安装后，关闭 Windows，即可从 Android 复制 AppX 或 MSIX 应用包。仅使用可信且有权使用的应用包。仍需由 Windows 安装应用包及其依赖项。</string>
-    <string name="packages_pick">导入应用包</string>
+    <string name="packages_hint">可查看本地安装包或可信目录。复制前请先完成 Windows 设置并关机。请仅使用您有权使用的安装包。</string>
+    <string name="packages_pick">查看应用安装包</string>
     <string name="packages_copying">正在复制并检查…</string>
     <string name="packages_stopped">导入应用包前请关闭 Windows。</string>
     <string name="packages_ready">已将 %1$s 复制到 Windows 下载文件夹。启动 Windows 后在文件资源管理器中打开。尚未验证应用包的兼容性或真实性。\n\nSHA-256：%2$s</string>
     <string name="packages_failed">无法导入：%1$s</string>
     <string name="catalog_pick">打开本地目录</string>
     <string name="catalog_error">请选择有效的 WinDroid Lab 导出目录并重新选择条目。</string>
-    <string name="catalog_confirm">%1$s · %2$s\n依赖项：%3$s\nSHA-256：%4$s\n\n请选择匹配的本地安装包。仅使用可信目录。摘要匹配不能证明发布者身份或兼容性。依赖项需单独导入。</string>
-    <string name="catalog_mismatch">导入已停止。请检查所选文件、大小、摘要和可用空间，并确认 Windows 已关机。</string>
+    <string name="catalog_confirm">%1$s · %2$s\n建议的依赖项导入顺序：%3$s\nSHA-256：%4$s\n\n请选择匹配的本地安装包。仅使用可信目录。摘要匹配不能证明发布者身份或兼容性。依赖项需单独导入。</string>
+    <string name="catalog_mismatch">请检查安装包格式、目录摘要、文件大小和可用空间。</string>
+    <string name="review_ready">复制前请检查清单和摘要。仍需由 Windows 验证并安装此包。</string>
+    <string name="review_only">仅供预览，尚未复制到 Windows。请先完成设置并关机。发布者和兼容性未经验证。</string>
+    <string name="review_matched">大小和 SHA-256 与所选目录条目一致。</string>
+    <string name="review_copy">复制到下载文件夹</string>
+    <string name="review_x86">此 x86 或 x64 安装包不适用于 ARM Windows 系统。</string>
+    <string name="review_newer">声明的 Mobile 或 Universal 最低版本高于 Windows 10 Mobile 内部版本 15254。</string>
+    <string name="review_family">清单的目标中不包含 Windows.Mobile 或 Windows.Universal。</string>
+    <string name="review_bundle">仅预览安装包集合，未检查各个安装包的要求。</string>
 </resources>

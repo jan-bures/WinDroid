@@ -62,11 +62,19 @@ Titles and IDs can reveal what you have. The export omits paths, download routes
 fields. Confirm distribution rights and provenance before export and obtain the index independently
 from a trusted operator. It is unsigned and a matching file hash alone does not authenticate the publisher.
 
-After initial Windows setup, shut down Windows and open WinDroid Lab settings. Choose **Open local
+Open WinDroid Lab settings, even before initial Windows setup. Choose **Open local
 catalog**, select the exported file, select an entry and check its details. Pick its package separately.
 The picker requests local files and grants no folder access. The app verifies size and SHA-256 before
 reading the manifest or moving anything into Windows Downloads. If selection state is lost, select the
-catalog again. Import dependencies separately. Installation still requires the original Windows checks.
+catalog again. Review is available without a drive. Entries are listed prerequisites first. The selection dialog
+shows up to 30 transitive prerequisite IDs in import order, dropping duplicates shared across branches.
+Cycles and missing or duplicate dependencies are rejected. The order uses the catalog declarations,
+which may differ from the actual manifest. No dependency is automatically installed or fetched.
+
+The review warns about x86/x64, missing Mobile or Universal targets, minimum builds above 15254,
+and uninspected bundle members. A lack of warnings does not imply compatibility. Close the preview
+to discard the temporary file. After initial setup, shut down Windows and explicitly confirm **Copy to
+Downloads** to place one reviewed package. Windows still handles trust and installation.
 The HTTP adapter above is only exercised by host tests. Android never starts or queries the service.
 
 Run `python3 services/catalog/test_local.py` to exercise export and Java import with synthetic data.

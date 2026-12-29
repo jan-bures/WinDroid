@@ -56,7 +56,7 @@ The fork uses a separate Android identity and manual updates. See [build and sig
 The optional [offline catalog](../services/catalog/README.md#offline-android-picker) checks a selected
 file against user-supplied metadata. It has synthetic host coverage. No native Store connection,
 package installation, Windows session, real account access or synchronization has been demonstrated.
-The picker requires completed guest setup and shutdown, so it cannot be tested end to end on an empty drive.
+Read-only package review works independently of the drive. Copying still requires completed setup and shutdown.
 
 For an isolated handler test, run `python3 services/interop/fixtures.py /tmp/new-fixtures` with a new directory.
 It creates a plain synthetic .eml, a 30-minute UTC [iCalendar](https://www.rfc-editor.org/rfc/rfc5545.html)

@@ -33,6 +33,19 @@ public class PackageImportTest {
         Path drive = Files.createDirectory(root.resolve("drive"));
         try {
             Path downloads = Files.createDirectories(drive.resolve("data/users/public/downloads"));
+            var warnings = new java.util.ArrayList<PackageImport.Warning>();
+            String manifest = "<Package xmlns='urn:test'><Identity Name='X' Version='1' ProcessorArchitecture='x64'/>"
+                + "<TargetDeviceFamily Name='Windows.Universal' MinVersion='10.0.19041.0'/></Package>";
+            PackageImport.inspectManifest(new ByteArrayInputStream(manifest.getBytes()), false, warnings);
+            check(warnings.equals(java.util.List.of(PackageImport.Warning.X86_ONLY, PackageImport.Warning.NEWER_BUILD)));
+            warnings.clear();
+            PackageImport.inspectManifest(new ByteArrayInputStream(manifest.replace("Universal","Desktop")
+                .replace("x64","neutral").getBytes()), false, warnings);
+            check(warnings.equals(java.util.List.of(PackageImport.Warning.OTHER_DEVICE_FAMILY)));
+            warnings.clear();
+            PackageImport.inspectManifest(new ByteArrayInputStream(manifest.replace("x64","arm").replace("</Package>",
+                "<TargetDeviceFamily Name='Windows.Mobile' MinVersion='10.0.15254.1'/></Package>").getBytes()), false, warnings);
+            check(warnings.isEmpty());
             var bytes = zip("AppxManifest.xml");
             for (int i = 0; i < 2; i++) try (var staged = PackageImport.stage(new ByteArrayInputStream(bytes), i == 0 ? "Game.appx" : "game.APPX", cache)) {
                 check(staged.summary().contains("Architecture: arm64") && staged.summary().contains("Test.Framework · 2.0.0.0"));
