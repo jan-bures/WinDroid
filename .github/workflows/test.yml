@@ -32,7 +32,8 @@ jobs:
       - run: rustup toolchain install stable --profile minimal && rustup default stable
       - name: Check native Rust host
         if: matrix.runner == 'ubuntu-24.04-arm'
-        run: rustc -vV | grep -Fx 'host: aarch64-unknown-linux-gnu'
+        run: |
+          rustc -vV | grep -Fx 'host: aarch64-unknown-linux-gnu'
       - name: Unit tests
         run: |
           for c in crates/*/; do
