@@ -71,6 +71,10 @@ jobs:
           javac -d "$RUNNER_TEMP/package-import" app/src/main/java/run/w10m/app/PackageImport.java app/tests/PackageImportTest.java app/tests/ImportProfile.java
           java -cp "$RUNNER_TEMP/package-import" run.w10m.app.PackageImportTest
           java -cp "$RUNNER_TEMP/package-import" run.w10m.app.ImportProfile
+      - name: Display geometry host tests
+        run: |
+          javac -d "$RUNNER_TEMP/display-geometry" app/src/main/java/run/w10m/app/DisplayGeometry.java app/tests/DisplayGeometryTest.java
+          java -cp "$RUNNER_TEMP/display-geometry" run.w10m.app.DisplayGeometryTest
       - name: Boot metric parser
         run: python3 scripts/test_boot_metrics.py
       - name: Android preflight with synthetic readings

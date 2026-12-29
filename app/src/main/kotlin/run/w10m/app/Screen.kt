@@ -6,13 +6,13 @@ import android.graphics.PixelFormat
 import android.graphics.Rect
 import android.os.Handler
 import android.os.HandlerThread
+import android.os.SystemClock
 import android.util.Log
 import android.view.MotionEvent
 import android.view.Surface
 import android.view.SurfaceHolder
 import android.view.SurfaceView
 import java.nio.ByteBuffer
-import kotlin.math.roundToInt
 
 /** Shows the kernel's screen and gives it the touches. */
 class Screen(context: Context) : SurfaceView(context), SurfaceHolder.Callback {
@@ -24,6 +24,12 @@ class Screen(context: Context) : SurfaceView(context), SurfaceHolder.Callback {
     private val handler = Handler(thread.looper)
     /** The surface as `Native` knows it, 0 without one. Of `holder`. */
     private var window = 0L
+    private var bufferWidth = 0
+    private var bufferHeight = 0
+    private var requestedWidth = Session.WIDTH
+    private var requestedHeight = Session.HEIGHT
+    private val touches = LinkedHashMap<Int, Pair<Int, Int>>()
+    private var discardGesture = false
     @Volatile private var frame: Frame? = null
     /** What has changed since it was drawn last; empty: nothing, and nobody is about to draw. Its own lock. */
     private val changed = Rect()
@@ -38,26 +44,50 @@ class Screen(context: Context) : SurfaceView(context), SurfaceHolder.Callback {
 
     /** The frame is new, or this part of it has changed. From any thread; changes that come faster than the display are drawn once. */
     fun show(f: Frame, part: Rect? = null) {
-        frame = f
-        synchronized(changed) {
+        val resized = synchronized(changed) {
+            val previous = frame
+            val newSize = previous == null || previous.width != f.width || previous.height != f.height
+            frame = f
             val idle = changed.isEmpty
-            if (part == null) changed.set(0, 0, f.width, f.height) else changed.union(part)
+            if (part == null || newSize) changed.set(0, 0, f.width, f.height) else changed.union(part)
             if (idle && !changed.isEmpty) handler.post(::draw)
+            newSize
+        }
+        if (resized) post {
+            val latest = frame ?: return@post
+            if (latest.width != requestedWidth || latest.height != requestedHeight) {
+                cancelTouches()
+                requestedWidth = latest.width
+                requestedHeight = latest.height
+                holder.setFixedSize(requestedWidth, requestedHeight)
+                requestLayout()
+                Log.i("W10M.performance", "guest_frame=${requestedWidth}x$requestedHeight")
+            }
         }
     }
 
-    /** As large as the parent allows in the shape of the phone's screen. */
+    /** Keep the actual guest frame's aspect ratio, rather than assuming any one guest mode. */
     override fun onMeasure(widthSpec: Int, heightSpec: Int) {
-        val (w, h) = MeasureSpec.getSize(widthSpec) to MeasureSpec.getSize(heightSpec)
-        val scale = minOf(w.toFloat() / Session.WIDTH, h.toFloat() / Session.HEIGHT)
-        setMeasuredDimension((Session.WIDTH * scale).roundToInt(), (Session.HEIGHT * scale).roundToInt())
+        val f = frame
+        val fit = DisplayGeometry.fit(MeasureSpec.getSize(widthSpec), MeasureSpec.getSize(heightSpec),
+            f?.width ?: Session.WIDTH, f?.height ?: Session.HEIGHT)
+        setMeasuredDimension(fit[0], fit[1])
+    }
+
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        cancelTouches()
     }
 
     private fun draw() {
-        val part = synchronized(changed) { Rect(changed).also { changed.setEmpty() } }
-        val f = frame ?: return
+        val (f, part) = synchronized(changed) {
+            val current = frame ?: return
+            current to Rect(changed).also { changed.setEmpty() }
+        }
         synchronized(holder) {
-            if (window == 0L) return
+            // Never copy a frame into a surface with stale pixel dimensions. surfaceChanged
+            // submits a full redraw after Android has allocated the correctly sized buffer.
+            if (window == 0L || bufferWidth != f.width || bufferHeight != f.height || part.isEmpty) return
             // Pixel for pixel, by the CPU. The system enlarges it to the view. Not with the GPU: that of the silidroid VM
             // (Android 16) takes large pictures from some pages too early, which shifts them.
             val began = System.nanoTime()
@@ -69,12 +99,16 @@ class Screen(context: Context) : SurfaceView(context), SurfaceHolder.Callback {
     override fun surfaceCreated(h: SurfaceHolder) = synchronized(holder) { window = Native.open(h.surface) }
 
     override fun surfaceChanged(h: SurfaceHolder, format: Int, width: Int, height: Int) {
+        synchronized(holder) { bufferWidth = width; bufferHeight = height }
         onSeen(true)
-        frame?.let(::show)
+        frame?.let { show(it) }
     }
 
     override fun surfaceDestroyed(h: SurfaceHolder) {
+        cancelTouches()
         synchronized(holder) {
+            bufferWidth = 0
+            bufferHeight = 0
             if (window != 0L) Native.close(window)
             window = 0L
         }
@@ -85,6 +119,14 @@ class Screen(context: Context) : SurfaceView(context), SurfaceHolder.Callback {
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(e: MotionEvent): Boolean {
         val f = frame ?: return true
+        if (width <= 0 || height <= 0 || f.width != requestedWidth || f.height != requestedHeight ||
+            !synchronized(holder) { bufferWidth == f.width && bufferHeight == f.height }) {
+            cancelTouches()
+            discardGesture = true
+            return true
+        }
+        if (e.actionMasked == MotionEvent.ACTION_DOWN) discardGesture = false
+        if (discardGesture) return true
         val changed = when (e.actionMasked) {
             MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> 'd'
             MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> 'u'
@@ -94,14 +136,24 @@ class Screen(context: Context) : SurfaceView(context), SurfaceHolder.Callback {
         }
         onTouch(e.eventTime, (0 until minOf(e.pointerCount, 10)).map { i ->
             val state = if (changed == 'c' || i == e.actionIndex) changed else 'm'
-            val x = (e.getX(i) * f.width / width).toInt().coerceIn(0, f.width - 1)
-            val y = (e.getY(i) * f.height / height).toInt().coerceIn(0, f.height - 1)
-            "${e.getPointerId(i)} $state $x $y"
+            val x = DisplayGeometry.coordinate(e.getX(i), width, f.width)
+            val y = DisplayGeometry.coordinate(e.getY(i), height, f.height)
+            val id = e.getPointerId(i)
+            if (state == 'u' || state == 'c') touches.remove(id) else touches[id] = x to y
+            "$id $state $x $y"
         })
         return true
     }
 
+    private fun cancelTouches() {
+        if (touches.isEmpty()) return
+        onTouch(SystemClock.uptimeMillis(), touches.map { (id, point) -> "$id c ${point.first} ${point.second}" })
+        touches.clear()
+        discardGesture = true
+    }
+
     fun release() {
+        cancelTouches()
         thread.quitSafely()
     }
 }
