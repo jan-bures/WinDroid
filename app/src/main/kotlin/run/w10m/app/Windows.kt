@@ -15,6 +15,7 @@ import java.io.FileInputStream
 import java.io.FileNotFoundException
 import java.io.IOException
 import java.io.RandomAccessFile
+import java.net.HttpURLConnection
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.channels.FileChannel
@@ -23,8 +24,10 @@ import java.util.concurrent.TimeUnit
 
 /** Where the parts of Windows are, and the processes that work on them. */
 class Windows(private val context: Context) {
-    /** What is done with the drive: the first by the app, the others by the unpacker. */
+    data class DownloadProgress(val fraction: Float?, val doneBytes: Long, val totalBytes: Long?, val bytesPerSec: Long?, val host: String?)
+    /** What is done with the drive: downloads and copies by the app, other work by the unpacker. */
     enum class Work(val title: Int, val hint: Int) {
+        DOWNLOAD(R.string.downloading, R.string.downloading_hint),
         COPY(R.string.copying, R.string.copying_hint),
         UNPACK(R.string.unpacking, R.string.unpacking_hint),
         REPAIR(R.string.repairing, R.string.repairing_hint),
@@ -79,6 +82,8 @@ class Windows(private val context: Context) {
     private val chosenTag = File(context.filesDir, "$PACK.tag")
     private val chosenSha256 = File(context.filesDir, "$PACK.sha256")
     private val coming = File(context.filesDir, "$PACK.part")
+    private val downloading = File(context.filesDir, "$PACK.$RECOMMENDED_TAG.dl")
+    private val imageConnection = GitHubMirrors(context, RECOMMENDED_REPO)
     private val installedTagFile = File(files, ".w10m-tag")
     private val installedSha256File = File(files, ".w10m-sha256")
     private val overlayStampFile = File(files, ".w10m-overlay")
@@ -108,8 +113,8 @@ class Windows(private val context: Context) {
     fun isImageInstalled(): Boolean = File(files, ".w10m-image").isFile
 
     /** Release tag and relative asset path on GitHub Releases for this APK build. */
-    val imageTag: String = BuildConfig.IMAGE_TAG
-    val imageAsset: String = BuildConfig.IMAGE_ASSET
+    val imageTag: String = RECOMMENDED_TAG
+    val imageAsset: String = PACK
 
     val kernelLog = File(context.filesDir, "kernel.log")
     val unpackLog = File(context.filesDir, "unpack.log")
@@ -174,6 +179,91 @@ class Windows(private val context: Context) {
     /** SHA-256 of the currently unpacked image (when installed from a release that published `.sha256`). */
     fun installedImageSha256(): String? =
         installedSha256File.takeIf { it.isFile }?.let { runCatching { it.readText().trim() }.getOrNull() }?.ifEmpty { null }
+
+    /** A local partial download can resume, but only the exact pinned image can be promoted. */
+    fun downloaded(): Long = downloading.length().coerceIn(0L, RECOMMENDED_SIZE)
+
+    fun cancelDownload() = imageConnection.cancel()
+
+    // Download the upstream release directly, never a public mirror. A fixed expected
+    // length and SHA-256 are necessary before either a fresh or a resumed pack is used.
+    fun download(cancelled: () -> Boolean, progress: (DownloadProgress) -> Unit) {
+        if (downloading.length() > RECOMMENDED_SIZE) downloading.delete()
+        var offset = downloaded()
+        if (context.filesDir.usableSpace < RECOMMENDED_SIZE - offset + RESERVE) {
+            throw IOException(tooFull(context.filesDir.usableSpace, RECOMMENDED_SIZE - offset + RESERVE))
+        }
+        progress(DownloadProgress(null, offset, RECOMMENDED_SIZE, null, null))
+        if (offset < RECOMMENDED_SIZE) {
+            val url = "${imageConnection.official}/releases/download/$imageTag/$imageAsset"
+            val conn = imageConnection.open(url, rangeHeader = if (offset > 0) "bytes=$offset-" else null, cancelled = cancelled)
+            try {
+                when (conn.responseCode) {
+                    HttpURLConnection.HTTP_OK -> offset = 0L // Server ignored the Range. Restart.
+                    HttpURLConnection.HTTP_PARTIAL -> {
+                        val expected = "bytes $offset-${RECOMMENDED_SIZE - 1}/$RECOMMENDED_SIZE"
+                        if (offset == 0L || conn.getHeaderField("Content-Range") != expected) {
+                            downloading.delete()
+                            throw IOException("Unexpected HTTP Content-Range; retry the download")
+                        }
+                    }
+                    else -> throw IOException(context.getString(R.string.download_http, conn.responseCode))
+                }
+                val remaining = RECOMMENDED_SIZE - offset
+                if (conn.contentLengthLong >= 0L && conn.contentLengthLong != remaining) {
+                    downloading.delete()
+                    throw IOException(context.getString(R.string.download_checksum))
+                }
+                if (context.filesDir.usableSpace < remaining + RESERVE) {
+                    throw IOException(tooFull(context.filesDir.usableSpace, remaining + RESERVE))
+                }
+                RandomAccessFile(downloading, "rw").use { out ->
+                    if (offset == 0L) out.setLength(0)
+                    out.seek(offset)
+                    val buffer = ByteArray(1 shl 18)
+                    val began = SystemClock.elapsedRealtime()
+                    var done = offset
+                    var last = began - 200L
+                    conn.inputStream.use { input ->
+                        while (true) {
+                            if (cancelled()) throw IOException("cancelled")
+                            val n = input.read(buffer)
+                            if (n < 0) break
+                            if (n.toLong() > RECOMMENDED_SIZE - done) {
+                                out.setLength(0)
+                                throw IOException(context.getString(R.string.download_checksum))
+                            }
+                            if (context.filesDir.usableSpace < n + RESERVE) throw IOException(tooFull(context.filesDir.usableSpace, n + RESERVE))
+                            out.write(buffer, 0, n)
+                            done += n
+                            val now = SystemClock.elapsedRealtime()
+                            if (now - last >= 200L || done == RECOMMENDED_SIZE) {
+                                val rate = (done - offset) * 1000L / (now - began).coerceAtLeast(1L)
+                                progress(DownloadProgress(done.toFloat() / RECOMMENDED_SIZE, done, RECOMMENDED_SIZE, rate, "github.com"))
+                                last = now
+                            }
+                        }
+                    }
+                    out.fd.sync()
+                    if (done != RECOMMENDED_SIZE) throw IOException(context.getString(R.string.pack_cut_off))
+                }
+            } finally { conn.disconnect() }
+        }
+        if (cancelled()) throw IOException("cancelled")
+        progress(DownloadProgress(1f, RECOMMENDED_SIZE, RECOMMENDED_SIZE, null, "github.com"))
+        if (downloading.length() != RECOMMENDED_SIZE || sha256Of(downloading, cancelled) != RECOMMENDED_SHA256) {
+            downloading.delete()
+            throw IOException(context.getString(R.string.download_checksum))
+        }
+        RandomAccessFile(downloading, "r").channel.use { ch -> endOf(ch, ch.size()) }
+        val unpacked = look(downloading)
+        val need = RESERVE + if (ask() == Ask.INSTALL && !part.exists()) unpacked else 0L
+        if (context.filesDir.usableSpace < need) throw IOException(tooFull(context.filesDir.usableSpace, need))
+        if (cancelled()) throw IOException("cancelled")
+        Os.rename(downloading.path, chosen.path)
+        chosenTag.writeText(imageTag)
+        chosenSha256.writeText(RECOMMENDED_SHA256)
+    }
 
     private fun sha256Of(file: File, cancelled: () -> Boolean): String {
         val md = MessageDigest.getInstance("SHA-256")
@@ -504,6 +594,11 @@ class Windows(private val context: Context) {
     companion object {
         /** The asset, and the copy. */
         private const val PACK = "windows.w10p"
+        // Pin the compatible, separately hosted upstream asset. The fork contains no Windows files.
+        private const val RECOMMENDED_REPO = "WindySha/WinDroid"
+        private const val RECOMMENDED_TAG = "v0.7.6"
+        private const val RECOMMENDED_SIZE = 672366957L
+        private const val RECOMMENDED_SHA256 = "699642fe3120616318868dd790d2729b856e0faeaf6e6513431a5ec1a80624f9"
         private const val OVERLAY_DIR = "overlay"
         private const val OVERLAY_MANIFEST = "overlay-manifest.tsv"
         private const val OVERLAY_MANIFEST_SHA256 = "overlay-manifest.sha256"

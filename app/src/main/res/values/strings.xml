@@ -1,11 +1,11 @@
 <resources>
     <string name="app_name" translatable="false">WinDroid Lab</string>
     <string name="ask_install">Install Windows</string>
-    <string name="ask_install_text">Choose a local windows.w10p image you have permission to use. This fork does not download Windows.</string>
+    <string name="ask_install_text">Download the verified upstream image (about 670 MB), or choose a local windows.w10p file. Only use Windows images you have permission to use.</string>
     <string name="ask_repair">Windows has to be repaired</string>
-    <string name="ask_repair_text">Import an authorized local windows.w10p image to repair Windows.</string>
+    <string name="ask_repair_text">Download the verified upstream image again or import an authorized local windows.w10p image to repair Windows.</string>
     <string name="ask_update">Import a Windows image</string>
-    <string name="ask_update_text">Choose a local windows.w10p file.</string>
+    <string name="ask_update_text">Download the verified upstream image or choose a local windows.w10p file.</string>
     <string name="ask_wrong">The image was not installed</string>
     <string name="download_image">Download image</string>
     <string name="download_update">Download &amp; update</string>
@@ -19,7 +19,7 @@
     <string name="pack_space">Not enough space: %1$s are free, %2$s are needed.</string>
     <string name="downloading">Downloading the system image</string>
     <string name="downloading_hint">It is installed by itself afterwards. You can leave the app; the download goes on.</string>
-    <string name="downloading_probing">Looking for the fastest route…</string>
+    <string name="downloading_probing">Connecting to GitHub…</string>
     <string name="downloading_checking">Checking the file…</string>
     <string name="left_seconds">less than a minute left</string>
     <string name="left_minutes">about %1$d min left</string>
@@ -129,7 +129,7 @@
     <string name="image_status_busy">In progress</string>
     <string name="image_details">Details</string>
     <string name="image_hint_packed">A newer version of the app brings a newer image.</string>
-    <string name="image_hint_none">Import an authorized local windows.w10p file.</string>
+    <string name="image_hint_none">Download the verified upstream image or import an authorized local windows.w10p file.</string>
     <string name="image_hint_update">%1$s is there. Your files and settings stay when you update.</string>
     <string name="image_hint_begun">%1$s: %2$s are downloaded already, and the rest goes on from there.</string>
     <string name="image_hint_ok">Your files and settings stay when you update or import.</string>

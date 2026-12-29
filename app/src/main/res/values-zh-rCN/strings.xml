@@ -1,8 +1,8 @@
 <resources>
     <string name="ask_install">安装 Windows</string>
-    <string name="ask_install_text">请选择您有权使用的本地 windows.w10p 映像。本分支不会下载 Windows。</string>
+    <string name="ask_install_text">下载已校验的上游镜像（约 670 MB），或选择您有权使用的本地 windows.w10p 文件。</string>
     <string name="ask_repair">Windows 需要修复</string>
-    <string name="ask_repair_text">请导入您有权使用的本地 windows.w10p 映像以修复 Windows。</string>
+    <string name="ask_repair_text">重新下载已校验的上游镜像，或导入您有权使用的本地 windows.w10p 文件以修复 Windows。</string>
     <string name="ask_update">导入 Windows 映像</string>
     <string name="ask_update_text">请选择本地 windows.w10p 文件。</string>
     <string name="ask_wrong">镜像没有安装成功</string>
@@ -18,7 +18,7 @@
     <string name="pack_space">存储空间不足：可用 %1$s，需要 %2$s。</string>
     <string name="downloading">正在下载系统镜像</string>
     <string name="downloading_hint">完成后会自动安装并启动，下载时可以离开应用。</string>
-    <string name="downloading_probing">正在选择最快的线路…</string>
+    <string name="downloading_probing">正在连接 GitHub…</string>
     <string name="downloading_checking">正在校验文件…</string>
     <string name="left_seconds">剩余不到 1 分钟</string>
     <string name="left_minutes">约剩 %1$d 分钟</string>

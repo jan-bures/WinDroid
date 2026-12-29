@@ -65,7 +65,7 @@ class Session private constructor(private val context: Context) : Link.Listener 
     var settingUp = false
         private set
     /** Counts starts and stops: what an earlier one still has to say is not heard. */
-    private var round = 0
+    @Volatile private var round = 0
     private var bootStartedMs = 0L
     private var kernelStartedMs = 0L
     private var bootWasSettingUp = false
@@ -144,6 +144,78 @@ class Session private constructor(private val context: Context) : Link.Listener 
         become(State.Choose(windows.ask(), wrong))
     }
 
+    /** Works on the file of the download. The next one waits for it, or both would write to it. */
+    private var fetching: Thread? = null
+
+    /**
+     * Download [Windows.imageAsset] from GitHub Release [Windows.imageTag], then unpack and start Windows. One that runs is
+     * shut down first.
+     */
+    fun download() {
+        if (canChangeImage) whenOff(::fetch)
+    }
+
+    private fun fetch() {
+        val mine = ++round
+        windows.cancelDownload()
+        SessionService.start(context)
+        val looking = State.Unpacking(Windows.Work.DOWNLOAD, null, context.getString(R.string.downloading_probing))
+        become(looking)
+        awake.acquire(60 * 60 * 1000L)
+        fun later(what: () -> Unit) = main.post { if (round == mine) what() }
+        val last = fetching
+        fetching = Thread({
+            try {
+                last?.join()
+                var pace = 0.0
+                windows.download({ round != mine }) { p ->
+                    if (p.bytesPerSec != null) pace = if (pace == 0.0) p.bytesPerSec.toDouble() else pace * 0.9 + p.bytesPerSec * 0.1
+                    val now = when {
+                        p.host == null -> looking
+                        // What follows takes some seconds and says nothing of itself.
+                        p.totalBytes != null && p.doneBytes >= p.totalBytes -> State.Unpacking(Windows.Work.DOWNLOAD, 1f, context.getString(R.string.downloading_checking))
+                        else -> State.Unpacking(Windows.Work.DOWNLOAD, p.fraction, amount(p), pace(p, pace))
+                    }
+                    later { become(now) }
+                }
+                later {
+                    awake.release()
+                    start()
+                }
+            } catch (e: Exception) {
+                if (round != mine) return@Thread
+                Log.i(TAG, "download", e)
+                later {
+                    awake.release()
+                    choose(e.message ?: "$e")
+                }
+            }
+        }, "download").apply { start() }
+    }
+
+    private fun amount(p: Windows.DownloadProgress): String {
+        val done = Formatter.formatFileSize(context, p.doneBytes)
+        return if (p.totalBytes == null) done else "$done / ${Formatter.formatFileSize(context, p.totalBytes)}"
+    }
+
+    /** [speed]: bytes a second, evened out, or the time that is left would jump about. */
+    private fun pace(p: Windows.DownloadProgress, speed: Double): String? {
+        if (speed < 1) return null
+        val fast = "${Formatter.formatFileSize(context, speed.toLong())}/s"
+        val left = ((p.totalBytes ?: return fast) - p.doneBytes) / speed
+        val time = if (left < 60) context.getString(R.string.left_seconds) else context.getString(R.string.left_minutes, ceil(left / 60).toInt())
+        return "$fast · $time"
+    }
+
+    /**
+     * The user stops the download. The partial file remains for a verified resume; the chooser also allows local import or starting an existing drive.
+     */
+    fun cancelDownload() {
+        if ((state as? State.Unpacking)?.work != Windows.Work.DOWNLOAD) return
+        windows.cancelDownload()
+        choose(null)
+    }
+
     /** Looks at a file that the user has chosen, before shutting down Windows. */
     fun check(pack: Uri, wrong: (why: String) -> Unit, good: (name: String) -> Unit) {
         Thread({
@@ -171,6 +243,7 @@ class Session private constructor(private val context: Context) : Link.Listener 
         fun later(what: () -> Unit) = main.post { if (round == mine) what() }
         Thread({
             try {
+                fetching?.join()
                 windows.take(pack) { done -> later { become(State.Unpacking(Windows.Work.COPY, done)) } }
                 later {
                     awake.release()
@@ -330,6 +403,7 @@ class Session private constructor(private val context: Context) : Link.Listener 
     /** [byItself]: Windows is just ending, and only has to be waited for. */
     private fun end(byItself: Boolean = false) {
         round++
+        windows.cancelDownload()
         device?.stop()
         device = null
         camera.end()

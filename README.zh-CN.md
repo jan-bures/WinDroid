@@ -24,7 +24,7 @@ WinDroid 在安卓手机上启动 ARM64 版的 Windows 10 Mobile（版本 10.0.1
 由 [PocketNT](https://github.com/everettjf/PocketNT) 派生而来，在应用的沙盒里回答它们的系统调用。
 
 > **[WinDroid](https://github.com/WindySha/WinDroid) 的独立测试分支。** 演示及功能列表来自上游，本分支尚未启动 Windows。见[兼容性进度](docs/fork-roadmap.md)。
-> 请导入您有权使用的本地 windows.w10p 文件。本分支不会自动下载系统镜像或应用更新。
+> 可按需下载固定版本且经过校验的上游镜像，或导入您有权使用的本地 windows.w10p 文件。本分支不包含或托管 Windows 文件，APK 更新暂时手动安装。
 >
 > **感谢 Everett 的 [PocketNT](https://github.com/everettjf/PocketNT)。** WinDroid 的内核是它的修改版，没有 PocketNT 就没有 WinDroid。
 
@@ -59,7 +59,7 @@ WinDroid 在安卓手机上启动 ARM64 版的 Windows 10 Mobile（版本 10.0.1
 | **ARM32 程序** | 通过指令翻译运行（[dynarmic](kernel/third_party/dynarmic)），只有这一种情况会翻译指令 |
 | **图形** | 微软的合成器和 Direct3D，用它自带的软件渲染（WARP）；开始屏幕可以改由手机显卡经 Vulkan 绘制，默认关闭 |
 | **手机功能** | 触摸、按键、网络、声音、相机、电量、时区；Windows 的文件夹会出现在安卓的“文件”应用里 |
-| **镜像与更新** | 本地导入系统镜像，手动安装 APK 更新 |
+| **镜像与更新** | 校验上游系统镜像下载、本地导入，手动安装 APK 更新 |
 | **运行** | 切到后台继续运行，从通知里正常关机 |
 
 **不能用的：** 微软已停止服务的 Windows 10 Mobile 在线功能（如登录微软账号、从应用商店在线下载新应用、OneDrive 云同步等依赖已下线服务器的功能）。

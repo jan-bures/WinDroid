@@ -98,6 +98,7 @@ class Panel(activity: Activity, private val session: Session, private val import
             is Session.State.Unpacking -> {
                 write(title, c.getString(s.work.title))
                 write(hint, c.getString(s.work.hint))
+                if (s.work == Windows.Work.DOWNLOAD) button(second, R.string.cancel_download, session::cancelDownload)
             }
             Session.State.Starting -> {
                 write(title, c.getString(if (session.settingUp) R.string.setting_up else R.string.starting))
@@ -110,7 +111,10 @@ class Panel(activity: Activity, private val session: Session, private val import
             is Session.State.Choose -> {
                 write(title, c.getString(if (s.wrong != null) R.string.ask_wrong else s.ask.title))
                 write(hint, s.wrong ?: c.getString(s.ask.text))
-                button(first, R.string.pick, import)
+                val what = if (session.windows.downloaded() > 0) R.string.download_go_on else R.string.download_image
+                button(first, what, session::download)
+                button(second, R.string.pick, import)
+                if (!session.windows.lacksPack()) button(third, R.string.skip_update, session::start)
             }
             is Session.State.Failed -> {
                 write(title, c.getString(R.string.failed))

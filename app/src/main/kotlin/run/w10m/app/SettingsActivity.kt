@@ -61,6 +61,7 @@ class SettingsActivity : Activity() {
     private lateinit var imageChip: TextView
     private lateinit var imageHint: TextView
     private lateinit var imageBar: ProgressBar
+    private lateinit var imageDownload: Button
     private lateinit var imagePick: Button
     private lateinit var imageDetails: LinearLayout
     private lateinit var imageDetailsArrow: ImageView
@@ -258,6 +259,7 @@ class SettingsActivity : Activity() {
         imageChip = look.chip()
         imageHint = look.text(13f, R.color.text_soft).apply { setLineSpacing(0f, 1.15f) }
         imageBar = look.bar()
+        imageDownload = look.button(Look.Kind.MAIN).apply { setOnClickListener { askDownload() } }
         imagePick = look.button(Look.Kind.TONAL).apply {
             setText(R.string.pick)
             setOnClickListener { pick() }
@@ -270,6 +272,7 @@ class SettingsActivity : Activity() {
             })
             addView(imageHint, full(6))
             addView(imageBar, full(8))
+            addView(imageDownload, full(10))
             addView(imagePick, full(10))
         })
         line()
@@ -367,6 +370,9 @@ class SettingsActivity : Activity() {
 
         // With Windows' files in the app a newer app brings them.
         val may = !w.packed && w.unfit() == null
+        imageDownload.visibility = if (may && coming == null) View.VISIBLE else View.GONE
+        imageDownload.setText(if (w.downloaded() > 0) R.string.download_go_on else if (there) R.string.download_update else R.string.download_image)
+        look.enable(imageDownload, session.canChangeImage)
         imagePick.visibility = if (may) View.VISIBLE else View.GONE
         look.enable(imagePick, session.canChangeImage)
         showDetails()
@@ -411,6 +417,11 @@ class SettingsActivity : Activity() {
     private fun warning() = getString(if (session.settingUp) R.string.image_ask_setting_up else R.string.image_ask_running)
 
     private fun askTurnOff() = ask(R.string.turn_off, getString(if (session.settingUp) R.string.image_ask_setting_up else R.string.settings_turn_off_confirm), R.string.turn_off) { session.turnOff() }
+
+    private fun askDownload() {
+        val go = { session.download() }
+        if (session.on) ask(R.string.download_update, warning(), R.string.download_update, go) else go()
+    }
 
     /** Android has no type for a pack, so every file can be chosen. */
     private fun pick() {

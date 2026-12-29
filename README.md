@@ -25,7 +25,7 @@ part below them: a user-mode NT kernel, derived from [PocketNT](https://github.c
 calls from inside the app's sandbox.
 
  > **Independent test fork of [WinDroid](https://github.com/WindySha/WinDroid).** The upstream demo and feature list describe upstream results. This fork has not booted a guest yet. See [compatibility status](docs/fork-roadmap.md).
-> Import your own authorized local `windows.w10p`. Windows and app updates are never downloaded automatically by this fork.
+> Download the pinned, checksum-verified upstream image on demand, or import your own authorized local `windows.w10p`. APK updates remain manual until a stable signed fork update channel is available. The fork never bundles or hosts Windows files.
 >
 > **Thanks to [PocketNT](https://github.com/everettjf/PocketNT) by Everett.** WinDroid's kernel is a modified version of it.
 > Without PocketNT there would be no WinDroid.
@@ -61,7 +61,7 @@ calls from inside the app's sandbox.
 | **ARM32 programs** | Run with instruction translation ([dynarmic](kernel/third_party/dynarmic)), the only case where code is translated |
 | **Graphics** | Microsoft's compositor and Direct3D on its software renderer (WARP); Start can be drawn by the phone's GPU through Vulkan, off by default |
 | **Phone** | Touch, keys, network, sound, camera, battery, time zone; the folders of Windows appear in Android's Files app |
-| **Image & updates** | Local image import and manually installed APKs |
+| **Image & updates** | Verified upstream image download, local image import and manually installed APKs |
 | **Life cycle** | Runs on in the background, shuts down cleanly from its notification |
 
 **What does not work:** retired Microsoft online services for Windows 10 Mobile (Microsoft account sign-in, downloading new apps from
