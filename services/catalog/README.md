@@ -40,3 +40,9 @@ python3 services/catalog/test_catalog.py
 The prototype binds only to 127.0.0.1. Do not expose it on a LAN or publish a catalog containing private packages. An eventual remote service requires a reviewed authenticated HTTPS deployment; the client must verify the digest from the trusted catalog before staging an install. Actual Windows package compatibility and signature checks remain the guest's responsibility. The operator should keep the source directory immutable while serving.
 
 Tests build synthetic local files and exercise real HTTP requests over loopback, declared provenance, digest mismatches, dependency validation, rejected paths and changed packages. No proprietary package was tested, and no server was deployed externally.
+
+## Host integration check
+
+Run `python3 services/catalog/test_import.py` from the checkout with Python 3 and JDK 21 on PATH. This starts an ephemeral loopback server and compiles the Java download adapter alongside the Android package importer. A test client compares the listed digest with an independent fixture pin, previews manifest metadata and places the intact ZIP on a temporary mock drive. The suite also checks cleanup on missing packages, stale pins, wrong lengths and altered content.
+
+`CatalogDownload.stage` takes an explicit ID, destination filename, byte count and trusted digest. It contacts only the local IPv4 loopback service, without redirects or proxies. The caller must supply a trusted pin independently of the HTTP response and close the returned staging handle. The catalog does not yet supply a trusted filename or a signed index. No Android UI invokes the adapter, no network policy changes are required for host tests and no Store integration is implied.

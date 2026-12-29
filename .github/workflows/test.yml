@@ -17,15 +17,22 @@ permissions:
 
 jobs:
   crates:
-    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
       - uses: actions/cache@v6
         with:
           path: ~/.cargo/registry
-          key: crates-${{ hashFiles('crates/*/Cargo.lock') }}
+          key: crates-${{ runner.arch }}-${{ hashFiles('crates/*/Cargo.lock') }}
       - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - name: Check native Rust host
+        if: matrix.runner == 'ubuntu-24.04-arm'
+        run: rustc -vV | grep -Fx 'host: aarch64-unknown-linux-gnu'
       - name: Unit tests
         run: |
           for c in crates/*/; do
@@ -33,10 +40,27 @@ jobs:
           done
 
   sources:
-    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v7
+      - name: Check ARM64 host and report emulator prerequisites
+        if: matrix.runner == 'ubuntu-24.04-arm'
+        run: |
+          test "$RUNNER_ARCH" = ARM64
+          test "$(uname -m)" = aarch64
+          java -XshowSettings:properties -version 2>&1 | grep -F 'os.arch = aarch64'
+          echo "Page size: $(getconf PAGESIZE)"
+          if [[ -c /dev/kvm && -r /dev/kvm && -w /dev/kvm ]]; then
+            echo "KVM device accessible (acceleration untested)"
+          else
+            echo "No accessible KVM device"
+          fi
+          command -v emulator || echo "Android emulator absent from PATH"
       - name: Scripts parse
         run: |
           git ls-files '*.sh' | xargs -n1 bash -n
@@ -49,5 +73,7 @@ jobs:
         run: python3 scripts/test_boot_metrics.py
       - name: Local replacement catalog tests
         run: python3 services/catalog/test_catalog.py
+      - name: Catalog to Java package importer
+        run: python3 services/catalog/test_import.py
       - name: Nothing that must not be here
         run: scripts/check_tree.py
