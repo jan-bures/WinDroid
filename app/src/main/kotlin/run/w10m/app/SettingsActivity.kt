@@ -593,15 +593,15 @@ class SettingsActivity : Activity() {
                 }
                 val placed = result.mapCatching { staged ->
                     staged.use {
-                        if (!canImportPackage()) throw java.io.IOException(getString(R.string.packages_stopped))
-                        PackageImport.place(it, session.windows.drive.toPath()).fileName.toString() to it.sha256()
+                        if (!session.canPlacePackage()) throw java.io.IOException(getString(R.string.packages_stopped))
+                        Triple(PackageImport.place(it, session.windows.drive.toPath()).fileName.toString(), it.sha256(), it.summary())
                     }
                 }
                 importingPackage = false
                 packagePick.setText(R.string.packages_pick)
                 showWindows()
                 val message = placed.fold(
-                    onSuccess = { (name, sha) -> getString(R.string.packages_ready, name, sha) },
+                    onSuccess = { (name, sha, summary) -> getString(R.string.packages_ready, name, sha) + "\n\n" + summary },
                     onFailure = { getString(R.string.packages_failed, it.message.orEmpty()) }
                 )
                 AlertDialog.Builder(this).setTitle(R.string.packages_title).setMessage(message)

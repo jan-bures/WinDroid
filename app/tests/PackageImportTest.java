@@ -12,7 +12,13 @@ public class PackageImportTest {
         var out = new ByteArrayOutputStream();
         try (var zip = new ZipOutputStream(out)) {
             for (String entry : new String[]{manifest, "AppxBlockMap.xml"}) {
-                zip.putNextEntry(new ZipEntry(entry)); zip.write(1); zip.closeEntry();
+                zip.putNextEntry(new ZipEntry(entry));
+                if (entry.equals(manifest)) {
+                    String xml = entry.contains("Bundle") ? "<Bundle xmlns='urn:test'><Identity Name='Sample' Version='1.0.0.0'/><Packages><Package Architecture='arm' FileName='sample.appx'/></Packages></Bundle>" :
+                        "<Package xmlns='urn:test'><Identity Name='Sample' Version='1.0.0.0' ProcessorArchitecture='arm64'/><Dependencies><TargetDeviceFamily Name='Windows.Mobile' MinVersion='10.0.15254.0'/><PackageDependency Name='Test.Framework' MinVersion='2.0.0.0'/></Dependencies></Package>";
+                    zip.write(xml.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                } else zip.write(1);
+                zip.closeEntry();
             }
         }
         return out.toByteArray();
@@ -29,6 +35,7 @@ public class PackageImportTest {
             Path downloads = Files.createDirectories(drive.resolve("data/users/public/downloads"));
             var bytes = zip("AppxManifest.xml");
             for (int i = 0; i < 2; i++) try (var staged = PackageImport.stage(new ByteArrayInputStream(bytes), i == 0 ? "Game.appx" : "game.APPX", cache)) {
+                check(staged.summary().contains("Architecture: arm64") && staged.summary().contains("Test.Framework · 2.0.0.0"));
                 check(staged.sha256().equals(HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes))));
                 Path file = PackageImport.place(staged, drive);
                 check(file.getParent().equals(downloads)); check(java.util.Arrays.equals(bytes, Files.readAllBytes(file)));
@@ -44,7 +51,21 @@ public class PackageImportTest {
             try (var staged = PackageImport.stage(new ByteArrayInputStream(bytes), "Link.appx", cache)) {
                 try { PackageImport.place(staged, linked); throw new AssertionError("followed symlink"); } catch (IOException expected) {}
             }
-            System.out.println("8 import cases passed: intact copy/digest, collision, name/path, wrong type, broken ZIP, mismatched bundle, valid bundle, symlink rejection");
+            try {
+                PackageImport.summarizeManifest(new ByteArrayInputStream("<!DOCTYPE Package [<!ENTITY x SYSTEM 'file:///does-not-exist'>]><Package><Identity Name='&x;' Version='1'/></Package>".getBytes()), false);
+                throw new AssertionError("accepted external entity");
+            } catch (IOException expected) {}
+            try {
+                PackageImport.summarizeManifest(new ByteArrayInputStream(new byte[1048577]), false);
+                throw new AssertionError("accepted oversized manifest");
+            } catch (IOException expected) {}
+            String utf16 = "<Package><Identity Name='UTF16' Version='1.0'/></Package>";
+            check(PackageImport.summarizeManifest(new ByteArrayInputStream(utf16.getBytes(java.nio.charset.StandardCharsets.UTF_16)), false).contains("UTF16"));
+            try {
+                PackageImport.summarizeManifest(new ByteArrayInputStream("<!DOCTYPE Package><Package/>".getBytes(java.nio.charset.StandardCharsets.UTF_16)), false);
+                throw new AssertionError("accepted UTF-16 DTD");
+            } catch (IOException expected) {}
+            System.out.println("Import and metadata tests passed: intact copy/digest, collision, name/path, wrong type, broken ZIP, mismatched bundle, valid bundle, symlink rejection, manifest metadata, unsafe XML and size rejection");
         } finally {
             try (var walk = Files.walk(root)) { for (Path p : walk.sorted(java.util.Comparator.reverseOrder()).toList()) Files.deleteIfExists(p); }
         }

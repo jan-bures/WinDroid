@@ -55,6 +55,8 @@ class Session private constructor(private val context: Context) : Link.Listener 
     private var process: Process? = null
     /** Ends the processes of the last Windows. The next one waits for it, or its own would be ended as well. */
     private var ending: Thread? = null
+    // State.Off may precede the asynchronous kernel cleanup. Do not write into the drive while it is still ending.
+    fun canPlacePackage() = state == State.Off && ending?.isAlive != true && windows.firstStart() == Windows.FirstStart.DONE
     /** When Windows restarted by itself. */
     private val restarts = ArrayDeque<Long>()
     /** While the drive is unpacked, and while Windows does what it does only once. */
@@ -64,6 +66,9 @@ class Session private constructor(private val context: Context) : Link.Listener 
         private set
     /** Counts starts and stops: what an earlier one still has to say is not heard. */
     private var round = 0
+    private var bootStartedMs = 0L
+    private var kernelStartedMs = 0L
+    private var bootWasSettingUp = false
 
     private fun become(s: State) {
         val other = s::class != state::class
@@ -289,6 +294,8 @@ class Session private constructor(private val context: Context) : Link.Listener 
         become(State.Starting)
         awake.acquire(60 * 60 * 1000L)
         val began = SystemClock.elapsedRealtime()
+        bootStartedMs = began
+        bootWasSettingUp = settingUp
         fun later(what: () -> Unit) = main.post { if (round == mine) what() }
         val last = ending
         Thread({
@@ -315,6 +322,7 @@ class Session private constructor(private val context: Context) : Link.Listener 
 
     private fun startKernel() {
         val mine = round
+        kernelStartedMs = SystemClock.elapsedRealtime()
         become(State.Starting)
         val socket = "w10m.${android.os.Process.myPid()}.${System.nanoTime()}"
         val p = try {
@@ -432,6 +440,11 @@ class Session private constructor(private val context: Context) : Link.Listener 
         onNewFrame(frame, part)
         if (first) main.post {
             if (state != State.Starting) return@post
+            val frameMs = SystemClock.elapsedRealtime()
+            if (bootStartedMs > 0 && kernelStartedMs >= bootStartedMs) {
+                Log.i("W10M.performance", "first_frame_ms=${frameMs - bootStartedMs} prepare_ms=${kernelStartedMs - bootStartedMs} kernel_ms=${frameMs - kernelStartedMs} setup=$bootWasSettingUp")
+                bootStartedMs = 0L
+            }
             become(State.Running)
             windows.toStart().forEach { link?.start(it) }
         }

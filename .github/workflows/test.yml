@@ -45,5 +45,7 @@ jobs:
         run: |
           javac -d "$RUNNER_TEMP/package-import" app/src/main/java/run/w10m/app/PackageImport.java app/tests/PackageImportTest.java
           java -cp "$RUNNER_TEMP/package-import" run.w10m.app.PackageImportTest
+      - name: Boot metric parser
+        run: python3 scripts/test_boot_metrics.py
       - name: Nothing that must not be here
         run: scripts/check_tree.py

@@ -2,9 +2,18 @@ package run.w10m.app;
 
 import java.io.*;
 import java.nio.file.*;
+import java.nio.ByteBuffer;
+import java.nio.charset.Charset;
+import java.nio.charset.CodingErrorAction;
+import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.Locale;
+import java.util.ArrayList;
+import java.util.List;
+import javax.xml.parsers.DocumentBuilderFactory;
+import org.w3c.dom.Element;
+import org.w3c.dom.NodeList;
 import java.util.zip.ZipFile;
 
 /** Stages a user-selected package intact. It never extracts, signs, or installs a package. */
@@ -16,11 +25,12 @@ public final class PackageImport {
 
     public static final class Staged implements AutoCloseable {
         private final Path file;
-        private final String name, sha256;
-        private Staged(Path file, String name, String sha256) { this.file = file; this.name = name; this.sha256 = sha256; }
+        private final String name, sha256, summary;
+        private Staged(Path file, String name, String sha256, String summary) { this.file = file; this.name = name; this.sha256 = sha256; this.summary = summary; }
         public Path file() { return file; }
         public String name() { return name; }
         public String sha256() { return sha256; }
+        public String summary() { return summary; }
         @Override public void close() throws IOException { Files.deleteIfExists(file); }
     }
 
@@ -55,16 +65,83 @@ public final class PackageImport {
             }
             String lower = name.toLowerCase(Locale.ROOT);
             String manifest = lower.endsWith("bundle") ? "AppxMetadata/AppxBundleManifest.xml" : "AppxManifest.xml";
+            String summary;
             try (ZipFile zip = new ZipFile(temporary.toFile())) {
                 var entry = zip.getEntry(manifest);
-                if (entry == null || entry.isDirectory() || entry.getSize() <= 0 || zip.getEntry("AppxBlockMap.xml") == null)
+                if (entry == null || entry.isDirectory() || entry.getSize() <= 0 || entry.getSize() > (1 << 20) || zip.getEntry("AppxBlockMap.xml") == null)
                     throw new IOException("Not a recognized Windows package");
+                try (InputStream manifestIn = zip.getInputStream(entry)) {
+                    summary = summarizeManifest(manifestIn, lower.endsWith("bundle"));
+                }
             }
             complete = true;
-            return new Staged(temporary, name, hex(hash.digest()));
+            return new Staged(temporary, name, hex(hash.digest()), summary);
         } finally {
             if (!complete) Files.deleteIfExists(temporary);
         }
+    }
+
+    /** The manifest is untrusted metadata, not proof of authenticity or an installation decision. */
+    static String summarizeManifest(InputStream stream, boolean bundle) throws IOException {
+        final int max = 1 << 20;
+        ByteArrayOutputStream data = new ByteArrayOutputStream();
+        byte[] buffer = new byte[8192];
+        for (int n; (n = stream.read(buffer)) != -1;) {
+            if (data.size() + n > max) throw new IOException("Package manifest is too large");
+            data.write(buffer, 0, n);
+        }
+        try {
+            DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
+            factory.setNamespaceAware(true);
+            // Android's XML implementation does not guarantee support for desktop JAXP feature flags.
+            // Decode common XML encodings ourselves and reject declarations before giving the parser a Reader.
+            byte[] raw = data.toByteArray();
+            Charset encoding = StandardCharsets.UTF_8;
+            if (raw.length >= 2) {
+                int a = raw[0] & 255, b = raw[1] & 255;
+                if (a == 255 && b == 254 || a == '<' && b == 0) encoding = StandardCharsets.UTF_16LE;
+                if (a == 254 && b == 255 || a == 0 && b == '<') encoding = StandardCharsets.UTF_16BE;
+            }
+            String xml = encoding.newDecoder().onMalformedInput(CodingErrorAction.REPORT)
+                .onUnmappableCharacter(CodingErrorAction.REPORT).decode(ByteBuffer.wrap(raw)).toString();
+            if (xml.startsWith("\uFEFF")) xml = xml.substring(1);
+            if (xml.contains("<!DOCTYPE") || xml.indexOf('\0') >= 0) throw new IOException("Package manifest contains an unsupported declaration or encoding");
+            var builder = factory.newDocumentBuilder();
+            builder.setEntityResolver((publicId, systemId) -> { throw new org.xml.sax.SAXException("External entities are not permitted"); });
+            builder.setErrorHandler(new org.xml.sax.helpers.DefaultHandler() {
+                @Override public void error(org.xml.sax.SAXParseException e) throws org.xml.sax.SAXException { throw e; }
+                @Override public void fatalError(org.xml.sax.SAXParseException e) throws org.xml.sax.SAXException { throw e; }
+            });
+            Element root = builder.parse(new org.xml.sax.InputSource(new StringReader(xml))).getDocumentElement();
+            if (!(bundle ? "Bundle" : "Package").equals(root.getLocalName())) throw new IOException("Unexpected package manifest root");
+            NodeList ids = root.getElementsByTagNameNS("*", "Identity");
+            if (ids.getLength() != 1) throw new IOException("Package identity is missing or ambiguous");
+            Element id = (Element) ids.item(0);
+            if (id.getAttribute("Name").trim().isEmpty() || id.getAttribute("Version").trim().isEmpty()) throw new IOException("Package identity is incomplete");
+            List<String> lines = new ArrayList<>();
+            lines.add("Identity: " + shortValue(id.getAttribute("Name")) + " " + shortValue(id.getAttribute("Version")));
+            if (!bundle) lines.add("Architecture: " + shortValue(id.getAttribute("ProcessorArchitecture")));
+            appendEntries(lines, root, "TargetDeviceFamily", "Target", "Name", "MinVersion");
+            appendEntries(lines, root, "PackageDependency", "Dependency", "Name", "MinVersion");
+            if (bundle) appendEntries(lines, root, "Package", "Bundle member", "Architecture", "FileName");
+            return String.join("\n", lines);
+        } catch (IOException e) { throw e; }
+        catch (Exception e) { throw new IOException("Package manifest could not be read safely", e); }
+    }
+
+    private static String shortValue(String value) {
+        if (value.isEmpty()) return "(not declared)";
+        String safe = value.replaceAll("[\\p{Cntrl}\\p{Cf}]", " ");
+        return safe.length() > 200 ? safe.substring(0, 200) + "…" : safe;
+    }
+
+    private static void appendEntries(List<String> lines, Element root, String tag, String prefix, String a, String b) {
+        NodeList entries = root.getElementsByTagNameNS("*", tag);
+        for (int i = 0; i < Math.min(20, entries.getLength()); i++) {
+            Element entry = (Element) entries.item(i);
+            lines.add(prefix + ": " + shortValue(entry.getAttribute(a)) + " · " + shortValue(entry.getAttribute(b)));
+        }
+        if (entries.getLength() > 20) lines.add(prefix + ": …");
     }
 
     private static String hex(byte[] bytes) {
