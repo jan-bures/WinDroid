@@ -23,9 +23,12 @@ add_subdirectory(third_party/dynarmic)
 target_link_libraries(pocketnt PRIVATE dynarmic)
 
 option(POCKETNT_TEST_RESOURCES "Standalone pinned Mobile resource experiment" OFF)
+option(POCKETNT_LAB_VIEWPORT "Lab volatile display diagnostic" OFF)
 if(POCKETNT_TEST_RESOURCES)
   # Do not produce a file named pocketnt that could be staged in an APK.
   set_target_properties(pocketnt PROPERTIES OUTPUT_NAME pocketnt-resources)
+endif()
+if(POCKETNT_TEST_RESOURCES OR POCKETNT_LAB_VIEWPORT)
   target_compile_definitions(pocketnt PRIVATE POCKETNT_TEST_RESOURCES)
   target_link_libraries(pocketnt PRIVATE "${CMAKE_BINARY_DIR}/digest/aarch64-linux-android/release/libresource_digest.a")
 endif()

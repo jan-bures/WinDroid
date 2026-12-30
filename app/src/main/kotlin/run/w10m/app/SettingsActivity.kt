@@ -80,6 +80,7 @@ class SettingsActivity : Activity() {
         super.onDestroy()
     }
     private lateinit var logsAbout: TextView
+    private var liveButton: Button? = null
     private var checkpoint: Button? = null
     private var trialControls: View? = null
     private var trialHelp: TextView? = null
@@ -213,6 +214,11 @@ class SettingsActivity : Activity() {
                         }
                     }, full(4))
                 })
+                addView(look.button(Look.Kind.TONAL).apply {
+                    liveButton = this
+                    setText(R.string.live_arm)
+                    setOnClickListener { confirmLive() }
+                }, full(10))
                 addView(look.button(Look.Kind.TONAL).apply {
                     checkpoint = this
                     isEnabled = false
@@ -350,6 +356,22 @@ class SettingsActivity : Activity() {
 
     // ── How it is ───────────────────────────────────────────────────────────
 
+    private fun confirmLive() {
+        val current = session.link ?: return
+        if (current.display.usedViewport()) {
+            current.restoreStock()
+            Toast.makeText(this, R.string.live_recover, Toast.LENGTH_LONG).show()
+            return
+        }
+        AlertDialog.Builder(this).setTitle(R.string.live_arm).setMessage(R.string.live_warning)
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton(R.string.live_arm) { _, _ ->
+                if (current === session.link && session.state == Session.State.Running && !session.settingUp &&
+                    session.windows.displaySamples && !session.windows.readScaleRange && session.windows.setupComplete() &&
+                    current.display.armViewport(android.os.SystemClock.elapsedRealtime())) finish()
+            }.show()
+    }
+
     private fun confirmTrial() {
         val current = session.link ?: return
         AlertDialog.Builder(this).setTitle(R.string.scale_arm).setMessage(R.string.scale_warning)
@@ -369,6 +391,10 @@ class SettingsActivity : Activity() {
         checkpoint?.visibility = if (display?.samples == true) View.VISIBLE else View.GONE
         checkpoint?.isEnabled = s == Session.State.Running && !session.settingUp
         val w = session.windows
+        val used = display?.usedViewport() == true
+        liveButton?.visibility = if (display?.viewport == true && s == Session.State.Running && !session.settingUp &&
+            (used || (w.displaySamples && !w.readScaleRange && w.setupComplete()))) View.VISIBLE else View.GONE
+        liveButton?.setText(if (used) R.string.live_restore else R.string.live_arm)
         val trial = display?.trial == true
         trialHelp?.visibility = if (trial || w.readScaleRange) View.VISIBLE else View.GONE
         trialHelp?.setText(if (trial) R.string.scale_active else R.string.scale_instructions)

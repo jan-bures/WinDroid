@@ -1,3 +1,4 @@
+#include "../src/win32k/live_trial.hpp"
 #include "../src/win32k/mode_transition.hpp"
 #include "../src/win32k/present_gate.hpp"
 #include "../src/win32k/mode_notice.hpp"
@@ -7,7 +8,56 @@
 
 using namespace pn::win32k;
 
+static void trial_controls() {
+    auto copy = [](bool whole) { return whole; };
+    for (int scenario = 0; scenario < 5; ++scenario) {
+        PresentGate gate;
+        LiveTrial trial;
+        assert(!trial.begin(1968,2184,1,gate,77,0));
+        assert(gate.present(1,1,1440,2560,1440,2560,true,copy));
+        assert(!trial.begin(1968,2184,2,gate,77,0));
+        assert(!trial.begin(1229,2184,1,gate,77,0));
+        assert(!trial.begin(1080,2319,1,gate,77,0));
+        assert(!trial.begin(1968,2184,1,gate,0,0));
+        assert(trial.begin(1968,2100,1,gate,77,0));
+        gate.change(0);
+        assert(!gate.accepts_input(1) && !gate.accepts_input(2));
+        assert(!gate.present(2,2,1968,2100,1968,2100,false,copy));
+        trial.tick(gate,77,2999);
+        assert(trial.phase == LiveTrial::Target && gate.marker == 1);
+        if (scenario == 0) {
+            trial.tick(gate,77,3000);
+            assert(trial.phase == LiveTrial::Returning && gate.pending());
+            gate.change(3000);
+            gate.restore(1968,2100);
+            trial.tick(gate,77,3001);
+            assert(trial.phase == LiveTrial::Restored && gate.marker == 1);
+            assert(!gate.present(3,2,1968,2100,1440,2560,true,copy));
+            assert(gate.present(3,1,1440,2560,1440,2560,true,copy));
+            continue;
+        }
+        assert(gate.present(2,2,1968,2100,1968,2100,true,copy));
+        trial.tick(gate,77,29999);
+        assert(trial.phase == LiveTrial::Target && gate.marker == 2);
+        if (scenario == 1) trial.until = 0;
+        trial.tick(gate,scenario == 2 ? 88 : 77,scenario < 3 ? 29999 : 30000);
+        assert(trial.phase == LiveTrial::Returning);
+        gate.change(30000);
+        if (scenario == 3) {
+            trial.tick(gate,77,33000);
+            assert(trial.phase == LiveTrial::Failed && !gate.accepts_input(3));
+        } else {
+            assert(gate.present(3,3,1440,2560,1440,2560,true,copy));
+            trial.tick(gate,77,31000);
+            assert(trial.phase == LiveTrial::Done && gate.marker == 3 && gate.accepts_input(3));
+        }
+        assert(!trial.begin(1080,2520,3,gate,77,33001));
+    }
+    std::puts("Live trial baseline, delayed producer, timed/manual return, changed manager and failed return passed");
+}
+
 int main() {
+    trial_controls();
     PresentGate gate;
     PrimaryBinding<int> binding;
     auto first = std::make_shared<int>(11), inner = std::make_shared<int>(22);

@@ -2,20 +2,46 @@ package run.w10m.app;
 
 import java.util.Map;
 
-/** Immutable guest launch settings. A switch changed during a boot cannot authorize that boot. */
+/** Immutable launch permissions and one foreground-only request for this connection. */
 public final class DisplaySession {
-    public final boolean samples, range, trial;
+    public final boolean samples, range, trial, viewport;
+    private long until;
+    private boolean spent;
 
     DisplaySession(boolean record, boolean range, boolean requested, boolean setupComplete) {
         this.samples = record || range;
         this.range = range;
+        this.viewport = record && !range && !requested && setupComplete;
         this.trial = requested && range && setupComplete;
     }
 
     boolean canArm() { return range && !trial; }
 
+    // UI thread only. No stored preference, delayed retry or replay after reconnection.
+    boolean armViewport(long now) {
+        if (!viewport || spent || now < 0 || now >= Long.MAX_VALUE - 10000) return false;
+        until = now + 10000;
+        return true;
+    }
+
+    boolean pendingViewport() { return until != 0; }
+    boolean usedViewport() { return spent; }
+    void cancelViewport() { until = 0; }
+
+    String consumeViewport(long now, int w, int h, int drawnW, int drawnH, long generation) {
+        long end = until;
+        until = 0;
+        if (!viewport || spent || end == 0 || now >= end || now < end - 10000 ||
+                drawnW != 1440 || drawnH != 2560 || generation <= 0 ||
+                !((w == 1080 && h >= 2320 && h <= 2520) || (w == 1968 && h >= 1984 && h <= 2184))) return null;
+        spent = true;
+        return "?live " + w + " " + h + " " + generation;
+    }
+
     void configure(Map<String, String> env) {
-        // The raw-mode experiment belongs only to the explicit kernel test host.
+        // Sampling alone never publishes a mode or redirects a resource.
+        env.remove("POCKETNT_LAB_VIEWPORT");
+        if (viewport) env.put("POCKETNT_LAB_VIEWPORT", "1");
         env.remove("POCKETNT_LIVE_MODE_NOTIFY");
         env.remove("POCKETNT_RESOURCE_FALLBACK");
         env.remove("POCKETNT_DISPLAY_PROBE");

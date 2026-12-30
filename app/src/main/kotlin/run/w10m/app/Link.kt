@@ -97,6 +97,18 @@ class Link(private val name: String, private var width: Int, private var height:
         if (scaleRestart.arm(requested)) send(if (requested) "?scale-arm" else "?scale-cancel")
     }
 
+    fun requestViewport(now: Long, w: Int, h: Int, frame: Frame): Boolean {
+        val line = display.consumeViewport(now, w, h, frame.width, frame.height, frame.generation) ?: return false
+        checkpoint()
+        send(line)
+        return true
+    }
+
+    fun restoreStock() {
+        display.cancelViewport()
+        if (display.usedViewport()) send("?stock")
+    }
+
     fun checkpoint() {
         if (display.samples) send("?panel")
     }

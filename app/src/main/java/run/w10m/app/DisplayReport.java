@@ -21,7 +21,7 @@ final class DisplayReport {
                 case "watch": case "received": case "requery": fields = 2; break;
                 case "modes": fields = 3; break;
                 case "asset": case "uixasset": case "resource": case "invalidate": case "rebind": fields = 4; break;
-                case "commit": fields = 5; break;
+                case "live": case "commit": fields = 5; break;
                 case "arm": case "rangefail": case "lookup": case "store": case "unknowninfo": case "config": fields = 2; break;
                 case "range": case "panel": case "dpi": case "bound": case "enum": fields = 4; break;
                 case "request": case "mark": case "copies": case "client": case "allocation": case "full": case "partial": fields = 5; break;
@@ -32,7 +32,7 @@ final class DisplayReport {
             String event = match.group(3);
             boolean relevant = event.equals("asset") || event.equals("uixasset") || event.equals("resource") || event.equals("watch") || event.equals("received") || event.equals("requery")
                     || event.equals("modes") || event.equals("invalidate") || event.equals("rebind")
-                    || event.equals("commit") || event.equals("arm") || event.equals("request") || event.equals("range") || event.equals("rangefail")
+                    || event.equals("live") || event.equals("commit") || event.equals("arm") || event.equals("request") || event.equals("range") || event.equals("rangefail")
                     || event.equals("mark") || event.equals("copies") || event.equals("lookup")
                     || event.equals("store") || event.equals("setdevice") || event.equals("setconfig")
                     || event.equals("unknowninfo") || match.group(2).charAt(0) >= '4';

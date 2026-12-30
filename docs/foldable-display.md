@@ -32,6 +32,49 @@ carry the persistent certificate. Never uninstall Lab to resolve a mismatch.
    active trial, save the report and shut down normally. The next start
    defaults to 400%. Never reset the drive for a failed diagnostic.
 
+### One live viewport trial in Lab
+
+This opt-in experiment uses the existing Lab drive. It can crash the
+compositor. Save work first. No mode preference, resource file or registry
+override is installed. Every new session begins at 1440×2560. The usual
+in-place APK update and guest setup checks above still apply.
+
+1. Before starting Windows enable **Record display samples** and leave
+   **Answer display scale range queries** off. Finish normal setup first.
+   The trial button is available only for a sampled boot after setup.
+2. **Negative control.** Record a checkpoint, unfold with Calculator showing
+   42 and observe the unchanged result. Record a second checkpoint. Compare
+   the parent, child, proposed and drawn sizes in the current Kernel
+   preview. Require a stock full frame, rising copy counts, the same manager
+   and generation, and no live request. Parent resizing alone cannot pass.
+3. On the open Fold keep Calculator visible behind Lab settings. Confirm
+   **Try current Fold size once**. The foreground activity has ten seconds
+   to sample the current parent after visible system bars and cutout.
+   Supported widths are 1968 and 1080 with heights 1984–2184 and 2320–2520
+   respectively. Other geometry is refused. Hold posture fixed. The first
+   test requests one guest mode and a stock return. It does not automate
+   a cover → inner → cover sequence.
+4. Capture Calculator, its result, both edge taps and Start while the
+   target is active. **Request original size** ends the trial early.
+   Otherwise the host requests stock after 30 seconds. A missing full
+   target submission after three seconds restores the old geometry.
+   A failed return after a successful target keeps input gated. If Windows
+   freezes, use Lab's Android menu to turn Windows off, then start it again.
+   On process exit use the normal start or retry action. Save Kernel or
+   Previous before another restart. Never clear storage or reinstall.
+5. The filtered `live` row contains phase, panel width, height, generation
+   and last observed manager PID. Phases are 0 refused, 1 requested,
+   2 returning, 3 stock committed, 4 return failed, 5 old geometry restored
+   without a target commit. Phase 5 requires independent stock liveness
+   and does not prove the compositor survived. No second trial can start
+   on that connection after submission.
+6. Require actual `rebind` and `commit` for the target and return with
+   distinct generations and markers, the original presenter, fresh full
+   copies and visible guest layout changes with retained state. Inspect
+   `invalidate`, `received`, `asset`, `uixasset` and `resource` separately.
+   Missing events, cached assets, host drawing or a new Windows process
+   alone cannot establish success. No physical pass is recorded yet.
+
 ### Physical evidence on the Fold
 
 The following observations were reported from the authorized native ARM64
@@ -211,7 +254,7 @@ invalidation. The host checks the latest generation after arranging the
 display and releases the user lock before publishing. A timeout restores
 the old geometry with a new generation and another invalidation. Startup,
 repeated identical dimensions and a superseded queued notification do not
-publish. There is no new Android mode request or automatic Fold switch.
+publish. Lab uses a separate one-shot command. Automatic switching remains off.
 
 For the isolated compositor control below, capture these numerical
 `[panel]` records. Publication alone is insufficient. Compare the subscriber
@@ -268,8 +311,7 @@ Only on a disposable authorized guest with compatible resources, compare
 the live `z` request with those events. Withhold the producer first and
 verify timeout without a new marker. Then capture a fresh full frame per
 generation, actual Start tile layout, Calculator bounds and retained result,
-edge taps and unchanged process identity on both transitions. Keep the
-Android trial unavailable until the shell survives this test.
+edge taps and unchanged process identity on both transitions. Keep automatic switching off until the shell survives this test.
 
 ### How the original shell selects resources
 
@@ -329,7 +371,7 @@ only the response to a narrowly defined missing resource open.
 aarch64-linux-android target, run
 `kernel/scripts/build-resource-test.sh /tmp/standalone`. The output is
 `pocketnt-resources`, separate from the normal APK staging path. The
-normal kernel omits the retry and Lab strips both test switches. Use a
+Lab kernel links the same verifier but strips both standalone switches. Use a
 private disposable 15254 test drive with the inspected pack, never the
 installed phone guest. Compare the live notification test above first
 without and then with `POCKETNT_RESOURCE_FALLBACK=1`, keeping
@@ -354,13 +396,13 @@ Loader checks still apply. An incompatible loader request, cached module,
 different caller, missing inner qualifier or another asset family can
 still prevent reflow. A resource open is never a mode commit.
 
-**Android observation only.** With sampling enabled the current Kernel
+**Android measurements.** With sampling enabled the current Kernel
 preview includes up to twelve distinct consecutive viewport measurements
 per connection. Fields are parent width/height, content left/top/width/height
 after visible system bars and cutout, measured child width/height, proposed
 width/height (0 0 outside bounds), and the Android-drawn frame width/height
 and generation. The keyboard is excluded from the proposal calculation.
-No request is sent. The drawn frame records host drawing only. Require a
+Measurement alone sends no request. The drawn frame records host drawing only. Require a
 guest commit and visible layout and state evidence separately. With no
 insets a 1968×2184 parent fits a 1229×2184 child while still proposing
 1968×2184. The fixed 1440×2560 guest remains the touch coordinate space.
@@ -501,7 +543,7 @@ checkpoints use role 0. Compare rows within one kernel session only.
 | copies | checkpoint, last registered presenter PID, allocation generation, full count, partial count |
 | range | packet size and signed minimum, current and maximum step offsets |
 | rangefail | packet size and reason (1 disabled, 2 wrong size, 3 adapter, 4 source, 5 no panel, 6 buffer access) |
-| resource | Standalone test retry, directory, UIXMobile flag, generation, unsigned NTSTATUS |
+| resource | Resource retry, directory, UIXMobile flag, generation, unsigned NTSTATUS |
 | asset / uixasset | ShellChromeAssets / UIXMobileAssets file open, directory (1 System32, 2 SysArm32), width, height, unsigned NTSTATUS |
 | lookup | preference category, value present during lookup (0 or 1) |
 | store | preference category, guest set-value operation status as unsigned NTSTATUS |

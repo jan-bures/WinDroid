@@ -40,6 +40,25 @@ class MainActivity : Activity() {
 
     private var viewportQueued = false
 
+    private val tryViewport = Runnable {
+        val link = session.link ?: return@Runnable
+        if (!link.display.pendingViewport() || !resumed || !root.hasWindowFocus()) return@Runnable
+        val f = screen.drawnFrame()
+        val bars = root.rootWindowInsets?.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
+        if (session.state != Session.State.Running || session.settingUp || !session.windows.displaySamples ||
+            session.windows.readScaleRange || f == null || f !== session.frame || bars == null ||
+            !link.requestViewport(SystemClock.elapsedRealtime(), root.width - bars.left - bars.right,
+                root.height - bars.top - bars.bottom, f)) {
+            link.display.cancelViewport()
+            Toast.makeText(this, R.string.live_refused, Toast.LENGTH_LONG).show()
+        }
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus && ::root.isInitialized) queueViewport()
+    }
+
     private fun queueViewport() {
         if (viewportQueued || session.link?.display?.samples != true) return
         viewportQueued = true
@@ -48,6 +67,10 @@ class MainActivity : Activity() {
             if (!root.isAttachedToWindow || session.state != Session.State.Running) return@postOnAnimation
             val link = session.link ?: return@postOnAnimation
             if (!link.display.samples) return@postOnAnimation
+            if (resumed && link.display.pendingViewport()) {
+                root.removeCallbacks(tryViewport)
+                root.postDelayed(tryViewport, 600)
+            }
             val drawn = screen.drawnFrame() ?: return@postOnAnimation
             if (drawn !== session.frame) return@postOnAnimation
             val insets = root.rootWindowInsets?.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
@@ -161,11 +184,13 @@ class MainActivity : Activity() {
     override fun onPause() {
         super.onPause()
         resumed = false
+        root.removeCallbacks(tryViewport)
     }
 
     override fun onResume() {
         super.onResume()
         resumed = true
+        queueViewport()
         guide.look()
         askForCamera()
         askForNames()

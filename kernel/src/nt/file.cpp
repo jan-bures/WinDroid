@@ -403,13 +403,17 @@ static NTSTATUS open_file(u64 handle_out, u32 access, u64 attrs, u64 iosb, u32 d
             return value && std::string_view(value) == "1";
         };
         if (s != st::OBJECT_NAME_NOT_FOUND || ea || ea_len || attributes || !(share & 1) || (share & 2) ||
-            !enabled("POCKETNT_LIVE_MODE_NOTIFY") || !enabled("POCKETNT_RESOURCE_FALLBACK") ||
+            !((enabled("POCKETNT_LIVE_MODE_NOTIFY") && enabled("POCKETNT_RESOURCE_FALLBACK")) ||
+              enabled("POCKETNT_LAB_VIEWPORT")) ||
             g_config.build != 15254 || !windows_mobile() || !dcomp::window_manager()) return s;
         u64 ticket;
         {
             win32k::UserGuard guard;
             auto& d = win32k::display();
             ticket = d.gate.ticket();
+            if (enabled("POCKETNT_LAB_VIEWPORT") &&
+                (d.live.phase != win32k::LiveTrial::Target || ticket != d.live.target ||
+                 d.live.manager != getpid())) return s;
             if (d.ending || !d.notice.last || !d.gate.confirmed || ticket <= 1 ||
                 !resources::eligible(asset, d.w, d.h, access, options)) return s;
         }

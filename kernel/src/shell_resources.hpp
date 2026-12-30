@@ -1,14 +1,15 @@
 #pragma once
 #include "display_probe.hpp"
+#include "win32k/live_trial.hpp"
 #include <string>
 
 namespace pn::resources {
-// Test host only. A selector for a sibling data file, never a general path rewrite.
+// Explicit display trials only. A selector for a sibling data file, never a general path rewrite.
 inline bool eligible(ShellAsset a, unsigned w, unsigned h, unsigned access, unsigned options) {
     constexpr unsigned read = 0x80120089;  // GENERIC_READ | FILE_GENERIC_READ
     constexpr unsigned flags = 0x70;       // synchronous I/O, non-directory
     if (!(access & 0x80000001) || (access & ~read) || (options & ~flags)) return false;
-    if (!((w == 1080 && h == 2520) || (w == 1968 && h == 2184))) return false;
+    if (!win32k::fold_size(w, h)) return false;
     return a.directory && ((a.width == w && a.height == h) ||
                            (a.uix && a.width == 480 && a.height == 800));
 }

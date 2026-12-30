@@ -467,11 +467,27 @@ void tell_camera(Client& c) {
         else say(c, line);
 }
 
+void log_live(const Display& d) {
+    PN_INFO("[panel] %lld %d 0 live %u %d %d %llu %d", display_probe_ms(), int(getpid()),
+            unsigned(d.live.phase), d.w, d.h, static_cast<unsigned long long>(d.gate.ticket()), d.probe.pid);
+}
+
 // Gives the screen and the views the sizes they are to have.
 void arrange(std::vector<std::shared_ptr<Client>>& all) {
     static std::vector<std::shared_ptr<Client>> before;
-    auto& gate = display().gate;
-    if (gate.pending() && gate.expired(now_ms())) {
+    auto& d = display();
+    auto& gate = d.gate;
+    auto& live = d.live;
+    if (live.phase != LiveTrial::Idle) {
+        const auto was = live.phase;
+        live.tick(gate, d.probe.pid, now_ms());
+        if (live.phase == LiveTrial::Returning && gate.ticket() == live.target) {
+            const bool uncommitted = gate.pending();
+            resize_screen(1440, 2560);
+            if (uncommitted) gate.restore(live.width, live.height);
+        }
+        if (live.phase != was) log_live(d);
+    } else if (gate.pending() && gate.expired(now_ms())) {
         const int w = screen_w(), h = screen_h();
         resize_screen(gate.good_w, gate.good_h);
         gate.restore(w, h);
@@ -532,7 +548,7 @@ void arrange(std::vector<std::shared_ptr<Client>>& all) {
     }
     sw = std::min(sw, kScreenMost);
     sh = std::min(sh, kScreenMost);
-    if (sw > 0 && sh > 0 && gate.request(sw, sh)) resize_screen(sw, sh);
+    if (live.phase == LiveTrial::Idle && sw > 0 && sh > 0 && gate.request(sw, sh)) resize_screen(sw, sh);
     // Keep the existing Android descriptor and touch geometry until scanout commits.
     if (gate.pending()) return;
     const bool other = g_w != screen_w() || g_h != screen_h();
@@ -590,7 +606,7 @@ bool signalled(const char16_t* event) {
             UserGuard g;
             arrange(all);
             auto& d = display();
-            if (notify_mode && d.notice.last && d.notice.last != d.gate.ticket()) {
+            if ((notify_mode || d.live.phase != LiveTrial::Idle) && d.notice.last && d.notice.last != d.gate.ticket()) {
                 notice = d.notice.take(d.gate.ticket(), ready() && session_has(SLOT_WNF), d.ending != 0);
                 notice_w = d.w;
                 notice_h = d.h;
@@ -772,6 +788,34 @@ void shut_down() {
 
 void take_line(const std::string& line, Client* from = nullptr) {
     if (line.empty()) return;
+    if (line.starts_with("?live ") || line == "?stock") {
+#ifdef POCKETNT_TEST_RESOURCES
+        const char* opt = std::getenv("POCKETNT_LAB_VIEWPORT");
+        if (!from || !opt || std::string_view(opt) != "1" || !display_probe_enabled() ||
+            scale_range_enabled() || scale_trial_active()) return;
+        UserGuard guard;
+        auto& d = display();
+        auto& live = d.live;
+        if (line == "?stock") {
+            if (live.phase == LiveTrial::Target) live.until = 0;
+            d.ev.notify_all();
+            return;
+        }
+        const auto ticket = d.gate.ticket();
+        int w = 0, h = 0;
+        if (std::sscanf(line.c_str(), "?live %4d %4d", &w, &h) == 2 &&
+            line == "?live " + std::to_string(w) + " " + std::to_string(h) + " " + std::to_string(ticket) &&
+            ready() && session_has(SLOT_WNF) && !d.ending &&
+            d.w == 1440 && d.h == 2560 && d.notice.last == ticket && d.probe.checkpoints &&
+            d.probe.whole && d.probe.generation == ticket &&
+            live.begin(w, h, ticket, d.gate, d.probe.pid, now_ms())) {
+            resize_screen(live.width, live.height);
+            d.ev.notify_all();
+        }
+        log_live(d);
+#endif
+        return;
+    }
     if (line == "?scale-arm" || line == "?scale-cancel") {
         if (!from || !display_probe_enabled()) return;
         UserGuard guard;
