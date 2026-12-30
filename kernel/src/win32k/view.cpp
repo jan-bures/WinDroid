@@ -10,6 +10,7 @@
 #include "draw.hpp"
 #include "host.hpp"
 #include "panel_mode.hpp"
+#include "rim.hpp"
 #include "window.hpp"
 
 namespace pn::win32k {
@@ -53,6 +54,7 @@ void resize_screen(i32 w, i32 h) {
     Display& d = display();
     if (w == d.w && h == d.h) return;
     const Rect old{0, 0, d.w, d.h};
+    cancel_panel_contacts();
     d.w = w;
     d.h = h;
     d.gate.change(now_ms());

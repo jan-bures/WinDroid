@@ -14,7 +14,7 @@ import java.util.concurrent.Executors
 import java.util.concurrent.RejectedExecutionException
 
 /** The kernel's screen: memory it shares, with 4 bytes for a pixel, blue first, and lines that are `stride` bytes apart. */
-class Frame(val width: Int, val height: Int, val stride: Int, val memory: ByteBuffer) {
+class Frame(val width: Int, val height: Int, val stride: Int, val memory: ByteBuffer, val generation: Long) {
     init {
         require(width > 0 && height > 0 && stride >= width * 4 && memory.isDirect && memory.capacity() >= stride.toLong() * height) { "a frame of $width x $height" }
     }
@@ -70,7 +70,7 @@ class Link(private val name: String, private var width: Int, private var height:
     }
 
     /** All fingers of one moment, each as `finger state x y`; the states are in docs/research/08-input.md. */
-    fun touch(ms: Long, fingers: List<String>) = send("T $ms ${fingers.size}" + fingers.joinToString("") { " $it" })
+    fun touch(ms: Long, fingers: List<String>, generation: Long) = send("T $ms ${fingers.size}" + fingers.joinToString("") { " $it" } + " g $generation")
 
     /** The last line of each kind that tell() was given: a kernel that connects later hears it as well. */
     private val told = LinkedHashMap<Char, String>()
@@ -90,7 +90,7 @@ class Link(private val name: String, private var width: Int, private var height:
     fun turnOff() = send("X")
 
     @Synchronized
-    private fun hello() = "z $width $height"
+    private fun hello() = "z $width $height g"
 
     private fun send(line: String) {
         try {
@@ -166,11 +166,13 @@ class Link(private val name: String, private var width: Int, private var height:
     private var frame: Frame? = null
 
     private fun map(line: String, descriptor: FileDescriptor) {
-        val (width, height, stride, start) = line.split(" ").drop(1).map { it.toInt() }
+        val fields = line.split(" ").drop(1)
+        val (width, height, stride, start) = fields.take(4).map { it.toInt() }
+        val generation = fields.getOrNull(4)?.toLong() ?: 0L
         try {
             val all = FileInputStream(descriptor).channel.map(FileChannel.MapMode.READ_ONLY, 0, start + stride.toLong() * height)
             all.position(start)
-            Frame(width, height, stride, all.slice()).let {
+            Frame(width, height, stride, all.slice(), generation).let {
                 frame = it
                 listener.onFrame(it, null)
             }

@@ -18,7 +18,7 @@ import java.nio.ByteBuffer
 class Screen(context: Context) : SurfaceView(context), SurfaceHolder.Callback {
     /** Whether the view is there to be drawn on. */
     var onSeen: (Boolean) -> Unit = {}
-    var onTouch: (ms: Long, fingers: List<String>) -> Unit = { _, _ -> }
+    var onTouch: (ms: Long, fingers: List<String>, generation: Long) -> Unit = { _, _, _ -> }
 
     private val thread = HandlerThread("screen").apply { start() }
     private val handler = Handler(thread.looper)
@@ -29,6 +29,8 @@ class Screen(context: Context) : SurfaceView(context), SurfaceHolder.Callback {
     private var requestedWidth = Session.WIDTH
     private var requestedHeight = Session.HEIGHT
     private val touches = LinkedHashMap<Int, Pair<Int, Int>>()
+    private var drawn: Frame? = null  // under holder
+    private var gestureGeneration = 0L
     private var discardGesture = false
     @Volatile private var frame: Frame? = null
     /** What has changed since it was drawn last; empty: nothing, and nobody is about to draw. Its own lock. */
@@ -46,7 +48,7 @@ class Screen(context: Context) : SurfaceView(context), SurfaceHolder.Callback {
     fun show(f: Frame, part: Rect? = null) {
         val resized = synchronized(changed) {
             val previous = frame
-            val newSize = previous == null || previous.width != f.width || previous.height != f.height
+            val newSize = previous == null || previous.width != f.width || previous.height != f.height || previous.generation != f.generation
             frame = f
             val idle = changed.isEmpty
             if (part == null || newSize) changed.set(0, 0, f.width, f.height) else changed.union(part)
@@ -55,6 +57,7 @@ class Screen(context: Context) : SurfaceView(context), SurfaceHolder.Callback {
         }
         if (resized) post {
             val latest = frame ?: return@post
+            if (gestureGeneration != latest.generation) cancelTouches()
             if (latest.width != requestedWidth || latest.height != requestedHeight) {
                 cancelTouches()
                 requestedWidth = latest.width
@@ -87,12 +90,15 @@ class Screen(context: Context) : SurfaceView(context), SurfaceHolder.Callback {
         synchronized(holder) {
             // Never copy a frame into a surface with stale pixel dimensions. surfaceChanged
             // submits a full redraw after Android has allocated the correctly sized buffer.
-            if (window == 0L || bufferWidth != f.width || bufferHeight != f.height || part.isEmpty) return
+            if (frame !== f || window == 0L || bufferWidth != f.width || bufferHeight != f.height || part.isEmpty) return
             // Pixel for pixel, by the CPU. The system enlarges it to the view. Not with the GPU: that of the silidroid VM
             // (Android 16) takes large pictures from some pages too early, which shifts them.
             val began = System.nanoTime()
             val copying = Native.draw(window, f.memory, f.stride, f.width, f.height, part.left, part.top, part.right, part.bottom)
-            if (copying >= 0) stats.add(copying, System.nanoTime() - began)
+            if (copying >= 0) {
+                drawn = f
+                stats.add(copying, System.nanoTime() - began)
+            }
         }
     }
 
@@ -101,12 +107,13 @@ class Screen(context: Context) : SurfaceView(context), SurfaceHolder.Callback {
     override fun surfaceChanged(h: SurfaceHolder, format: Int, width: Int, height: Int) {
         synchronized(holder) { bufferWidth = width; bufferHeight = height }
         onSeen(true)
-        frame?.let { show(it) }
+        synchronized(changed) { frame?.let { show(it) } }
     }
 
     override fun surfaceDestroyed(h: SurfaceHolder) {
         cancelTouches()
         synchronized(holder) {
+            drawn = null
             bufferWidth = 0
             bufferHeight = 0
             if (window != 0L) Native.close(window)
@@ -120,12 +127,18 @@ class Screen(context: Context) : SurfaceView(context), SurfaceHolder.Callback {
     override fun onTouchEvent(e: MotionEvent): Boolean {
         val f = frame ?: return true
         if (width <= 0 || height <= 0 || f.width != requestedWidth || f.height != requestedHeight ||
-            !synchronized(holder) { bufferWidth == f.width && bufferHeight == f.height }) {
+            !synchronized(holder) { drawn === f && bufferWidth == f.width && bufferHeight == f.height }) {
             cancelTouches()
             discardGesture = true
             return true
         }
-        if (e.actionMasked == MotionEvent.ACTION_DOWN) discardGesture = false
+        if (e.actionMasked == MotionEvent.ACTION_DOWN) {
+            gestureGeneration = f.generation
+            discardGesture = false
+        } else if (gestureGeneration != f.generation) {
+            cancelTouches()
+            return true
+        }
         if (discardGesture) return true
         val changed = when (e.actionMasked) {
             MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> 'd'
@@ -141,13 +154,13 @@ class Screen(context: Context) : SurfaceView(context), SurfaceHolder.Callback {
             val id = e.getPointerId(i)
             if (state == 'u' || state == 'c') touches.remove(id) else touches[id] = x to y
             "$id $state $x $y"
-        })
+        }, gestureGeneration)
         return true
     }
 
     private fun cancelTouches() {
         if (touches.isEmpty()) return
-        onTouch(SystemClock.uptimeMillis(), touches.map { (id, point) -> "$id c ${point.first} ${point.second}" })
+        onTouch(SystemClock.uptimeMillis(), touches.map { (id, point) -> "$id c ${point.first} ${point.second}" }, gestureGeneration)
         touches.clear()
         discardGesture = true
     }

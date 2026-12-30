@@ -58,7 +58,7 @@ class MainActivity : Activity() {
         window.insetsController?.systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
 
         screen.onSeen = session::seen
-        screen.onTouch = { ms, fingers -> session.link?.touch(ms, fingers) }
+        screen.onTouch = { ms, fingers, generation -> session.link?.touch(ms, fingers, generation) }
         session.onNewFrame = screen::show
         session.frame?.let { screen.show(it) }
         session.onState = ::show

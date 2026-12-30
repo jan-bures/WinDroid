@@ -14,6 +14,7 @@ struct PresentGate {
 
     Id ticket() const { return generation.load(std::memory_order_acquire); }
     bool pending() const { return confirmed && confirmed != ticket() && restored != ticket(); }
+    bool accepts_input(Id source) const { return !pending() && source == ticket(); }
     bool expired(Id now) const { return pending() && now - started >= 3000; }
     bool request(int w, int h) {
         if (w == failed_w && h == failed_h) return false;

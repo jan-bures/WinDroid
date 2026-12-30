@@ -1,0 +1,63 @@
+#pragma once
+#include <algorithm>
+#include <cmath>
+#include <iterator>
+#include "panel_mode.hpp"
+
+namespace pn::win32k {
+
+struct Panel {
+    std::uint32_t width_mm = 0, height_mm = 0;
+    std::uint32_t scale = 100;           // percent
+    std::uint32_t dpi[2] = {};           // the glass', across and down
+    std::uint32_t angular_dpi[2] = {};   // at which a pixel of 96 DPI looks as at 28 inches
+};
+
+namespace panel_detail {
+using u32 = std::uint32_t;
+constexpr double kDiagonal = 5.2 * 25.4;  // mm
+constexpr u32 kDistance = 180;            // tenths of an inch from the eye, for any screen below 9 inches
+constexpr u32 kSmallest[2] = {320, 480};  // what must be left of the screen's pixels after scaling
+
+// The scales of Windows 10 Mobile, and how far each goes: 100 below 120 percent, 125 below 139 ...
+constexpr u32 kScales[12] = {100, 125, 150, 175, 200, 225, 250, 300, 350, 400, 450, 500};
+constexpr u32 kLimits[11] = {120, 139, 163, 178, 213, 232, 275, 325, 375, 425, 450};
+
+struct Details : Panel {
+    u32 wanted[2] = {};   // the angular DPI in percent of 96
+    u32 step = 0, last = 0;  // of kScales: the one taken, and the largest the screen has room for
+};
+
+inline Details measure(PanelMode mode) {
+    const u32 px[2] = {mode.width, mode.height};
+    Details d;
+    const double mm = kDiagonal / std::hypot(px[0], px[1]);
+    u32 size[2];
+    for (int i : {0, 1}) {
+        size[i] = std::max(1u, static_cast<u32>(std::lround(px[i] * mm)));
+        d.dpi[i] = px[i] * 254 / (size[i] * 10);
+        d.wanted[i] = d.dpi[i] * kDistance * 100 / (280 * 96);
+        d.angular_dpi[i] = d.wanted[i] * 96 / 100;
+    }
+    d.width_mm = size[0];
+    d.height_mm = size[1];
+    const u32 lesser = std::min(px[0], px[1]), greater = std::max(px[0], px[1]);
+    for (u32 i = 1; i < std::size(kScales); ++i)
+        if (lesser * 100 / kScales[i] >= kSmallest[0] && greater * 100 / kScales[i] >= kSmallest[1]) d.last = i;
+    while (d.step < d.last && (d.wanted[0] + d.wanted[1]) / 2 >= kLimits[d.step]) ++d.step;
+    d.scale = kScales[d.step];
+    return d;
+}
+
+// Key by both pixel dimensions. The same process may see several modes.
+inline Details metrics(PanelMode mode) {
+    static thread_local PanelMode last{};
+    static thread_local Details cached;
+    if (last.width != mode.width || last.height != mode.height) {
+        cached = measure(mode);
+        last = mode;
+    }
+    return cached;
+}
+}  // namespace panel_detail
+}  // namespace pn::win32k

@@ -10,6 +10,7 @@ constexpr u32 kFingers = 10;  // at once, as many as Windows' own frame has room
 
 // Whether what a finger does goes to the window manager by itself, and not as a mouse (input.cpp).
 bool has_touch_screen();
+void cancel_panel_contacts();  // during resize, under UserGuard
 // A line of input: "T <ms> <count> {<finger> <state> <x> <y>}...", all fingers of one moment. See host.cpp.
 void touch_line(const char* text);
 // One finger, for who only knows of a mouse with a button.

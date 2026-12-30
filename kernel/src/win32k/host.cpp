@@ -125,6 +125,8 @@ std::string numbers(char what, std::initializer_list<i32> v) {
 
 struct Client {
     int fd = -1;
+    bool tagged = false;  // opt in with "z w h g" on connection
+    u64 sent_generation = 0;  // composing thread
     bool known = false, gone = false, fresh = false;
     u64 view = 0;
     i32 w = 0, h = 0;  // what it asks for
@@ -535,7 +537,8 @@ void arrange(std::vector<std::shared_ptr<Client>>& all) {
     g_w = screen_w(), g_h = screen_h();
     for (auto& c : all) {
         if (!c->known) continue;
-        if (!c->view && (c->fresh || other)) send_frame(*c, kFrameFd, g_w, g_h);
+        if (!c->view && (c->fresh || other || (c->tagged && c->sent_generation != gate.ticket())))
+            send_frame(*c, kFrameFd, g_w, g_h);
         if (c->view && c->fresh && c->frame) send_frame(*c, c->memory, c->frame_w, c->frame_h);
         if (c->fresh || (other && !c->view)) display().dirty = Rect{0, 0, g_w, g_h};
         c->fresh = false;
@@ -776,7 +779,10 @@ void take_line(const std::string& line, Client* from = nullptr) {
                 from->h = std::clamp(h, 200, kScreenMost);
             }
             from->view = hwnd;
-            if (!from->known) from->known = from->fresh = true;
+            if (!from->known) {
+                from->tagged = line[0] == 'z' && line.ends_with(" g");
+                from->known = from->fresh = true;
+            }
         }
         if (from->hidden) keys_up_unless_seen();
         display().ev.notify_all();
@@ -862,7 +868,12 @@ void follow_input_file(std::string p) {
 }
 
 bool send_frame(Client& c, int memory, i32 w, i32 h) {
-    return send_memory(c, memory, numbers('f', {w, h, w * 4, static_cast<i32>(kFrameHeader)}));
+    auto line = numbers('f', {w, h, w * 4, static_cast<i32>(kFrameHeader)});
+    if (c.tagged && !c.view) {
+        c.sent_generation = display().gate.ticket();
+        line += " " + std::to_string(c.sent_generation);
+    }
+    return send_memory(c, memory, line);
 }
 
 bool send_memory(Client& c, int memory, const std::string& line) {

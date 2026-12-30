@@ -29,6 +29,11 @@ pub unsafe fn copy_row(mut from: *const u8, mut to: *mut u8, n: usize) {
     }
 }
 
+#[cfg(any(target_os = "android", test))]
+fn matches_frame(frame: (i32, i32), surface: (i32, i32), stride: i32, format: i32) -> bool {
+    frame == surface && stride >= frame.0 && matches!(format, 1 | 2)
+}
+
 #[cfg(target_os = "android")]
 mod android {
     use super::copy_row;
@@ -92,7 +97,9 @@ mod android {
         }
         let began = std::time::Instant::now();
         // RGBA and RGBX
-        if b.format == 1 || b.format == 2 {
+        let valid = super::matches_frame((width, height), (b.width, b.height), b.stride, b.format)
+            && !b.bits.is_null() && r.left.max(0) < r.right.min(width) && r.top.max(0) < r.bottom.min(height);
+        if valid {
             let (left, top) = (r.left.max(0), r.top.max(0));
             let (right, bottom) = (r.right.min(width).min(b.width), r.bottom.min(height).min(b.height));
             for y in top..bottom {
@@ -102,12 +109,24 @@ mod android {
             }
         }
         let took = began.elapsed().as_micros() as i32;
-        if ANativeWindow_unlockAndPost(window) != 0 { -1 } else { took }
+        if ANativeWindow_unlockAndPost(window) != 0 || !valid { -1 } else { took }
     }
 }
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn reject_stale_surface_after_panel_switch() {
+        let cover = (1080, 2520);
+        let inner = (1968, 2184);
+        assert!(super::matches_frame(cover, cover, 1088, 1));
+        assert!(!super::matches_frame(inner, cover, 2048, 1));
+        assert!(!super::matches_frame(cover, inner, 2048, 2));
+        assert!(super::matches_frame(inner, inner, 2048, 2));
+        assert!(!super::matches_frame(inner, inner, 1080, 1));
+        assert!(!super::matches_frame(inner, inner, 2048, 4));
+    }
+
     #[test]
     #[cfg(target_arch = "aarch64")]
     fn red_and_blue_change_places() {

@@ -82,3 +82,27 @@ aligned edge taps across cover, inner and cover. Neither a host frame count
 nor a marker alone proves application reflow. Enable POCKETNT_FLIPSTATS=1 in
 a diagnostic session for mean UserGuard wait and hold times over successful
 flips. Compare the same scrolling workload with and without mode transitions.
+
+### Input and density during transitions
+
+The Android client opts in with the suffix `g` on its initial `z w h` line.
+The desktop frame descriptor then carries a fifth number, the generation.
+Each `T` packet ends with `g generation` from the gesture's original frame.
+Clients that do not opt in retain the old descriptor. During a resize the kernel
+cancels contacts and rejects pending or obsolete tagged input, including queued
+raw contacts. The Android renderer waits for a successful draw into a buffer
+of matching dimensions before accepting a new gesture.
+
+Panel measurements and DPI now follow one live dimension pair. The original
+virtual 5.2-inch diagonal is preserved. This gives synthetic scale values of
+400%, 300%, 400%, 300% for startup, cover, inner and cover. These are computed
+guest metrics, not measured hardware DPI or proof of available resource packs.
+
+A remaining compositor blocker is that `DwmAsyncNotifyDisplayModeChange` in
+`kernel/src/dcomp/answers.inc` is a generated constant answer. The current
+`NtGdiDdDDISetDisplayMode` validates only the device. Posting WM_DISPLAYCHANGE
+to desktop windows cannot establish that the Mobile compositor recreated its
+primary. Trace mode queries and the first new allocation on an authorized test
+guest before enabling any automatic request. A generation tag is for rejecting
+stale input and does not establish exclusive ownership of shared framebuffer
+memory during a concurrent Android read.

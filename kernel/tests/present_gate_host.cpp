@@ -25,6 +25,7 @@ int main() {
     // Withhold the producer. Even a matching descriptor and repeated host wakes cannot commit.
     for (int frames = 1; frames <= 120; ++frames)
         assert(gate.pending() && gate.confirmed != inner && gate.marker == 1 && pixel == 11);
+    assert(!gate.accepts_input(inner) && !gate.accepts_input(cover));
     assert(!submit(inner, cover, w, h, 12));
     assert(!submit(inner, inner, 1080, 2520, 13));
     assert(!submit(inner, inner, w, h, 14, false));
@@ -32,6 +33,7 @@ int main() {
     assert(!submit(inner, inner, w, h, -1) && gate.pending());
     assert(submit(inner, inner, w, h, 22));
     assert(!gate.pending() && gate.marker == 2 && pixel == 22);
+    assert(gate.accepts_input(inner) && !gate.accepts_input(cover));
     assert(submit(inner, inner, w, h, 23, false) && gate.marker == 2);
     gate.change(200);
     auto back = gate.ticket();
@@ -39,6 +41,7 @@ int main() {
     h = 2520;
     assert(!submit(back, cover, w, h, 11)); // stale primary despite matching dimensions
     assert(submit(back, back, w, h, 33) && gate.marker == 3 && pixel == 33);
+    assert(gate.accepts_input(back) && !gate.accepts_input(cover) && !gate.accepts_input(inner));
     gate.change(300);
     auto late = gate.ticket();
     assert(!gate.expired(3299) && gate.expired(3300));
@@ -46,6 +49,7 @@ int main() {
     gate.restore(1968, 2184);
     assert(!gate.pending() && gate.marker == 3 && pixel == 33);
     assert(!gate.request(1968, 2184) && gate.request(w, h) && gate.request(1968, 2184));
+    assert(!gate.accepts_input(back) && gate.accepts_input(gate.ticket()));
     assert(!submit(late, late, w, h, 44));
     assert(!submit(back, back, w, h, 45));
     assert(submit(gate.ticket(), back, w, h, 46, false) && gate.marker == 3);

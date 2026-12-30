@@ -17,50 +17,7 @@
 
 namespace pn::win32k {
 
-constexpr double kDiagonal = 5.2 * 25.4;  // mm
-constexpr u32 kDistance = 180;            // tenths of an inch from the eye, for any screen below 9 inches
-constexpr u32 kSmallest[2] = {320, 480};  // what must be left of the screen's pixels after scaling
-
-// The scales of Windows 10 Mobile, and how far each goes: 100 below 120 percent, 125 below 139 ...
-constexpr u32 kScales[12] = {100, 125, 150, 175, 200, 225, 250, 300, 350, 400, 450, 500};
-constexpr u32 kLimits[11] = {120, 139, 163, 178, 213, 232, 275, 325, 375, 425, 450};
-
-namespace {
-
-struct Details : Panel {
-    u32 wanted[2] = {};   // the angular DPI in percent of 96
-    u32 step = 0, last = 0;  // of kScales: the one taken, and the largest the screen has room for
-};
-
-Details measure() {
-    const u32 px[2] = {static_cast<u32>(screen_w()), static_cast<u32>(screen_h())};
-    Details d;
-    const double mm = kDiagonal / std::hypot(px[0], px[1]);
-    u32 size[2];
-    for (int i : {0, 1}) {
-        size[i] = std::max(1u, static_cast<u32>(std::lround(px[i] * mm)));
-        d.dpi[i] = px[i] * 254 / (size[i] * 10);
-        d.wanted[i] = d.dpi[i] * kDistance * 100 / (280 * 96);
-        d.angular_dpi[i] = d.wanted[i] * 96 / 100;
-    }
-    d.width_mm = size[0];
-    d.height_mm = size[1];
-    const u32 lesser = std::min(px[0], px[1]), greater = std::max(px[0], px[1]);
-    for (u32 i = 1; i < std::size(kScales); ++i)
-        if (lesser * 100 / kScales[i] >= kSmallest[0] && greater * 100 / kScales[i] >= kSmallest[1]) d.last = i;
-    while (d.step < d.last && (d.wanted[0] + d.wanted[1]) / 2 >= kLimits[d.step]) ++d.step;
-    d.scale = kScales[d.step];
-    return d;
-}
-
-const Details& details() {
-    static const Details d = measure();
-    return d;
-}
-
-}  // namespace
-
-const Panel& panel() { return details(); }
+Panel panel() { return panel_detail::metrics(current_panel_mode()); }
 
 // NtGdiGetCurrentDpiInfo(monitor, info*): an NTSTATUS
 NTSYS(NtGdiGetCurrentDpiInfo) {
@@ -83,18 +40,19 @@ NTSYS(NtGdiGetCurrentDpiInfo) {
         return st::INVALID_HANDLE;
     }
     if (!c.arg(1)) return st::ACCESS_VIOLATION;
-    const Details& d = details();
+    const auto mode = current_panel_mode();
+    const auto d = panel_detail::metrics(mode);
     Info i{};
     i.unscaled[0] = i.unscaled[1] = 100;
     i.scale = i.suggested = d.scale;
     i.mm[0] = d.width_mm;
     i.mm[1] = d.height_mm;
-    i.pixels[0] = static_cast<u32>(screen_w());
-    i.pixels[1] = static_cast<u32>(screen_h());
+    i.pixels[0] = mode.width;
+    i.pixels[1] = mode.height;
     std::memcpy(i.dpi, d.dpi, sizeof i.dpi);
     std::memcpy(i.preferred_dpi, d.dpi, sizeof i.dpi);
     std::memcpy(i.wanted, d.wanted, sizeof i.wanted);
-    i.distance = kDistance;
+    i.distance = panel_detail::kDistance;
     i.smallest = -static_cast<i32>(d.step);
     i.largest = static_cast<i32>(d.last - d.step);
     i.flags = kInternal | kPrimary;

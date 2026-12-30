@@ -48,6 +48,7 @@ struct Finger {
     i32 x = 0, y = 0;
 };
 struct Moment {
+    u64 generation = 0;
     u64 counter = 0;  // as QueryPerformanceCounter has it
     u32 count = 0;
     bool cancelled = false;  // who does not touch any more was not lifted: Android took the gesture away
@@ -235,6 +236,7 @@ u32 make_frame(Manager& m, const Moment& to, u64 at, u8* out) {
     };
     Frame f{};
     Contact contacts[kFingers] = {};
+    const auto physical = panel();
     auto add = [&](const Finger& finger, u32 flags) {
         Contact& c = contacts[f.count++];
         c.pointer = static_cast<u16>(finger.pointer);
@@ -244,7 +246,7 @@ u32 make_frame(Manager& m, const Moment& to, u64 at, u8* out) {
         c.flags = flags | kConfidence | (f.count == 1 ? kPrimary : 0);
         c.device = m.devices[kTouch];
         const i32 px[2] = {finger.x, finger.y}, size[2] = {screen_w(), screen_h()};
-        const u32 mm[2] = {panel().width_mm, panel().height_mm};
+        const u32 mm[2] = {physical.width_mm, physical.height_mm};
         for (int i : {0, 1}) {
             c.pixel[i] = c.pixel_raw[i] = px[i];
             c.himetric[i] = c.himetric_raw[i] = himetric(px[i], size[i], mm[i]);
@@ -356,7 +358,12 @@ void go_on(Manager& m) {
         const u64 ever = s.moments;
         if (m.seen == ever) return;
         if (ever - m.seen > Screen::kRing) m.seen = ever - Screen::kRing;
-        const Moment next = s.ring[m.seen % Screen::kRing];
+        Moment next = s.ring[m.seen % Screen::kRing];
+        if (next.generation != display().gate.ticket()) {
+            // A slow reader may still have contacts from the previous panel.
+            next.count = 0;
+            next.cancelled = true;
+        }
         u8 frame[sizeof(Frame) + kFingers * sizeof(Contact)];
         Read& r = *m.read;
         const u32 bytes = make_frame(m, next, r.buffer, frame);
@@ -408,6 +415,7 @@ NTSTATUS check_device(u64 manager_handle, u64 handle, Which* which = nullptr) {
 // ---- what the touch screen does -----------------------------------------------------------
 
 void push(Screen& s, bool cancelled) {
+    s.now.generation = display().gate.ticket();
     s.now.counter = interrupt_time_100ns();
     s.now.cancelled = cancelled;
     s.ring[s.moments % Screen::kRing] = s.now;
@@ -442,6 +450,15 @@ void put(Screen& s, u32 id, bool comes, i32 x, i32 y) {
 
 bool has_touch_screen() { return windows_mobile(); }
 
+void cancel_panel_contacts() {
+    if (!session_has(SLOT_RAW_INPUT)) return;
+    auto& s = touch_screen();
+    if (s.now.count) {
+        s.now.count = 0;
+        push(s, true);
+    }
+}
+
 void touch_line(const char* text) {
     unsigned long long ms;
     unsigned count;
@@ -454,6 +471,10 @@ void touch_line(const char* text) {
         if (std::sscanf(text, " %u %c %d %d%n", &f.id, &f.state, &f.x, &f.y, &used) != 4 || !std::strchr("dmuc", f.state)) return;
     }
     UserGuard g;
+    const auto& gate = display().gate;
+    unsigned long long generation = gate.ticket();  // legacy test clients omit the suffix
+    if (text[used] && std::sscanf(text + used, " g %llu", &generation) != 1) return;
+    if (!gate.accepts_input(generation)) return;
     Screen& s = touch_screen();
     bool cancelled = false;
     // Who is not named does not touch any more
@@ -472,6 +493,7 @@ void touch_line(const char* text) {
 void touch_single(i32 x, i32 y, bool down) {
     UserGuard g;
     Screen& s = touch_screen();
+    if (display().gate.pending()) return;
     if (!down && !s.now.count) return;  // a mouse that only passes
     if (down) put(s, 0, false, x, y);
     else s.now.count = 0;
@@ -647,7 +669,8 @@ NTSYS(NtRIMGetDevicePreparsedData) {
 // NtRIMGetPhysicalDeviceRect(manager, device, RECT*): in hundredths of a millimetre
 NTSYS(NtRIMGetPhysicalDeviceRect) {
     if (NTSTATUS s = check_device(c.arg(0), c.arg(1)); !nt_success(s)) return s;
-    *gp<Rect>(c.arg(2)) = {0, 0, static_cast<i32>(panel().width_mm * 100), static_cast<i32>(panel().height_mm * 100)};
+    const auto physical = panel();
+    *gp<Rect>(c.arg(2)) = {0, 0, static_cast<i32>(physical.width_mm * 100), static_cast<i32>(physical.height_mm * 100)};
     return st::SUCCESS;
 }
 

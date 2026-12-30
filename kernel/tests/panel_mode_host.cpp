@@ -1,4 +1,5 @@
-#include "../src/win32k/panel_mode.hpp"
+#include "../src/win32k/panel_metrics.hpp"
+#include <cassert>
 
 using pn::win32k::PanelMode;
 
@@ -23,4 +24,16 @@ static_assert(consistent({1968, 2184}));
 static_assert(consistent({2560, 1440}));
 static_assert(consistent({1440, 2560}));
 static_assert(PanelMode{1440, 2560}.pixel_rate() == 221184000);
-int main() { return 0; }
+int main() {
+    using pn::win32k::panel_detail::metrics;
+    const auto initial = metrics({1440, 2560});
+    assert(initial.scale == 400 && initial.width_mm == 65 && initial.height_mm == 115);
+    const auto cover = metrics({1080, 2520});
+    assert(cover.scale == 300 && cover.width_mm == 52 && cover.height_mm == 121);
+    const auto inner = metrics({1968, 2184});
+    assert(inner.scale == 400 && inner.width_mm == 88 && inner.height_mm == 98);
+    const auto rotated = metrics({2184, 1968});
+    assert(rotated.width_mm == inner.height_mm && rotated.dpi[1] == inner.dpi[0]);
+    const auto back = metrics({1080, 2520});
+    assert(back.scale == cover.scale && back.dpi[0] == cover.dpi[0] && back.dpi[1] == cover.dpi[1]);
+}
