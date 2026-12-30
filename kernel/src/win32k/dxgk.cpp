@@ -328,12 +328,17 @@ NTSYS(NtUserQueryDisplayConfig) {
                           1 /* active */};
     std::memcpy(gp<void>(paths), path, sizeof path);
     // DISPLAYCONFIG_MODE_INFO {source 1 or target 2, id, LUID, the mode}
+    UserGuard guard;
     const auto mode = current_panel_mode();
     const u32 source[16] = {1, 0, luid, kLuidHigh, mode.width, mode.height, 4 /* 32 bits */}, target[4] = {2, 0, luid, kLuidHigh};
     std::memcpy(gp<void>(modes), source, sizeof source);
     std::memcpy(gp<void>(modes + 0x40), target, sizeof target);
     describe_signal(modes + 0x50, mode);
     PN_DISPLAY_SAMPLE(8, "config %u %u", mode.width, mode.height);
+    if (display().live.phase == LiveTrial::Target && display().live.manager == getpid()) {
+        const auto signal = mode.signal();
+        PN_DISPLAY_SAMPLE(8, "path %u %u %u %u %u", flags, source[4], source[5], signal[4], signal[5]);
+    }
     if (topology) *gp<u32>(topology) = 1;  // DISPLAYCONFIG_TOPOLOGY_INTERNAL
     return st::SUCCESS;
 }
@@ -450,6 +455,8 @@ NTSYS(NtUserDisplayConfigGetDeviceInfo) {
         std::memset(gp<void>(p + 0x14), 0, size - 0x14);
         describe_adapters(p, gpu);
         if (*gp<i32>(p + 0x10) < 0) return st::SUCCESS;  // no source: only the adapter is wanted
+        // Return the monitor handle and both rectangles from one attachment.
+        UserGuard guard;
         const auto mode = current_panel_mode();
         gp<i32>(p + 0x66C)[2] = static_cast<i32>(mode.width);  // where it is on the desktop
         gp<i32>(p + 0x66C)[3] = static_cast<i32>(mode.height);
@@ -463,6 +470,9 @@ NTSYS(NtUserDisplayConfigGetDeviceInfo) {
         *gp<u32>(p + 0x7EC) = 6;  // the primary one, and no copy of another
         std::memcpy(gp<void>(p + 0x7A0), gp<void>(p + 0x66C), 16);
         *gp<u64>(p + 0x7B0) = the_monitor();
+        if (display().live.phase == LiveTrial::Target && display().live.manager == getpid())
+            PN_DISPLAY_SAMPLE(8, "output %d %u %u %u %llu", int(type), size, mode.width, mode.height,
+                              static_cast<unsigned long long>(display().gate.ticket()));
         *gp<u32>(p + 0x7B8) = 8;  // bits per colour
         constexpr u32 kSrgb[] = {655, 338, 307, 614, 154, 61, 320, 337};  // red, green, blue, white: {x, y} / 1024
         std::memcpy(gp<void>(p + 0x7C0), kSrgb, sizeof kSrgb);
@@ -577,6 +587,12 @@ NTSYS(NtGdiDdDDICreateAllocation) {
         }
         made.push_back(*gp<u32>(a) = add(o));
         if (o->what.width && o->what.height) {
+            if (display_probe_enabled() && generation > 1 && o->what.width >= 1080 && o->what.height >= 1984) {
+                UserGuard guard;
+                if (display().live.allocation(generation, getpid(), o->what.width, o->what.height))
+                    PN_DISPLAY_SAMPLE(12, "choice %u %u %u %u %llu", o->what.width, o->what.height,
+                                      unsigned(o->what.format), flags, static_cast<unsigned long long>(generation));
+            }
             if (o->what.width == 1440 && o->what.height == 2560)
                 PN_DISPLAY_SAMPLE(8, "allocation %u %u %u %u %llu", o->what.width, o->what.height, o->what.pitch,
                                   o->what.size, static_cast<unsigned long long>(generation));

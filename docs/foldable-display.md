@@ -48,7 +48,7 @@ in-place APK update and guest setup checks above still apply.
    preview. Require a stock full frame, rising copy counts, the same manager
    and generation, and no live request. Parent resizing alone cannot pass.
 3. On the open Fold keep Calculator visible behind Lab settings. Confirm
-   **Try current Fold size once**. The foreground activity has ten seconds
+   **Try Fold monitor handoff once**. The foreground activity has ten seconds
    to sample the current parent after visible system bars and cutout.
    Supported widths are 1968 and 1080 with heights 1984–2184 and 2320–2520
    respectively. Other geometry is refused. Hold posture fixed. The first
@@ -107,7 +107,84 @@ Each session recorded a full 1440×2560 submission at generation 1.
 The range offset changed from 0 to −1 and back to 0. The icon ratio
 105/120 = 350/400 and the changed column count corroborate the shell
 layout change. The Android process survived, but the compositor restarted.
-No same-session raw resolution change has been observed.
+### Lab20 physical result and the next controlled change
+
+The authorized Fold test updated Lab19 in place to [Lab20](https://github.com/jan-bures/WinDroid/actions/runs/52809002741/artifacts/18265631284)
+at `40a4faa`. The installed APK matched SHA-256
+`d11968e484b8cb72589bf018807b4b90af996f3c5164b4331a2f6b096da96fb0`.
+Windows reached Start without setup or a download. Sampling was enabled,
+scale range disabled. Android PID 15959, host 18238 and presenter 18500
+survived the trial.
+
+* The 1080×2520 cover proposed 1080×2384 and 1080×2418 after insets.
+  The inner parent proposed its whole 1968×2184 content while the child
+  was 1229×2184 and the drawn frame 1440×2560 generation 1. Stock marks
+  1 and 2 counted 400/7 and 406/17 full/partial copies. Calculator showed
+  42 on the cover and 7 after unfolding. Intervening input is possible.
+  Retention across that unfold is inconclusive. The tester entered 42
+  again on the inner screen before arming.
+* At 2231624615 ms mark 3 showed 1440×2560 at 400%, generation 1,
+  406/18 copies. At 2231624630 the host requested 1968×2184 generation 2
+  and published the invalidation. The manager read stamp 1 at 4631,
+  queried the new configuration three times at 4666 and received a
+  mode-change status on presenting generation 1 at 4719. Times hereafter
+  use the final four digits of the same monotonic clock.
+* Four recorded manager allocations at 4738, 4747, 4756 and 4784 all
+  requested 1440×2560, pitch 5760, 14745600 bytes, **generation 2**.
+  No target rebind or commit appeared. Neither did a new asset, uixasset
+  or resource row. The old per-site caps cannot rule out other allocations
+  or lookups. Those four extents came from the guest allocation descriptors
+  before primary validation. Changing only the ticket cannot make them fit.
+* At 7632 (3002 ms) the host requested stock generation 3. The same
+  manager read stamp 2 at 7633, queried stock twice, bound at 7658 and
+  7665 and committed `1440 2560 3 2 3` at 7673. Phase 3 followed.
+  Screenshots at 1, 4, 10 and 35 seconds showed the fitted Calculator
+  with 42. After recovery 42 + 1 gave 43 and Start worked. At 2231697392
+  mark 4 recorded 4410 full and 1 partial copy at generation 3. This
+  confirms a real stock return without reboot. The target never committed.
+
+**Lab21 hypothesis.** Build 15254 DisplayManager enumerates monitors,
+reads the monitor rectangle and DPI, checks current and native orientation
+and separately queries the active path. UIXn has an update path that
+passes a monitor handle through UIXRender's SpUpdateMonitorHandle to
+dwmmobile's UpdateMonitorHandle for an existing render target. The
+observed WNF read does not prove this path ran. Lab20 kept the same
+HMONITOR on a changed rectangle. A cached target keyed by monitor identity
+is a testable explanation, not an established cause.
+
+The armed experiment now models replacement of the attached physical
+panel on one virtual output, following [HMONITOR lifetime](https://learn.microsoft.com/en-us/windows/win32/gdi/hmonitor-and-the-device-context).
+Only the one-shot target and stock return allocate fresh USER monitor
+handles and retire the preceding ones under UserGuard. The shared record
+stays mapped for existing 32-bit clients. Adapter, source, target IDs,
+single-output count, DPI policy, WNF state and timeout remain unchanged.
+Ordinary mode refreshes keep their handle. No synthetic arrival or DXGI
+notification is sent. A client retaining a retired handle may fail, so
+keep the recovery procedure above.
+
+Repeat on the inner screen only after the stock control. Require
+`attach 1968 2184 2 1` and a separate stock attachment on return.
+The last number confirms handle resolution inside the emulator. These
+filtered manager observations have separate budgets from startup.
+
+| Event | Values |
+| --- | --- |
+| path | query flags, source width/height, target active width/height |
+| output | display-info type, structure size, width, height, generation |
+| enumerate | returned monitor width, height, generation |
+| devmode | mode index, width, height, generation |
+| choice | allocation width, height, format, creation flags, generation |
+| bindmiss | rejected primary width, height, format, allocation and requested generations |
+| choices | target generation, target-sized allocations, stock-sized allocations, rejected primary candidates |
+
+The summary counts successful allocation objects of the original presenter
+during the target phase, independent of the detail cap. It excludes other
+sizes. A matching size could be an offscreen texture. A bindmiss counts a
+candidate reaching primary validation, excluding earlier device, caller
+or timeout errors. If only stock sizes recur after a new handle and correct
+output reads, investigate the swap-chain recreation caller. If target
+buffers reach bindmiss, check ownership, format, pitch and generation.
+Only a target commit with changed guest layout can pass.
 
 ## Why it is not just a SurfaceView resize
 
@@ -217,8 +294,7 @@ the desktop HWND tree.
 
 During a pending Mobile transition, an old confirmed primary presented by the
 registered compositor receives [STATUS_GRAPHICS_PRESENT_MODE_CHANGED](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-erref/596a1078-e883-4972-9bbc-49e60bebca55).
-This reply requires a present. It cannot wake an idle compositor. We have no
-guest evidence yet that this build of dwm.exe retries or recreates the chain.
+This reply requires a present. It cannot wake an idle compositor. Lab20 observed a retry with old-sized allocations.
 [SetDisplayMode](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/d3dkmthk/ns-d3dkmthk-_d3dkmt_setdisplaymode)
 selects a matching primary allocation on the device for the one advertised
 mode. Check device ownership, format, pitch, extent, generation and registration
@@ -276,7 +352,7 @@ present. `requery` is expected only if it tries one. `received` shows a
 guest subscription read, not completion of its callback. Require the
 actual new-sized primary and full copy, unchanged process identity, live
 app state, new bounds and edge hits. The synthetic tests check message
-shape, cancellation, timeout and frame gating. Real WNF delivery, DXGI
+shape, cancellation, timeout and frame gating. Lab20 confirmed a WNF read. DXGI
 re-enumeration and MobileUI resource selection remain unverified.
 
 ### Read-only resource check

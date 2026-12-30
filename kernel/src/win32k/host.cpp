@@ -468,6 +468,9 @@ void tell_camera(Client& c) {
 }
 
 void log_live(const Display& d) {
+    if (d.live.target && d.live.phase != LiveTrial::Target)
+        PN_INFO("[panel] %lld %d 0 choices %llu %u %u %u", display_probe_ms(), int(getpid()),
+                static_cast<unsigned long long>(d.live.target), d.live.wanted, d.live.stock, d.live.refused);
     PN_INFO("[panel] %lld %d 0 live %u %d %d %llu %d", display_probe_ms(), int(getpid()),
             unsigned(d.live.phase), d.w, d.h, static_cast<unsigned long long>(d.gate.ticket()), d.probe.pid);
 }

@@ -655,7 +655,11 @@ NTSYS(NtUserEnumDisplaySettings) {
     *gp<u32>(dm + 0x48) = 0x7C0020;   // position, bits, width, height, flags, frequency
     *gp<u16>(dm + 0xA6) = 96;         // dmLogPixels
     *gp<u32>(dm + 0xA8) = 32;
+    UserGuard guard;
     const auto panel_mode = current_panel_mode();
+    if (display().live.phase == LiveTrial::Target && display().live.manager == getpid())
+        PN_DISPLAY_SAMPLE(8, "devmode %d %u %u %llu", mode, panel_mode.width, panel_mode.height,
+                          static_cast<unsigned long long>(display().gate.ticket()));
     *gp<u32>(dm + 0xAC) = panel_mode.width;
     *gp<u32>(dm + 0xB0) = panel_mode.height;
     *gp<u32>(dm + 0xB8) = 60;
@@ -665,18 +669,27 @@ NTSYS(NtUserEnumDisplaySettings) {
 // NtUserEnumDisplayMonitors(hdc, RECT*, callback, data)
 NTSYS(NtUserEnumDisplayMonitors) {
     HeapBlock r(sizeof(Rect));
-    *gp<Rect>(r.p) = desktop()->rect();
-    if (c.arg(1) && intersect(*gp<Rect>(c.arg(1)), desktop()->rect()).empty()) return 1;
+    u64 monitor;
+    {
+        UserGuard guard;
+        monitor = the_monitor();
+        *gp<Rect>(r.p) = desktop()->rect();
+        auto& d = display();
+        if (d.live.phase == LiveTrial::Target && d.live.manager == getpid())
+            PN_DISPLAY_SAMPLE(8, "enumerate %d %d %llu", gp<Rect>(r.p)->width(), gp<Rect>(r.p)->height(),
+                              static_cast<unsigned long long>(d.gate.ticket()));
+    }
+    if (c.arg(1) && intersect(*gp<Rect>(c.arg(1)), *gp<Rect>(r.p)).empty()) return 1;
     if (windows_mobile()) {  // MinUser.dll calls it; for a 32-bit program wow64win.dll takes that over
         constexpr u32 kClientMonitorEnumProc = 1;
-        const struct { u64 monitor, dc; Rect rect; u64 data, callback; } in = {the_monitor(), c.arg(0), *gp<Rect>(r.p), c.arg(3), c.arg(2)};
+        const struct { u64 monitor, dc; Rect rect; u64 data, callback; } in = {monitor, c.arg(0), *gp<Rect>(r.p), c.arg(3), c.arg(2)};
         static_assert(sizeof in == 0x30);
         std::vector<u8> out;
         u32 more = 0;
         if (nt_success(user_callback(c, kClientMonitorEnumProc, &in, sizeof in, &out)) && out.size() >= 4) std::memcpy(&more, out.data(), 4);
         return more;
     }
-    return guest_call(c, c.arg(2), {the_monitor(), c.arg(0), r.p, c.arg(3)});
+    return guest_call(c, c.arg(2), {monitor, c.arg(0), r.p, c.arg(3)});
 }
 
 NTSYS(NtUserGetDoubleClickTime) { return 500; }

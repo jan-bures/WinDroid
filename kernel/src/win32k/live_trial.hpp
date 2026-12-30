@@ -16,6 +16,32 @@ struct LiveTrial {
     int width = 0, height = 0;
     Id until = 0, target = 0;
     int manager = 0;
+    unsigned wanted = 0, stock = 0, refused = 0;
+    Id attached = 0;
+
+    // Stock and the measured panel occupy the same output, one at a time.
+    // A settings refresh on the same panel must preserve its HMONITOR.
+    template<class Attach>
+    bool handoff(Id ticket, int w, int h, Attach attach) {
+        if (phase == Target && ticket == target && w == width && h == height && !attached) {
+            attach();
+        } else if (phase == Returning && attached == target && ticket == target + 1 &&
+                   w == 1440 && h == 2560) {
+            attach();
+        } else return false;
+        attached = ticket;
+        return true;
+    }
+
+    // Count dimension matches independently of the bounded startup logs.
+    // A matching allocation need not be a scanout or even a back buffer.
+    bool allocation(Id generation, int pid, int w, int h) {
+        if (phase != Target || generation != target || pid != manager) return false;
+        if (w == width && h == height) ++wanted;
+        else if (w == 1440 && h == 2560) ++stock;
+        else return false;
+        return true;
+    }
 
     bool begin(int w, int h, Id source, const PresentGate& gate, int producer, Id now) {
         if (phase != Idle || !source || source != gate.confirmed || source != gate.ticket() ||

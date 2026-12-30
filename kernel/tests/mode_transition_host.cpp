@@ -56,7 +56,49 @@ static void trial_controls() {
     std::puts("Live trial baseline, delayed producer, timed/manual return, changed manager and failed return passed");
 }
 
+static void handoff_controls() {
+    PresentGate gate;
+    LiveTrial trial;
+    int attachments = 0;
+    auto attach = [&] { ++attachments; };
+    assert(!trial.handoff(1,1440,2560,attach));
+    assert(gate.present(1,1,1440,2560,1440,2560,true,[](bool whole) { return whole; }));
+    assert(trial.begin(1968,2184,1,gate,18500,0));
+    gate.change(0);
+    assert(!trial.handoff(1,1968,2184,attach));
+    assert(!trial.handoff(2,1229,2184,attach));
+    assert(trial.handoff(2,1968,2184,attach));
+    assert(!trial.handoff(2,1968,2184,attach));
+    assert(attachments == 1 && trial.attached == 2 && gate.pending());
+    // Replay the four observed Lab20 allocations. A matching creation
+    // generation cannot turn a stock-sized buffer into a valid primary.
+    PrimaryMode old{2,14745600,7,1440,2560,5760,87};
+    for (int i = 0; i < 4; ++i) {
+        assert(trial.allocation(2,18500,old.width,old.height));
+        assert(!old.fits(gate.ticket(),7,1968,2184));
+    }
+    assert(!trial.allocation(1,18500,1968,2184));
+    assert(!trial.allocation(2,18501,1968,2184));
+    assert(!trial.allocation(2,18500,1440,1920));
+    assert(trial.stock == 4 && !trial.wanted && gate.marker == 1);
+    for (int i = 0; i < 17; ++i) assert(trial.allocation(2,18500,1968,2184));
+    assert(trial.wanted == 17 && gate.pending() && gate.marker == 1);
+    trial.tick(gate,18500,3002);
+    gate.change(3002);
+    assert(!trial.handoff(3,1968,2184,attach));
+    assert(trial.handoff(3,1440,2560,attach));
+    assert(!trial.handoff(3,1440,2560,attach));
+    assert(!trial.allocation(2,18500,1968,2184));
+    gate.restore(1968,2184);
+    assert(gate.present(3,3,1440,2560,1440,2560,true,[](bool whole) { return whole; }));
+    trial.tick(gate,18500,3043);
+    assert(trial.phase == LiveTrial::Done && trial.attached == 3 && attachments == 2);
+    assert(gate.marker == 2 && gate.good_w == 1440 && gate.good_h == 2560);
+    std::puts("Lab20 allocation replay and two single-use monitor attachments passed");
+}
+
 int main() {
+    handoff_controls();
     trial_controls();
     PresentGate gate;
     PrimaryBinding<int> binding;

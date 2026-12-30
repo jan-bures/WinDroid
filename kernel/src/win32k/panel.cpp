@@ -49,6 +49,7 @@ NTSYS(NtGdiGetCurrentDpiInfo) {
     static_assert(sizeof(Info) == 0x60);
     // Others: 1 shown twice, 2 at least twice the pixels the panel has, 8 no monitor, 0x40 no size, 0x80 turned by 90 degrees
     constexpr u32 kInternal = 4, kPrimary = 0x20;
+    UserGuard guard;
     if (c.arg(0) != the_monitor()) {
         set_last_error(c, 1461);  // ERROR_INVALID_MONITOR_HANDLE
         return st::INVALID_HANDLE;

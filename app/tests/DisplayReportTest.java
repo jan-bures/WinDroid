@@ -19,7 +19,9 @@ public class DisplayReportTest {
         String changes = DisplayReport.samples(prefix + "arm 1 1\n" + prefix + "request -4 24 -1 0 0\n");
         if (!changes.contains("arm 1 1") || !changes.contains("request -4 24 -1 0 0")) throw new AssertionError();
         if (!DisplayReport.samples(prefix + "request -4 24 -1 0\n").isEmpty()) throw new AssertionError();
-        String[] transition = {"live 1 1968 2184 2 77", "live 5 1440 2560 3 77", "resource 1 0 2 0", "uixasset 2 480 800 3221225524", "asset 1 1440 2560 0", "watch 0 1", "received 1 0", "invalidate 1968 2184 2 1",
+        String[] transition = {"attach 1968 2184 2 1", "choice 1440 2560 87 1024 2", "choices 2 0 4 1",
+                "devmode -1 1968 2184 2", "output -11 2032 1968 2184 2", "enumerate 1968 2184 2",
+                "path 2 1968 2184 1968 2184", "bindmiss 1440 2560 87 2 2", "live 1 1968 2184 2 77", "live 5 1440 2560 3 77", "resource 1 0 2 0", "uixasset 2 480 800 3221225524", "asset 1 1440 2560 0", "watch 0 1", "received 1 0", "invalidate 1968 2184 2 1",
                 "requery 1 2", "modes 1968 2184 2", "rebind 1968 2184 7872 2", "commit 1968 2184 2 2 2"};
         for (String event : transition) {
             if (!DisplayReport.samples(prefix + event + "\n").contains(event)) throw new AssertionError(event);

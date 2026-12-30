@@ -327,6 +327,16 @@ NTSYS(NtGdiDdDDISetDisplayMode) {
             return st::SUCCESS;
         }
     }
+    if (switching) {
+        auto& live = display().live;
+        if (live.phase == LiveTrial::Target && live.manager == getpid()) {
+            ++live.refused;
+            PN_DISPLAY_SAMPLE(12, "bindmiss %u %u %u %llu %llu", primary ? unsigned(primary->what.width) : 0u,
+                              primary ? unsigned(primary->what.height) : 0u, primary ? unsigned(primary->what.format) : 0u,
+                              static_cast<unsigned long long>(primary ? primary->generation : 0),
+                              static_cast<unsigned long long>(gate.ticket()));
+        }
+    }
     return switching ? st::INVALID_PARAMETER : st::SUCCESS;
 }
 NTSYS(NtGdiDdDDICheckVidPnExclusiveOwnership) { return c.arg(0) && is_adapter(*gp<u32>(c.arg(0))) ? st::SUCCESS : st::INVALID_PARAMETER; }
