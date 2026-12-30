@@ -5,6 +5,7 @@
 #include <cstring>
 
 #include "../log.hpp"
+#include "../display_probe.hpp"
 #include "../syscall.hpp"
 #include "draw.hpp"
 #include "panel.hpp"
@@ -740,6 +741,7 @@ NTSYS(NtUserGetDpiForMonitor) {
     }
     *gp<u32>(c.arg(2)) = dpi[0];
     *gp<u32>(c.arg(3)) = dpi[1];
+    PN_DISPLAY_SAMPLE(16, "dpi %u %u %u %u", type, process_dpi_context() & 3u, dpi[0], dpi[1]);
     return 1;
 }
 

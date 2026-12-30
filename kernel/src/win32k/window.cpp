@@ -6,6 +6,7 @@
 #include "../image.hpp"
 #include "../log.hpp"
 #include "../nls.hpp"
+#include "../display_probe.hpp"
 #include "../syscall.hpp"
 #include "draw.hpp"
 #include "window.hpp"
@@ -970,6 +971,9 @@ bool set_window_pos(Call& c, Window* w, u64 hafter, i32 x, i32 y, i32 cx, i32 cy
     // SWP_NOCLIENTSIZE / SWP_NOCLIENTMOVE tell DefWindowProc not to send WM_SIZE / WM_MOVE.
     const Rect& ac = w->client();
     bool client_sized = ac.width() != before_client.width() || ac.height() != before_client.height();
+    if (client_sized && top)
+        PN_DISPLAY_SAMPLE(24, "client %d %d %d %d %d", int(before_client.width()), int(before_client.height()),
+                          int(ac.width()), int(ac.height()), int(w->view_w != 0));
     bool client_moved = ac.left != before_client.left || ac.top != before_client.top;
     u32 done = flags | (moved ? 0 : 2u) | (sized ? 0 : 1u) | (client_sized ? 0 : 0x800u) | (client_moved ? 0 : 0x1000u);
     wp = WindowPos{h, hafter, x, y, cx, cy, done, 0};

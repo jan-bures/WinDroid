@@ -1,0 +1,4 @@
+<resources>
+    <string name="settings_title">显示诊断设置</string>
+    <string name="settings_version">一次性显示诊断 %1$s · 仅读取显示数据 · 已禁用缩放更改</string>
+</resources>

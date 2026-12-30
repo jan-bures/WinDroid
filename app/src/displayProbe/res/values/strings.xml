@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name" translatable="false">WinDroid Display Probe</string>
+    <string name="settings_title">Display Probe settings</string>
+    <string name="settings_version">Disposable display probe %1$s · Read-only display measurements · Scale changes disabled</string>
+</resources>

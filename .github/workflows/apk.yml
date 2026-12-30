@@ -197,6 +197,18 @@ jobs:
           if-no-files-found: error
 
 
+      - name: Build isolated display diagnostic
+        if: github.event_name == 'pull_request' && github.repository == 'jan-bures/WinDroid' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'archive-import-foundation'
+        env:
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: bash scripts/build_display_probe.sh
+      - uses: actions/upload-artifact@v7
+        if: github.event_name == 'pull_request' && github.repository == 'jan-bures/WinDroid' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'archive-import-foundation'
+        with:
+          name: WinDroid-Display-Probe
+          path: probe-out/
+          if-no-files-found: error
+
   # Separate from build, PR checks and the tag release. Configure the
   # environment with exact branch restriction and owner review before adding secrets.
   persistent-lab-sign:

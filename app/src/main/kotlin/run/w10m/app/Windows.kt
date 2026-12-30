@@ -379,6 +379,15 @@ class Windows(private val context: Context) {
     fun unfit(): String? {
         // Images and views of Windows are placed and protected in units of 4 KB.
         val page = Os.sysconf(OsConstants._SC_PAGESIZE)
+        if (BuildConfig.DISPLAY_PROBE) {
+            val need = when {
+                isImageInstalled() || part.exists() -> RESERVE
+                chosen.isFile -> 4L shl 30
+                else -> (5L shl 30) - downloaded()
+            }
+            val free = context.filesDir.usableSpace
+            if (free < need) return tooFull(free, need)
+        }
         return if (page == 4096L) null else context.getString(R.string.unfit_pages, page / 1024)
     }
 
@@ -450,6 +459,7 @@ class Windows(private val context: Context) {
             File(libraries, "libpocketnt.so").path,
             "--root", drive.path, "--log", kernelLog.path, "-v", "--no-console", "--session", socket, "--boot",
         ).directory(context.filesDir).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.appendTo(kernelLog)).apply {
+            if (BuildConfig.DISPLAY_PROBE) environment()["POCKETNT_DISPLAY_PROBE"] = "1"
             environment()["TMPDIR"] = context.cacheDir.path
             environment()["POCKETNT_SCREEN_SIZE"] = "${width}x$height"
             environment()["POCKETNT_LOG_LIMIT"] = "4000000"
@@ -606,7 +616,7 @@ class Windows(private val context: Context) {
         const val LOCAL_TAG_PREFIX = "local:"
 
         /** What the unpacker leaves free, too. */
-        private const val RESERVE = 100L shl 20
+        private val RESERVE = if (BuildConfig.DISPLAY_PROBE) 1L shl 30 else 100L shl 20
 
         /** From crates/w10m-pack: unpack.rs; index.rs, lzma.rs and cm.rs. */
         private val SPACE = Regex("not enough space: (\\d+) MB are free, (\\d+) MB are needed")

@@ -675,7 +675,28 @@ class SettingsActivity : Activity() {
         if (follow) logScroll.post { logScroll.scrollTo(0, logText.height) }
     }
 
-    private fun copyLog() = copied(getString(R.string.log), Windows.tail(logFile(logSource), 200_000))
+    private fun copyLog() {
+        val file = logFile(logSource)
+        if (!BuildConfig.DISPLAY_PROBE) {
+            copied(getString(R.string.log), Windows.tail(file, 200_000))
+            return
+        }
+        // The regular log can contain user information. Preview only the numerical
+        // display samples before allowing any of the diagnostic report to be copied.
+        Thread({
+            val report = DisplayReport.samples(Windows.tail(file, 4_000_000))
+            main.post {
+                if (isFinishing || isDestroyed) return@post
+                val dialog = AlertDialog.Builder(this).setTitle(R.string.app_name)
+                    .setMessage(report.ifEmpty { getString(R.string.settings_logs_empty) })
+                    .setNegativeButton(android.R.string.cancel, null)
+                if (report.isNotEmpty()) dialog.setPositiveButton(R.string.copy) { _, _ ->
+                    copied(getString(R.string.app_name), report)
+                }
+                dialog.show()
+            }
+        }, "display-report").start()
+    }
 
     /** From Android 13 on Android says itself that something was copied. */
     private fun copied(what: String, text: String) {

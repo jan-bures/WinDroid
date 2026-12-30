@@ -6,6 +6,7 @@ plugins {
     id("com.android.application") version "9.5.3"
 }
 
+val displayProbe = providers.gradleProperty("w10m.displayProbe").getOrElse("false").toBooleanStrict()
 val top: File = rootDir.parentFile
 providers.gradleProperty("w10m.build").orNull?.let { layout.buildDirectory = top.resolve(it) }
 
@@ -27,7 +28,8 @@ android {
     ndkVersion = "28.2.13676358" // the compiler and linker of the crates, and to strip the executables
 
     defaultConfig {
-        applicationId = "io.github.janbures.windroid"
+        applicationId = if (displayProbe) "io.github.janbures.displayprobe" else "io.github.janbures.windroid"
+        buildConfigField("boolean", "DISPLAY_PROBE", displayProbe.toString())
         minSdk = 31
         // Not 28, which would allow execve() and execmod for files of the app: see docs/research/05-app-packaging.md.
         targetSdk = 36
@@ -40,6 +42,13 @@ android {
         ndk { abiFilters += "arm64-v8a" }
         // Beside the installation that somebody else is testing.
         providers.gradleProperty("w10m.suffix").orNull?.let { applicationIdSuffix = it }
+    }
+    if (displayProbe) {
+        require(listOf("w10m.pack", "w10m.add", "w10m.suffix").all { providers.gradleProperty(it).orNull.isNullOrEmpty() })
+        sourceSets.getByName("release") {
+            manifest.srcFile("src/displayProbe/AndroidManifest.xml")
+            res.srcDir("src/displayProbe/res")
+        }
     }
     buildFeatures { buildConfig = true }
     buildTypes {
@@ -243,6 +252,7 @@ val image = tasks.register<Image>("image") {
 }
 
 androidComponents {
+    if (displayProbe) beforeVariants(selector().withBuildType("debug")) { it.enable = false }
     onVariants {
         it.sources.jniLibs?.addGeneratedSourceDirectory(executables, Executables::out)
         it.sources.assets?.addGeneratedSourceDirectory(image, Image::out)

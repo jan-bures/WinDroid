@@ -12,6 +12,7 @@
 #include "../image.hpp"
 #include "../log.hpp"
 #include "../calls.hpp"
+#include "../display_probe.hpp"
 #include "../syscall.hpp"
 #include "../win32k/host.hpp"
 #include "../win32k/window.hpp"
@@ -327,6 +328,7 @@ void set_window_manager(bool on) {
     if (i32 none = 0; on && !state().composer.compare_exchange_strong(none, getpid()) && none != getpid()) return;
     if (on) reference(me);
     now = on ? me : 0;
+    PN_DISPLAY_SAMPLE(4, "manager %d", int(on));
     if (!on) dereference(me);
 }
 bool someone_composes() { return g_image && global<u64>(kWindowManager) != 0; }

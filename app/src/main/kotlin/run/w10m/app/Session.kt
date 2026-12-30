@@ -310,7 +310,8 @@ class Session private constructor(private val context: Context) : Link.Listener 
         val mine = round
         kernelStartedMs = SystemClock.elapsedRealtime()
         become(State.Starting)
-        val socket = "w10m.${android.os.Process.myPid()}.${System.nanoTime()}"
+        val prefix = if (BuildConfig.DISPLAY_PROBE) context.packageName else "w10m"
+        val socket = "$prefix.${android.os.Process.myPid()}.${System.nanoTime()}"
         val p = try {
             windows.startKernel(socket, WIDTH, HEIGHT)
         } catch (e: java.io.IOException) {

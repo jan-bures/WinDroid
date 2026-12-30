@@ -17,6 +17,7 @@
 #include "../boot.hpp"
 #include "../dcomp/driver.hpp"
 #include "../log.hpp"
+#include "../display_probe.hpp"
 #include "../syscall.hpp"
 #include "draw.hpp"
 #include "dxgk.hpp"
@@ -210,6 +211,12 @@ NTSTATUS flip(const dxgk::Object* allocation, u64 binding, u64 submitted, u64 ge
         })) return st::INVALID_PARAMETER;
         display().dirty = unite(display().dirty, all);
         ++display().flips;
+        if (full)
+            PN_DISPLAY_SAMPLE(3, "full %d %d %u %llu %d", w, h, pitch, static_cast<unsigned long long>(generation),
+                              int(dcomp::window_manager()));
+        else
+            PN_DISPLAY_SAMPLE(1, "partial %d %d %u %llu %d", w, h, pitch, static_cast<unsigned long long>(generation),
+                              int(dcomp::window_manager()));
         if (previous != gate.marker)
             PN_INFO("[display] full present %dx%d generation %llu marker %llu", w, h,
                     static_cast<unsigned long long>(generation), static_cast<unsigned long long>(gate.marker));
@@ -300,6 +307,8 @@ NTSYS(NtGdiDdDDISetDisplayMode) {
         const PrimaryMode mode{primary->generation, primary->size, primary->device,
                                a.width, a.height, a.pitch, a.format};
         if (primary_binding.bind(primary, mode, gate.ticket(), device, screen_w(), screen_h())) {
+            PN_DISPLAY_SAMPLE(8, "bound %u %u %llu %d", a.width, a.height,
+                              static_cast<unsigned long long>(primary->generation), int(dcomp::window_manager()));
             PN_INFO("[display] primary %ux%u generation %llu", a.width, a.height,
                     static_cast<unsigned long long>(primary->generation));
             return st::SUCCESS;
@@ -352,6 +361,8 @@ NTSYS(NtGdiDdDDIGetDisplayModeList) {
         PN_INFO("[display] compositor enumerated %ux%u generation %llu", mode[0], mode[1],
                 static_cast<unsigned long long>(display().gate.ticket()));
     std::copy(mode.begin(), mode.end(), m);
+    PN_DISPLAY_SAMPLE(8, "enum %u %u %llu %d", mode[0], mode[1],
+                      static_cast<unsigned long long>(display().gate.ticket()), int(dcomp::window_manager()));
     count = kModes;
     return st::SUCCESS;
 }

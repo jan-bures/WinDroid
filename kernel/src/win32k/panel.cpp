@@ -11,6 +11,7 @@
 #include <cstring>
 
 #include "../boot.hpp"
+#include "../display_probe.hpp"
 #include "../syscall.hpp"
 #include "internal.hpp"
 #include "window.hpp"
@@ -57,6 +58,7 @@ NTSYS(NtGdiGetCurrentDpiInfo) {
     i.largest = static_cast<i32>(d.last - d.step);
     i.flags = kInternal | kPrimary;
     std::memcpy(gp<void>(c.arg(1)), &i, sizeof i);
+    PN_DISPLAY_SAMPLE(8, "panel %u %u %u %u", mode.width, mode.height, i.scale, i.suggested);
     return st::SUCCESS;
 }
 

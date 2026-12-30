@@ -17,6 +17,7 @@
 #include "../fs.hpp"
 #include "../log.hpp"
 #include "../spawn.hpp"
+#include "../display_probe.hpp"
 #include "../syscall.hpp"
 #include "../vm.hpp"
 #include "../wow/wow.hpp"
@@ -331,6 +332,7 @@ NTSYS(NtUserQueryDisplayConfig) {
     std::memcpy(gp<void>(modes), source, sizeof source);
     std::memcpy(gp<void>(modes + 0x40), target, sizeof target);
     describe_signal(modes + 0x50, mode);
+    PN_DISPLAY_SAMPLE(8, "config %u %u", mode.width, mode.height);
     if (topology) *gp<u32>(topology) = 1;  // DISPLAYCONFIG_TOPOLOGY_INTERNAL
     return st::SUCCESS;
 }
@@ -520,6 +522,14 @@ NTSYS(NtGdiDdDDICreateAllocation) {
             }
         }
         made.push_back(*gp<u32>(a) = add(o));
+        if (o->what.width && o->what.height) {
+            if (o->what.width == 1440 && o->what.height == 2560)
+                PN_DISPLAY_SAMPLE(8, "allocation %u %u %u %u %llu", o->what.width, o->what.height, o->what.pitch,
+                                  o->what.size, static_cast<unsigned long long>(generation));
+            else
+                PN_DISPLAY_SAMPLE(8, "allocation %u %u %u %u %llu", o->what.width, o->what.height, o->what.pitch,
+                                  o->what.size, static_cast<unsigned long long>(generation));
+        }
     }
     if (resource) resource->parts.insert(resource->parts.end(), made.begin(), made.end());
     if (flags & 1) gp<u32>(p)[1] = add(resource);
