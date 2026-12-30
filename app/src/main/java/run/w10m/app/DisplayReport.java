@@ -20,8 +20,9 @@ final class DisplayReport {
                 case "setdevice": case "setconfig": case "manager": fields = 1; break;
                 case "watch": case "received": case "requery": fields = 2; break;
                 case "enumerate": case "modes": fields = 3; break;
-                case "choices": case "attach": case "devmode": fields = 4; break;
+                case "resumed": case "retreat": case "choices": case "attach": case "devmode": fields = 4; break;
                 case "asset": case "uixasset": case "resource": case "invalidate": case "rebind": fields = 4; break;
+                case "candidate": case "other": case "release": case "opened": case "source":
                 case "path": case "choice": case "output": case "bindmiss": fields = 5; break;
                 case "live": case "commit": fields = 5; break;
                 case "arm": case "rangefail": case "lookup": case "store": case "unknowninfo": case "config": fields = 2; break;
@@ -32,7 +33,9 @@ final class DisplayReport {
             if (match.group(4).trim().split(" ").length != fields) continue;
             // Keep late checks visible on the phone even when boot produced many lines.
             String event = match.group(3);
-            boolean relevant = event.equals("path") || event.equals("choice") || event.equals("output") || event.equals("bindmiss")
+            boolean relevant = event.equals("retreat") || event.equals("resumed") || event.equals("candidate")
+                    || event.equals("source") || event.equals("other") || event.equals("opened") || event.equals("release")
+                    || event.equals("path") || event.equals("choice") || event.equals("output") || event.equals("bindmiss")
                     || event.equals("attach") || event.equals("choices") || event.equals("devmode") || event.equals("enumerate")
                     || event.equals("asset") || event.equals("uixasset") || event.equals("resource") || event.equals("watch") || event.equals("received") || event.equals("requery")
                     || event.equals("modes") || event.equals("invalidate") || event.equals("rebind")

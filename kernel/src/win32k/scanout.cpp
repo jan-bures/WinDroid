@@ -170,6 +170,14 @@ NTSTATUS flip(const dxgk::Object* allocation, u64 binding, u64 submitted, u64 ge
         UserGuard g;
         if (measure) acquired = interrupt_time_100ns();
         auto& gate = display().gate;
+        if (display_probe_enabled() && dcomp::window_manager()) {
+            if (gate.blocked())
+                PN_DISPLAY_SAMPLE(16, "source %d %d %d %llu %llu", w, h, int(primary_binding.matches(binding, allocation)),
+                                  static_cast<unsigned long long>(generation), static_cast<unsigned long long>(submitted));
+            else if (gate.ticket() == 1)
+                PN_DISPLAY_SAMPLE(4, "source %d %d %d %llu %llu", w, h, int(primary_binding.matches(binding, allocation)),
+                                  static_cast<unsigned long long>(generation), static_cast<unsigned long long>(submitted));
+        }
         // On a live Mobile switch, only the registered compositor's selected
         // primary can confirm a mode. Keep startup and normal flip chains intact.
         if (windows_mobile() && gate.pending()) {
@@ -186,6 +194,16 @@ NTSTATUS flip(const dxgk::Object* allocation, u64 binding, u64 submitted, u64 ge
             case Transition::Reject: return st::INVALID_PARAMETER;
             case Transition::Copy: break;
             }
+        }
+        const bool recovering = gate.awaiting_copy;
+        if (recovering) {
+            if (!allocation || !dcomp::window_manager() || display().live.manager != getpid() ||
+                gate.expired(now_ms())) return st::INVALID_PARAMETER;
+            const auto& a = allocation->what;
+            const PrimaryMode source{generation, allocation->size, allocation->device,
+                                     a.width, a.height, a.pitch, a.format};
+            if (!primary_binding.stock_source(binding, source, gate.confirmed, gate.ticket(), screen_w(), screen_h()))
+                return st::INVALID_PARAMETER;
         }
         const auto previous = gate.marker;
         const Rect bounds{0, 0, w, h};
@@ -216,6 +234,9 @@ NTSTATUS flip(const dxgk::Object* allocation, u64 binding, u64 submitted, u64 ge
         if (display_probe_enabled() && dcomp::window_manager()) {
             auto& d = display();
             d.probe.copied(getpid(), generation, full);
+            if (recovering)
+                PN_DISPLAY_SAMPLE(2, "resumed %d %d %llu %llu", w, h, static_cast<unsigned long long>(generation),
+                                  static_cast<unsigned long long>(gate.ticket()));
             if (full && !d.notice.last) d.notice.establish(g_config.build, true, gate.ticket());
             if (full && previous && previous != gate.marker)
                 PN_DISPLAY_SAMPLE(16, "commit %d %d %llu %llu %llu", w, h, static_cast<unsigned long long>(generation),
@@ -306,17 +327,35 @@ NTSYS(NtGdiDdDDISetDisplayMode) {
     if (!find(device, Object::Device)) return st::INVALID_PARAMETER;
     auto primary = find(*gp<u32>(p + 4), Object::Allocation);
     UserGuard guard;
-    const auto& gate = display().gate;
+    auto& gate = display().gate;
     // Preserve the legacy one-mode path outside a live switch. Some callers
     // have no scanout allocation (e.g. adapter setup).
-    const bool switching = windows_mobile() && gate.pending();
+    const bool switching = windows_mobile() && gate.blocked();
     if (switching && !dcomp::window_manager()) return st::ACCESS_DENIED;
     if (switching && gate.expired(now_ms())) return st::INVALID_PARAMETER;
     if (primary && primary->memory) {
         const auto& a = primary->what;
         const PrimaryMode mode{primary->generation, primary->size, primary->device,
                                a.width, a.height, a.pitch, a.format};
-        if (primary_binding.bind(primary, mode, gate.ticket(), device, screen_w(), screen_h())) {
+        auto& d = display();
+        if (switching) {
+            PN_DISPLAY_SAMPLE(16, "candidate %d %d %d %llu %llu",
+                              int(primary_binding.selected.lock() == primary), int(bool(primary->shared)),
+                              int(primary->device == device), static_cast<unsigned long long>(mode.generation),
+                              static_cast<unsigned long long>(gate.ticket()));
+            if (d.live.retreat(gate, getpid(), mode, device)) {
+                // Same UserGuard transaction as the host timeout. The host
+                // publishes the stock invalidation on the next compose pass.
+                resize_screen(gate.good_w, gate.good_h);
+                gate.restore(d.live.width, d.live.height, true);
+                d.ev.notify_all();
+                PN_DISPLAY_SAMPLE(1, "retreat %u %u %llu %llu", a.width, a.height,
+                                  static_cast<unsigned long long>(mode.generation),
+                                  static_cast<unsigned long long>(gate.ticket()));
+            }
+        }
+        const auto accepted = gate.awaiting_copy && mode.generation == gate.confirmed ? gate.confirmed : gate.ticket();
+        if (primary_binding.bind(primary, mode, accepted, device, screen_w(), screen_h())) {
             if (switching)
                 PN_DISPLAY_SAMPLE(16, "rebind %u %u %u %llu", a.width, a.height, a.pitch,
                                   static_cast<unsigned long long>(primary->generation));

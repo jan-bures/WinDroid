@@ -199,8 +199,8 @@
     <string name="scale_range">Answer display scale range queries</string>
     <string name="scale_range_about">Off by default. Takes effect on the next Windows start. Reports available steps without changing scale.</string>
     <string name="scale_instructions" formatted="false">Enable range queries before boot. After setup, save your work and record a checkpoint. Arm only on the default panel. Confirm arm 1 1 in Logs → Kernel → Preview display report before using Windows Display settings.</string>
-    <string name="live_arm">Try Fold monitor handoff once</string>
-    <string name="live_warning">Save your work first. This may stop the Windows compositor. Keep the phone still. Lab will attach a virtual monitor sized to the visible area for up to 30 seconds and request the original size again. If Windows freezes, use Android settings in Lab to turn Windows off and start it again. Keep the installed drive.</string>
+    <string name="live_arm">Try Fold resize once</string>
+    <string name="live_warning">Save your work first. This may stop the Windows compositor. Keep the phone still. Lab will request the visible size on the current Windows monitor for up to 30 seconds and request the original size again. If Windows freezes, use Android settings in Lab to turn Windows off and start it again. Keep the installed drive.</string>
     <string name="live_restore">Request original size</string>
     <string name="live_recover">If the screen stays frozen, turn Windows off and start it again. Do not clear app storage.</string>
     <string name="live_refused">No resize sent. Check the stock frame and available Fold size, then try again.</string>

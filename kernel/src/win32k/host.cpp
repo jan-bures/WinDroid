@@ -487,7 +487,7 @@ void arrange(std::vector<std::shared_ptr<Client>>& all) {
         if (live.phase == LiveTrial::Returning && gate.ticket() == live.target) {
             const bool uncommitted = gate.pending();
             resize_screen(1440, 2560);
-            if (uncommitted) gate.restore(live.width, live.height);
+            if (uncommitted) gate.restore(live.width, live.height, true);
         }
         if (live.phase != was) log_live(d);
     } else if (gate.pending() && gate.expired(now_ms())) {
@@ -553,7 +553,7 @@ void arrange(std::vector<std::shared_ptr<Client>>& all) {
     sh = std::min(sh, kScreenMost);
     if (live.phase == LiveTrial::Idle && sw > 0 && sh > 0 && gate.request(sw, sh)) resize_screen(sw, sh);
     // Keep the existing Android descriptor and touch geometry until scanout commits.
-    if (gate.pending()) return;
+    if (gate.blocked()) return;
     const bool other = g_w != screen_w() || g_h != screen_h();
     g_w = screen_w(), g_h = screen_h();
     for (auto& c : all) {
@@ -653,7 +653,7 @@ bool signalled(const char16_t* event) {
                 display().reading = 0;
             }
             g_to = {reinterpret_cast<u32*>(g_frame + kFrameHeader), g_w, g_h, 0};
-            if (display().gate.pending()) dirty = {};
+            if (display().gate.blocked()) dirty = {};
             if (!dirty.empty() && !display().flips) compose(dirty);
         }
         // WNF takes the session lock. Release UserGuard first, including on rollback.

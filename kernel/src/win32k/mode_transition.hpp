@@ -50,6 +50,17 @@ struct PrimaryBinding {
         return Transition::Copy;
     }
 
+    // Stock flips can rotate through back buffers on the selected device.
+    // This exception is only for a return to the untouched, confirmed mode.
+    bool stock_source(std::uint64_t submission, const PrimaryMode& mode,
+                      std::uint64_t confirmed, std::uint64_t ticket, int w, int h) const {
+        auto front = selected.lock();
+        if (!front || !submission || submission != serial.load(std::memory_order_acquire) ||
+            (mode.generation != confirmed && mode.generation != ticket) ||
+            front->generation != mode.generation) return false;
+        return mode.fits(front->generation, front->device, w, h);
+    }
+
     bool matches(std::uint64_t submission, const Allocation* object) const {
         return object && submission && submission == serial.load(std::memory_order_acquire) &&
                selected.lock().get() == object;

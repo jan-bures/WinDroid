@@ -48,7 +48,7 @@ in-place APK update and guest setup checks above still apply.
    preview. Require a stock full frame, rising copy counts, the same manager
    and generation, and no live request. Parent resizing alone cannot pass.
 3. On the open Fold keep Calculator visible behind Lab settings. Confirm
-   **Try Fold monitor handoff once**. The foreground activity has ten seconds
+   **Try Fold resize once**. The foreground activity has ten seconds
    to sample the current parent after visible system bars and cutout.
    Supported widths are 1968 and 1080 with heights 1984–2184 and 2320–2520
    respectively. Other geometry is refused. Hold posture fixed. The first
@@ -58,15 +58,15 @@ in-place APK update and guest setup checks above still apply.
    target is active. **Request original size** ends the trial early.
    Otherwise the host requests stock after 30 seconds. A missing full
    target submission after three seconds restores the old geometry.
-   A failed return after a successful target keeps input gated. If Windows
+   A failed return keeps input gated. If Windows
    freezes, use Lab's Android menu to turn Windows off, then start it again.
    On process exit use the normal start or retry action. Save Kernel or
    Previous before another restart. Never clear storage or reinstall.
 5. The filtered `live` row contains phase, panel width, height, generation
    and last observed manager PID. Phases are 0 refused, 1 requested,
-   2 returning, 3 stock committed, 4 return failed, 5 old geometry restored
-   without a target commit. Phase 5 requires independent stock liveness
-   and does not prove the compositor survived. No second trial can start
+   2 returning, 3 stock committed, 4 return failed, 5 retained stock buffer
+   presented again (Lab22 onward). Always verify subsequent input and
+   additional guest copies. Earlier phase 5 only restored metrics. No second trial can start
    on that connection after submission.
 6. Require actual `rebind` and `commit` for the target and return with
    distinct generations and markers, the original presenter, fresh full
@@ -152,20 +152,44 @@ observed WNF read does not prove this path ran. Lab20 kept the same
 HMONITOR on a changed rectangle. A cached target keyed by monitor identity
 is a testable explanation, not an established cause.
 
-The armed experiment now models replacement of the attached physical
-panel on one virtual output, following [HMONITOR lifetime](https://learn.microsoft.com/en-us/windows/win32/gdi/hmonitor-and-the-device-context).
-Only the one-shot target and stock return allocate fresh USER monitor
-handles and retire the preceding ones under UserGuard. The shared record
-stays mapped for existing 32-bit clients. Adapter, source, target IDs,
-single-output count, DPI policy, WNF state and timeout remain unchanged.
-Ordinary mode refreshes keep their handle. No synthetic arrival or DXGI
-notification is sent. A client retaining a retired handle may fail, so
-keep the recovery procedure above.
+**Lab21 physical failure, 5623ce1.** After the v20 → v21 update, the
+installed guest started normally. On the inner panel Calculator showed
+42. Android PID 28068, host 28446 and presenter 28927 remained recorded.
+At mark 2, presenter generation 1 had 721 full and 5 partial copies.
+The trial retired the previous HMONITOR and issued a new one. At
+2232914431 the requested size was 1968×2184, generation 2. The presenter
+received the invalidation, enumerated that rectangle and read three
+matching source/target paths. At 4458 and 4459 (same timestamp prefix)
+it reported `requery 1 2` then `bindmiss 1440 2560 87 1 2`. This
+identifies the old generation, without establishing object identity.
+`choices 2 0 0 1` excludes other sizes and shared opens. No resource
+lookup was visible in the filtered samples.
 
-Repeat on the inner screen only after the stock control. Require
-`attach 1968 2184 2 1` and a separate stock attachment on return.
-The last number confirms handle resolution inside the emulator. These
-filtered manager observations have separate budgets from startup.
+At 2232917434 stock was reattached with generation 3. The invalidation
+was received and phase 5 followed at 2232917691. Mark 3 at 2232978927
+still showed presenter 28927 generation 1 and 721/5. Screenshots at
+1/4/10/35 seconds and attempted addition showed 42 throughout. Only
+Lab's Turn off → Windows is off → Start restored original Start, without
+repair, setup or download. Android survived, Windows restarted.
+
+**Lab22 recovery experiment.** Keep the Lab20 monitor handle. The
+[primary selection contract](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/d3dkmthk/nf-d3dkmthk-d3dkmtsetdisplaymode)
+requires a primary matching GDI dimensions. A mode-changed Present status
+invites a requery but carries no buffer geometry. If the original manager
+selects a valid, previously confirmed stock generation before the target
+commits, cancel the trial under the display lock, restore stock metrics
+first and only then bind at stock. Invalid device, size, pitch, format or
+generation cannot trigger that path. No buffer is relabeled. A retreat
+can shorten the trial and is itself a failed target.
+
+On either uncommitted return, require a new full manager submission on
+the return ticket before publishing a descriptor or accepting input.
+The selected stock device can rotate buffers of its generation. The
+target still requires its selected primary. A stalled return now fails
+after three seconds. Check `resumed 1440 2560 1 3` for a retained
+generation or `resumed 1440 2560 3 3` plus stock commit for a new
+generation. Then verify 42 + 1, Start and a rising copy count. Save the
+report before a guest restart. No target-sized primary is forced.
 
 | Event | Values |
 | --- | --- |
@@ -173,6 +197,11 @@ filtered manager observations have separate budgets from startup.
 | output | display-info type, structure size, width, height, generation |
 | enumerate | returned monitor width, height, generation |
 | devmode | mode index, width, height, generation |
+| source | flip width, height, selected object and serial match, allocation generation, submission ticket |
+| candidate | same selected object, shared, device matches, allocation generation, request ticket |
+| opened / release | shared open or handle release width, height, format, allocation generation, observed ticket |
+| retreat / resumed | width, height, allocation generation, return ticket |
+| other | other allocation width, height, format, flags, generation |
 | choice | allocation width, height, format, creation flags, generation |
 | bindmiss | rejected primary width, height, format, allocation and requested generations |
 | choices | target generation, target-sized allocations, stock-sized allocations, rejected primary candidates |
@@ -181,7 +210,7 @@ The summary counts successful allocation objects of the original presenter
 during the target phase, independent of the detail cap. It excludes other
 sizes. A matching size could be an offscreen texture. A bindmiss counts a
 candidate reaching primary validation, excluding earlier device, caller
-or timeout errors. If only stock sizes recur after a new handle and correct
+or timeout errors. The bounded release samples describe handle drops only. If only stock sizes recur after correct
 output reads, investigate the swap-chain recreation caller. If target
 buffers reach bindmiss, check ownership, format, pitch and generation.
 Only a target commit with changed guest layout can pass.

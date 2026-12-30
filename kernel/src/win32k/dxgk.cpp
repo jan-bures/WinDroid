@@ -587,11 +587,14 @@ NTSYS(NtGdiDdDDICreateAllocation) {
         }
         made.push_back(*gp<u32>(a) = add(o));
         if (o->what.width && o->what.height) {
-            if (display_probe_enabled() && generation > 1 && o->what.width >= 1080 && o->what.height >= 1984) {
+            if (display_probe_enabled() && generation > 1) {
                 UserGuard guard;
                 if (display().live.allocation(generation, getpid(), o->what.width, o->what.height))
                     PN_DISPLAY_SAMPLE(12, "choice %u %u %u %u %llu", o->what.width, o->what.height,
                                       unsigned(o->what.format), flags, static_cast<unsigned long long>(generation));
+                else if (display().live.manager == getpid() && generation == display().live.target)
+                    PN_DISPLAY_SAMPLE(16, "other %u %u %u %u %llu", o->what.width, o->what.height,
+                                      o->what.format, flags, static_cast<unsigned long long>(generation));
             }
             if (o->what.width == 1440 && o->what.height == 2560)
                 PN_DISPLAY_SAMPLE(8, "allocation %u %u %u %u %llu", o->what.width, o->what.height, o->what.pitch,
@@ -611,13 +614,22 @@ namespace {
 // {hDevice, hResource, handles*, count}: the whole resource, or some allocations
 NTSTATUS destroy_allocations(u64 p) {
     if (!p) return st::INVALID_PARAMETER;
+    auto release = [](u32 handle) {
+        if (display_probe_enabled() && display().gate.ticket() > 1 && display_role(process().image_path) == 1) {
+            if (auto a = find(handle, Object::Allocation))
+                PN_DISPLAY_SAMPLE(16, "release %u %u %u %llu %llu", a->what.width, a->what.height,
+                                  a->what.format, static_cast<unsigned long long>(a->generation),
+                                  static_cast<unsigned long long>(display().gate.ticket()));
+        }
+        drop(handle);
+    };
     u32 r = gp<u32>(p)[1], n = *gp<u32>(p + 0x10);
     if (auto o = r ? find(r, Object::Resource) : nullptr) {
-        for (u32 h : o->parts) drop(h);
+        for (u32 h : o->parts) release(h);
         drop(r);
         return st::SUCCESS;
     }
-    for (u32 i = 0; i < n; ++i) drop(gp<u32>(*gp<u64>(p + 8))[i]);
+    for (u32 i = 0; i < n; ++i) release(gp<u32>(*gp<u64>(p + 8))[i]);
     return st::SUCCESS;
 }
 }  // namespace

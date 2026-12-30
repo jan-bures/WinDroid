@@ -1,5 +1,6 @@
 #pragma once
 #include "present_gate.hpp"
+#include "mode_transition.hpp"
 
 namespace pn::win32k {
 // Session-local. All calls under UserGuard. The Android client's ordinary
@@ -17,19 +18,13 @@ struct LiveTrial {
     Id until = 0, target = 0;
     int manager = 0;
     unsigned wanted = 0, stock = 0, refused = 0;
-    Id attached = 0;
-
-    // Stock and the measured panel occupy the same output, one at a time.
-    // A settings refresh on the same panel must preserve its HMONITOR.
-    template<class Attach>
-    bool handoff(Id ticket, int w, int h, Attach attach) {
-        if (phase == Target && ticket == target && w == width && h == height && !attached) {
-            attach();
-        } else if (phase == Returning && attached == target && ticket == target + 1 &&
-                   w == 1440 && h == 2560) {
-            attach();
-        } else return false;
-        attached = ticket;
+    // Only a stock primary from the last confirmed generation can cancel
+    // an uncommitted switch. Never bind it to the requested geometry.
+    bool retreat(const PresentGate& gate, int pid, const PrimaryMode& mode, unsigned device) {
+        if (phase != Target || manager != pid || target != gate.ticket() || !gate.pending() ||
+            gate.good_w != 1440 || gate.good_h != 2560 ||
+            !mode.fits(gate.confirmed, device, gate.good_w, gate.good_h)) return false;
+        phase = Returning;
         return true;
     }
 
@@ -63,7 +58,7 @@ struct LiveTrial {
             phase = Returning;
         if (phase == Returning && gate.ticket() > target) {
             if (gate.confirmed == gate.ticket()) phase = Done;
-            else if (gate.restored == gate.ticket()) phase = Restored;
+            else if (gate.restored == gate.ticket() && !gate.awaiting_copy) phase = Restored;
             else if (gate.expired(now)) phase = Failed;
         }
     }

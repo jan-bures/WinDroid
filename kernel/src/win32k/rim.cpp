@@ -493,7 +493,7 @@ void touch_line(const char* text) {
 void touch_single(i32 x, i32 y, bool down) {
     UserGuard g;
     Screen& s = touch_screen();
-    if (display().gate.pending()) return;
+    if (display().gate.blocked()) return;
     if (!down && !s.now.count) return;  // a mouse that only passes
     if (down) put(s, 0, false, x, y);
     else s.now.count = 0;

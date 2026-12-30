@@ -1,6 +1,5 @@
 // Data that win32k shares with user32: SHAREDINFO and what it points at.
 #include <cstring>
-#include <unistd.h>
 
 #include "../boot.hpp"
 #include "../log.hpp"
@@ -162,19 +161,6 @@ void screen_in_monitor() {
     Shared& s = shared();
     const u64 m = *gp<u64>(s.disp_info + 8);
     for (u64 at : {m + 0x1c, s.disp_info + 0x18}) *gp<Rect>(at) = Rect{0, 0, screen_w(), screen_h()};
-    // The armed trial replaces the attached panel. Keep the single MONITOR
-    // record in the existing WOW shared mapping. Allocate before retiring so
-    // the two handles cannot alias. Never reissue a raw or synthetic handle.
-    auto& d = display();
-    const auto ticket = d.gate.ticket();
-    if (d.live.handoff(ticket, d.w, d.h, [&] {
-        const auto previous = s.monitor;
-        s.monitor = handle_alloc(TYPE_MONITOR, m, 0);
-        handle_free(previous);
-    })) {
-        PN_INFO("[panel] %lld %d 0 attach %d %d %llu %d", display_probe_ms(), int(getpid()),
-                d.w, d.h, static_cast<unsigned long long>(ticket), int(handle_object(s.monitor, TYPE_MONITOR) == m));
-    }
 }
 
 Rect& work_area() {

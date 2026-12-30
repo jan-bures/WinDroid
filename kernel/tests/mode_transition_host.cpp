@@ -29,11 +29,13 @@ static void trial_controls() {
             trial.tick(gate,77,3000);
             assert(trial.phase == LiveTrial::Returning && gate.pending());
             gate.change(3000);
-            gate.restore(1968,2100);
+            gate.restore(1968,2100,true);
             trial.tick(gate,77,3001);
-            assert(trial.phase == LiveTrial::Restored && gate.marker == 1);
+            assert(trial.phase == LiveTrial::Returning && gate.marker == 1);
             assert(!gate.present(3,2,1968,2100,1440,2560,true,copy));
             assert(gate.present(3,1,1440,2560,1440,2560,true,copy));
+            trial.tick(gate,77,3002);
+            assert(trial.phase == LiveTrial::Restored && gate.marker == 1);
             continue;
         }
         assert(gate.present(2,2,1968,2100,1968,2100,true,copy));
@@ -56,20 +58,70 @@ static void trial_controls() {
     std::puts("Live trial baseline, delayed producer, timed/manual return, changed manager and failed return passed");
 }
 
-static void handoff_controls() {
+static void retreat_controls() {
+    for (int scenario = 0; scenario < 3; ++scenario) {
+        PresentGate gate;
+        LiveTrial trial;
+        struct Buffer { unsigned generation = 1, device = 7; };
+        PrimaryBinding<Buffer> binding;
+        auto stock = std::make_shared<Buffer>();
+        auto whole = [](bool full) { return full; };
+        PrimaryMode mode{1,14745600,7,1440,2560,5760,87};
+        assert(binding.bind(stock,mode,1,7,1440,2560));
+        assert(gate.present(1,1,1440,2560,1440,2560,true,whole));
+        assert(trial.begin(1968,2184,1,gate,28927,0));
+        gate.change(0);
+        assert(!binding.bind(stock,mode,2,7,1968,2184));
+        assert(!trial.retreat(gate,28928,mode,7));
+        assert(!trial.retreat(gate,28927,mode,8));
+        auto invalid = mode;
+        invalid.bytes--;
+        assert(!trial.retreat(gate,28927,invalid,7));
+        invalid = mode;
+        invalid.generation = 2;
+        assert(!trial.retreat(gate,28927,invalid,7));
+        assert(trial.retreat(gate,28927,mode,7));
+        assert(!trial.retreat(gate,28927,mode,7));
+        gate.change(28);
+        gate.restore(1968,2184,true);
+        assert(binding.bind(stock,mode,gate.confirmed,7,1440,2560));
+        assert(!binding.matches(1,stock.get()) && binding.matches(2,stock.get()));
+        assert(binding.stock_source(2,mode,1,3,1440,2560));
+        assert(!binding.stock_source(1,mode,1,3,1440,2560));
+        assert(!binding.stock_source(2,invalid,1,3,1440,2560));
+        invalid = mode;
+        invalid.device++;
+        assert(!binding.stock_source(2,invalid,1,3,1440,2560));
+        assert(!gate.present(2,1,1440,2560,1440,2560,true,whole));
+        assert(!gate.present(3,1,1440,2560,1440,2560,false,[](bool) { return true; }));
+        assert(!gate.present(3,1,1440,2560,1440,2560,true,[](bool) { return false; }));
+        trial.tick(gate,28927,285);
+        assert(trial.phase == LiveTrial::Returning && !gate.accepts_input(3));
+        if (!scenario) {
+            trial.tick(gate,28927,3028);
+            assert(trial.phase == LiveTrial::Failed && gate.blocked());
+            continue;
+        }
+        if (scenario == 2) {
+            mode.generation = 3;
+            stock = std::make_shared<Buffer>();
+            stock->generation = 3;
+            assert(binding.bind(stock,mode,3,7,1440,2560));
+        }
+        assert(gate.present(3,mode.generation,1440,2560,1440,2560,true,whole));
+        trial.tick(gate,28927,300);
+        assert(trial.phase == (scenario == 1 ? LiveTrial::Restored : LiveTrial::Done));
+        assert(gate.accepts_input(3) && gate.marker == static_cast<unsigned>(scenario));
+    }
+    std::puts("Lab21 replay: stalled return failed, retained and new full stock presents distinguished");
+}
+
+static void stock_controls() {
     PresentGate gate;
     LiveTrial trial;
-    int attachments = 0;
-    auto attach = [&] { ++attachments; };
-    assert(!trial.handoff(1,1440,2560,attach));
     assert(gate.present(1,1,1440,2560,1440,2560,true,[](bool whole) { return whole; }));
     assert(trial.begin(1968,2184,1,gate,18500,0));
     gate.change(0);
-    assert(!trial.handoff(1,1968,2184,attach));
-    assert(!trial.handoff(2,1229,2184,attach));
-    assert(trial.handoff(2,1968,2184,attach));
-    assert(!trial.handoff(2,1968,2184,attach));
-    assert(attachments == 1 && trial.attached == 2 && gate.pending());
     // Replay the four observed Lab20 allocations. A matching creation
     // generation cannot turn a stock-sized buffer into a valid primary.
     PrimaryMode old{2,14745600,7,1440,2560,5760,87};
@@ -85,20 +137,18 @@ static void handoff_controls() {
     assert(trial.wanted == 17 && gate.pending() && gate.marker == 1);
     trial.tick(gate,18500,3002);
     gate.change(3002);
-    assert(!trial.handoff(3,1968,2184,attach));
-    assert(trial.handoff(3,1440,2560,attach));
-    assert(!trial.handoff(3,1440,2560,attach));
     assert(!trial.allocation(2,18500,1968,2184));
-    gate.restore(1968,2184);
+    gate.restore(1968,2184,true);
     assert(gate.present(3,3,1440,2560,1440,2560,true,[](bool whole) { return whole; }));
     trial.tick(gate,18500,3043);
-    assert(trial.phase == LiveTrial::Done && trial.attached == 3 && attachments == 2);
+    assert(trial.phase == LiveTrial::Done);
     assert(gate.marker == 2 && gate.good_w == 1440 && gate.good_h == 2560);
-    std::puts("Lab20 allocation replay and two single-use monitor attachments passed");
+    std::puts("Lab20 allocation replay and fresh stock return passed");
 }
 
 int main() {
-    handoff_controls();
+    stock_controls();
+    retreat_controls();
     trial_controls();
     PresentGate gate;
     PrimaryBinding<int> binding;

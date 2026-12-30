@@ -23,6 +23,7 @@
 #include "../syscall.hpp"
 #include "dxgk.hpp"
 #include "win32k.hpp"
+#include "window.hpp"
 
 namespace pn::win32k {
 
@@ -199,6 +200,10 @@ NTSTATUS open_texture(const std::shared_ptr<Shared>& shared, const Opening& o) {
         if (part.data.size() >= sizeof a->what) std::memcpy(&a->what, part.data.data(), sizeof a->what);
         if (!part.data.empty()) std::memcpy(gp<void>(data), part.data.data(), part.data.size());
         PN_TRACE("    a shared texture %ux%u, format %u, is opened", a->what.width, a->what.height, a->what.format);
+        if (display_probe_enabled() && display().gate.ticket() > 1 && display_role(process().image_path) == 1)
+            PN_DISPLAY_SAMPLE(16, "opened %u %u %u %llu %llu", a->what.width, a->what.height,
+                              a->what.format, static_cast<unsigned long long>(a->generation),
+                              static_cast<unsigned long long>(display().gate.ticket()));
         resource->parts.push_back(*gp<u32>(info) = add(a));
         *gp<u64>(info + 8) = data;
         *gp<u32>(info + 0x10) = size_of(part.data);
