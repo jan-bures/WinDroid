@@ -675,6 +675,7 @@ NTSYS(NtGdiDdDDIPresent) {
     Rect to = *gp<Rect>(p + 0x20), from = *gp<Rect>(p + 0x30);
     PN_TRACE("    from %d,%d,%d,%d to %d,%d,%d,%d", from.left, from.top, from.right, from.bottom, to.left, to.top, to.right, to.bottom);
     const u64 submitted = display().gate.ticket();
+    const u64 binding = primary_binding.serial.load(std::memory_order_acquire);
     wait_until_finished(ctx);
     if (flags & 4 && !*gp<u64>(p + 8) && !*gp<u32>(p + 0x168)) {  // Flip, without a window or a token: the window manager's
         std::vector<Rect> parts;
@@ -690,8 +691,9 @@ NTSYS(NtGdiDdDDIPresent) {
             }
         }
         for (auto& r : parts) PN_TRACE("    part %d,%d,%d,%d", r.left, r.top, r.right, r.bottom);
-        if (!flip(submitted, src->generation, gp<u8>(src->memory), a.pitch, static_cast<i32>(a.width), static_cast<i32>(a.height), parts, rgba, *gp<u32>(p + 0x50)))
-            return st::INVALID_PARAMETER;
+        const NTSTATUS status = flip(src.get(), binding, submitted, src->generation, gp<u8>(src->memory), a.pitch,
+                                     static_cast<i32>(a.width), static_cast<i32>(a.height), parts, rgba, *gp<u32>(p + 0x50));
+        if (status != st::SUCCESS) return status;
         frame_done(p);
         return st::SUCCESS;
     }

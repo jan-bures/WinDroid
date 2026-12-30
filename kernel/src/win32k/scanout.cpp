@@ -15,6 +15,7 @@
 #include <thread>
 
 #include "../boot.hpp"
+#include "../dcomp/driver.hpp"
 #include "../log.hpp"
 #include "../syscall.hpp"
 #include "draw.hpp"
@@ -28,6 +29,7 @@
 namespace pn::win32k {
 
 using namespace dxgk;
+PrimaryBinding<dxgk::Object> dxgk::primary_binding;
 
 namespace {
 
@@ -155,7 +157,7 @@ FlipStats& flip_stats() {
 
 }  // namespace
 
-bool flip(u64 submitted, u64 generation, const u8* pixels, u32 pitch, i32 w, i32 h, const std::vector<Rect>& parts, bool rgba, u32 count) {
+NTSTATUS flip(const dxgk::Object* allocation, u64 binding, u64 submitted, u64 generation, const u8* pixels, u32 pitch, i32 w, i32 h, const std::vector<Rect>& parts, bool rgba, u32 count) {
     const bool measure = flip_stats().on;
     const u64 queued = measure ? interrupt_time_100ns() : 0;
     u64 acquired = 0, started = 0, changed = 0;
@@ -167,6 +169,15 @@ bool flip(u64 submitted, u64 generation, const u8* pixels, u32 pitch, i32 w, i32
         UserGuard g;
         if (measure) acquired = interrupt_time_100ns();
         auto& gate = display().gate;
+        // On a live Mobile switch, only the registered compositor's selected
+        // primary can confirm a mode. Keep startup and normal flip chains intact.
+        if (windows_mobile() && gate.pending()) {
+            const bool compositor = dcomp::window_manager();
+            if (stale_primary(compositor, generation, gate.ticket(), true, gate.confirmed))
+                return kPresentModeChanged;
+            if (!compositor || gate.expired(now_ms()) || !primary_binding.matches(binding, allocation))
+                return st::INVALID_PARAMETER;
+        }
         const auto previous = gate.marker;
         const Rect bounds{0, 0, w, h};
         const bool full = parts.empty() || (parts.size() == 1 && parts[0].left == 0 && parts[0].top == 0 &&
@@ -190,7 +201,7 @@ bool flip(u64 submitted, u64 generation, const u8* pixels, u32 pitch, i32 w, i32
             if (whole) copy(bounds);
             else for (Rect r : parts) copy(r);
             return !all.empty();
-        })) return false;
+        })) return st::INVALID_PARAMETER;
         display().dirty = unite(display().dirty, all);
         ++display().flips;
         if (previous != gate.marker)
@@ -205,7 +216,7 @@ bool flip(u64 submitted, u64 generation, const u8* pixels, u32 pitch, i32 w, i32
     u64 now = interrupt_time_100ns();
     c.go_on(refresh_at(now));
     c.coming.push_back({count, refresh_at(now) + 1, time_of(now * kRate / kSecond + 1)});
-    return true;
+    return st::SUCCESS;
 }
 
 // D3DKMT_DEVICEPRESENT_STATE_DWM {source, present count@8, its refresh@0xC, its time@0x10, last refresh@0x18, its time@0x20,
@@ -265,7 +276,30 @@ static NTSTATUS for_device(u64 p) { return p && find(*gp<u32>(p), Object::Device
 NTSYS(NtGdiDdDDISetVidPnSourceOwner) { return for_device(c.arg(0)); }
 NTSYS(NtGdiDdDDISetVidPnSourceOwner1) { return for_device(c.arg(0)); }
 // D3DKMT_SETDISPLAYMODE {hDevice, primary allocation, ...}: there is one mode (NtUserEnumDisplaySettings).
-NTSYS(NtGdiDdDDISetDisplayMode) { return for_device(c.arg(0)); }
+NTSYS(NtGdiDdDDISetDisplayMode) {
+    const u64 p = c.arg(0);
+    if (!p) return st::INVALID_PARAMETER;
+    const u32 device = *gp<u32>(p);
+    if (!find(device, Object::Device)) return st::INVALID_PARAMETER;
+    auto primary = find(*gp<u32>(p + 4), Object::Allocation);
+    UserGuard guard;
+    const auto& gate = display().gate;
+    // Preserve the legacy one-mode path outside a live switch. Some callers
+    // have no scanout allocation (e.g. adapter setup).
+    const bool switching = windows_mobile() && gate.pending();
+    if (switching && !dcomp::window_manager()) return st::ACCESS_DENIED;
+    if (primary && primary->memory) {
+        const auto& a = primary->what;
+        const PrimaryMode mode{primary->generation, primary->size, primary->device,
+                               a.width, a.height, a.pitch, a.format};
+        if (primary_binding.bind(primary, mode, gate.ticket(), device, screen_w(), screen_h())) {
+            PN_INFO("[display] primary %ux%u generation %llu", a.width, a.height,
+                    static_cast<unsigned long long>(primary->generation));
+            return st::SUCCESS;
+        }
+    }
+    return switching ? st::INVALID_PARAMETER : st::SUCCESS;
+}
 NTSYS(NtGdiDdDDICheckVidPnExclusiveOwnership) { return c.arg(0) && is_adapter(*gp<u32>(c.arg(0))) ? st::SUCCESS : st::INVALID_PARAMETER; }
 NTSYS(NtGdiDdDDICheckMonitorPowerState) { return c.arg(0) && is_adapter(*gp<u32>(c.arg(0))) ? st::SUCCESS : st::INVALID_PARAMETER; }
 

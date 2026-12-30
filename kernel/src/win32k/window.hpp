@@ -193,6 +193,7 @@ struct Sent {
     u32 msg = 0;
     u64 wp = 0, lp = 0, result = 0;
     u64 callback = 0, data = 0;
+    u64 panel_generation = 0;  // queued screen resize only
     u32 from = 0;  // sender's thread
     bool done = false, orphan = false, replied = false;
 };
@@ -472,6 +473,7 @@ Rect screen_for(Window* w);         // what a maximized window without a caption
 void set_view(Window* w, i32 cx, i32 cy);  // 0, 0: back to the desktop
 void view_gone(Window* w);          // the window is being destroyed
 void bring_to_front(u64 view);      // the input is for this view from now on, 0: the desktop
+void display_change_later(Window* w);
 void fit_later(Window* w);          // has its thread call
 void fit_window(Call& c, Window* w);
 

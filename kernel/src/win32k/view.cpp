@@ -72,8 +72,7 @@ void resize_screen(i32 w, i32 h) {
     ++layout_generation();
     for (Window* k = desktop()->first_child(); k; k = k->next()) {
         if (k->server_proc) continue;
-        fit_later(k);
-        post_message(k, 0x7E /*WM_DISPLAYCHANGE*/, 32, u64(u32(w & 0xFFFF) | u32(h) << 16));
+        display_change_later(k);
     }
 }
 

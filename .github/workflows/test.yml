@@ -83,6 +83,8 @@ jobs:
           "$RUNNER_TEMP/panel-mode"
           c++ -std=c++17 -Wall -Wextra -Werror kernel/tests/present_gate_host.cpp -o "$RUNNER_TEMP/present-gate"
           "$RUNNER_TEMP/present-gate"
+          c++ -std=c++17 -Wall -Wextra -Werror kernel/tests/mode_transition_host.cpp -o "$RUNNER_TEMP/mode-transition"
+          "$RUNNER_TEMP/mode-transition"
       - name: Boot metric parser
         run: python3 scripts/test_boot_metrics.py
       - name: Android preflight with synthetic readings

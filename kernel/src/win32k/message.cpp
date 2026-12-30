@@ -7,6 +7,7 @@
 #include "../nls.hpp"
 #include "../syscall.hpp"
 #include "window.hpp"
+#include "mode_transition.hpp"
 
 namespace pn::win32k {
 
@@ -279,6 +280,11 @@ void receive_sent(Call& c, Queue& q) {
     while (!q.sent.empty()) {
         Sent* s = q.sent.front();
         q.sent.pop_front();
+        // Only Fit and Notify have a panel generation. Neither has a waiting sender.
+        if (s->panel_generation && s->kind == Sent::Fit && s->panel_generation != display().gate.ticket()) {
+            shm_delete(s);
+            continue;
+        }
         size_t depth = q.handling.size();
         q.handling.push_back(s);
         Window* w = window(s->hwnd);
@@ -289,7 +295,13 @@ void receive_sent(Call& c, Queue& q) {
         case Sent::Notify:
         case Sent::Callback:
             if (w) {
-                u64 r = call_proc(c, w, s->msg, s->wp, s->lp);
+                u64 r = 0;
+                if (s->panel_generation) {
+                    const LayoutChange change{s->panel_generation, static_cast<u32>(s->lp)};
+                    change.deliver(display().gate.ticket(), [&](u32 msg, u32 wp, u32 lp) {
+                        r = call_proc(c, w, msg, wp, lp);
+                    });
+                } else r = call_proc(c, w, s->msg, s->wp, s->lp);
                 s = q.handling[depth];  // ReplyMessage puts another one here
                 s->result = r;
             }
@@ -444,8 +456,9 @@ u64 send_message(Call& c, Window* w, u32 msg, u64 wp, u64 lp, u32 timeout_ms, bo
     return r;
 }
 
-static void push_sent(Queue& to, Sent::Kind kind, u64 hwnd, u32 msg, u64 wp, u64 lp) {
+static void push_sent(Queue& to, Sent::Kind kind, u64 hwnd, u32 msg, u64 wp, u64 lp, u64 generation = 0) {
     auto* s = shm_new<Sent>();
+    s->panel_generation = generation;
     s->kind = kind;
     s->hwnd = hwnd;
     s->msg = msg;
@@ -453,6 +466,16 @@ static void push_sent(Queue& to, Sent::Kind kind, u64 hwnd, u32 msg, u64 wp, u64
     s->lp = lp;
     to.sent.push_back(s);
     to.notify(QS_SENDMESSAGE);
+}
+
+// Dispatch through the owning thread's sent-message path, including when
+// its GetMessage filter would exclude a posted WM_DISPLAYCHANGE.
+void display_change_later(Window* w) {
+    Queue* q = w->tid ? find_queue(w->tid) : nullptr;
+    if (!q) return;
+    const auto event = LayoutChange::for_screen(display().gate.ticket(), screen_w(), screen_h());
+    push_sent(*q, Sent::Fit, w->hwnd, 0, 0, 0, event.generation);
+    push_sent(*q, Sent::Notify, w->hwnd, LayoutChange::message, LayoutChange::bits, event.dimensions, event.generation);
 }
 
 void fit_later(Window* w) {
