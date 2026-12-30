@@ -21,9 +21,8 @@ inline std::u16string sibling(std::u16string_view path, ShellAsset a) {
 }  // namespace pn::resources
 
 #ifdef POCKETNT_TEST_RESOURCES
-#include <openssl/evp.h>
 #include <sys/stat.h>
-#include <memory>
+extern "C" bool resource_matches(int fd, size_t bytes, const char* digest);
 
 namespace pn::resources {
 // Exact data-only resources from the inspected 15254 image. Verify the same
@@ -31,20 +30,7 @@ namespace pn::resources {
 inline bool matches(int fd, size_t bytes, std::string_view digest) {
     struct stat sb{};
     if (fstat(fd, &sb) || !S_ISREG(sb.st_mode) || size_t(sb.st_size) != bytes || digest.size() != 64) return false;
-    std::unique_ptr<EVP_MD_CTX, decltype(&EVP_MD_CTX_free)> ctx(EVP_MD_CTX_new(), EVP_MD_CTX_free);
-    if (!ctx || !EVP_DigestInit_ex(ctx.get(), EVP_sha256(), nullptr)) return false;
-    unsigned char buf[4096];
-    for (size_t offset = 0; offset < bytes;) {
-        auto n = pread(fd, buf, sizeof(buf), offset);
-        if (n <= 0 || size_t(n) > bytes - offset || !EVP_DigestUpdate(ctx.get(), buf, n)) return false;
-        offset += n;
-    }
-    unsigned len = 0;
-    if (!EVP_DigestFinal_ex(ctx.get(), buf, &len) || len != 32) return false;
-    constexpr char hex[] = "0123456789abcdef";
-    for (unsigned i = 0; i < len; ++i)
-        if (digest[2*i] != hex[buf[i] >> 4] || digest[2*i+1] != hex[buf[i] & 15]) return false;
-    return true;
+    return resource_matches(fd, bytes, digest.data());
 }
 inline bool verified(int fd, ShellAsset a) {
     if (a.directory != 1 && a.directory != 2) return false;

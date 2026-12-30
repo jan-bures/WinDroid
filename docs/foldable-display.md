@@ -325,9 +325,11 @@ resize contract for another process's app. A desktop WM_SIZE is insufficient.
 The test below keeps real mode metrics available to the guest and changes
 only the response to a narrowly defined missing resource open.
 
-**Disposable Linux ARM64 test host only.** Configure the kernel with
-`-DPOCKETNT_TEST_RESOURCES=ON` and static OpenSSL Crypto development files.
-Default builds omit the retry. Android builds reject that option. Use a
+**Standalone ARM64 test kernel only.** With the project NDK and Rust
+aarch64-linux-android target, run
+`kernel/scripts/build-resource-test.sh /tmp/standalone`. The output is
+`pocketnt-resources`, separate from the normal APK staging path. The
+normal kernel omits the retry and Lab strips both test switches. Use a
 private disposable 15254 test drive with the inspected pack, never the
 installed phone guest. Compare the live notification test above first
 without and then with `POCKETNT_RESOURCE_FALLBACK=1`, keeping
@@ -499,7 +501,7 @@ checkpoints use role 0. Compare rows within one kernel session only.
 | copies | checkpoint, last registered presenter PID, allocation generation, full count, partial count |
 | range | packet size and signed minimum, current and maximum step offsets |
 | rangefail | packet size and reason (1 disabled, 2 wrong size, 3 adapter, 4 source, 5 no panel, 6 buffer access) |
-| resource | Linux test retry, directory, UIXMobile flag, generation, unsigned NTSTATUS |
+| resource | Standalone test retry, directory, UIXMobile flag, generation, unsigned NTSTATUS |
 | asset / uixasset | ShellChromeAssets / UIXMobileAssets file open, directory (1 System32, 2 SysArm32), width, height, unsigned NTSTATUS |
 | lookup | preference category, value present during lookup (0 or 1) |
 | store | preference category, guest set-value operation status as unsigned NTSTATUS |

@@ -22,15 +22,12 @@ target_link_options(pocketnt PRIVATE -static -Wl,-z,noexecstack)
 add_subdirectory(third_party/dynarmic)
 target_link_libraries(pocketnt PRIVATE dynarmic)
 
-option(POCKETNT_TEST_RESOURCES "Test pinned Mobile resource fallback on a disposable Linux guest" OFF)
+option(POCKETNT_TEST_RESOURCES "Standalone pinned Mobile resource experiment" OFF)
 if(POCKETNT_TEST_RESOURCES)
-  if(ANDROID)
-    message(FATAL_ERROR "Resource experiment requires a separate Linux test host")
-  endif()
-  set(OPENSSL_USE_STATIC_LIBS TRUE)
-  find_package(OpenSSL REQUIRED COMPONENTS Crypto)
+  # Do not produce a file named pocketnt that could be staged in an APK.
+  set_target_properties(pocketnt PROPERTIES OUTPUT_NAME pocketnt-resources)
   target_compile_definitions(pocketnt PRIVATE POCKETNT_TEST_RESOURCES)
-  target_link_libraries(pocketnt PRIVATE OpenSSL::Crypto)
+  target_link_libraries(pocketnt PRIVATE "${CMAKE_BINARY_DIR}/digest/aarch64-linux-android/release/libresource_digest.a")
 endif()
 
 # Makes the root filesystem from an image, in the app and on a computer.

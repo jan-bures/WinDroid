@@ -80,7 +80,8 @@ jobs:
           java -cp "$RUNNER_TEMP/display-geometry" run.w10m.app.DisplayReportTest
           c++ -std=c++17 -Wall -Wextra -Werror -pthread kernel/tests/display_probe_host.cpp -o "$RUNNER_TEMP/display-probe"
           "$RUNNER_TEMP/display-probe"
-          c++ -std=c++17 -Wall -Wextra -Werror -DPOCKETNT_TEST_RESOURCES kernel/tests/shell_resources_host.cpp -lcrypto -o "$RUNNER_TEMP/resources"
+          cargo build --release --locked --manifest-path kernel/tests/resource-digest/Cargo.toml --target-dir "$RUNNER_TEMP/hash"
+          c++ -std=c++17 -Wall -Wextra -Werror -DPOCKETNT_TEST_RESOURCES kernel/tests/shell_resources_host.cpp "$RUNNER_TEMP/hash/release/libresource_digest.a" -o "$RUNNER_TEMP/resources"
           "$RUNNER_TEMP/resources"
           javac -d "$RUNNER_TEMP/display-geometry" app/src/main/java/run/w10m/app/{DisplaySession,GuestDrive}.java app/tests/LabUpgradeTest.java
           java -cp "$RUNNER_TEMP/display-geometry" run.w10m.app.LabUpgradeTest
@@ -112,6 +113,22 @@ jobs:
         run: python3 services/interop/test_mail_preview.py
       - name: Nothing that must not be here
         run: scripts/check_tree.py
+
+  resource-kernel:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - name: Link standalone ARM64 kernel without staging or uploading it
+        run: |
+          export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/28.2.13676358"
+          if [[ ! -d "$ANDROID_NDK_HOME" ]]; then
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;28.2.13676358" </dev/null
+          fi
+          rustup target add aarch64-linux-android
+          JOBS=$(nproc) kernel/scripts/build-resource-test.sh "$RUNNER_TEMP/standalone"
+          test ! -e "$RUNNER_TEMP/standalone/pocketnt"
+          readelf -h "$RUNNER_TEMP/standalone/pocketnt-resources" | grep AArch64
 
   readiness:
     runs-on: ubuntu-24.04
