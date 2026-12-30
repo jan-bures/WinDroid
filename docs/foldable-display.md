@@ -215,6 +215,60 @@ output reads, investigate the swap-chain recreation caller. If target
 buffers reach bindmiss, check ownership, format, pitch and generation.
 Only a target commit with changed guest layout can pass.
 
+### Lab22 physical result and Lab23 guest experiment
+
+Lab22 on the unfolded Fold retained the installed drive. At 2239389012
+presenter 23818 was asked for 1968×2184. Enumeration and active paths
+matched. The 1440×2560 source and `candidate 1 0 1 1 2` identify the same
+selected, nonshared, same-device generation 1 primary. At 2239389030
+Lab retreated and rebound it at stock, then reported resumed and phase 5.
+The 18 ms interval ended with our cancellation. This does not establish
+that Windows refused a different mode. Copies rose from 1269 to 1731
+before and to 2341 after. The fitted image stayed at x369–1598, 42 + 1
+gave 43 and Start returned under Android PID 23352. Recovery passed.
+
+Lab23 updates the project's own Windows ARM64 Calculator+ to 1.0.13 using
+the existing preboot overlay. The pack and Microsoft files stay unchanged.
+The package identity, resources and app data paths stay the same. This
+version was built with Debian LLVM/LLD 19.1.7 and apps/build.py against
+the authorized image's metadata and imports. On an isolated copy of the
+eight package files, replacing the manifest and executable, restoring
+the originals and reapplying the replacements matched all hashes.
+This file test does not exercise Windows registration or boot.
+
+1. After an in-place Lab update and normal boot, keep samples on and
+   scale queries off. Open Calculator+ in Standard mode. Verify the new
+   menu entry, enter 42, record a checkpoint and capture its DIP readout.
+   If the entry is absent, stop and check overlay sync and registration.
+2. Select **Try adaptive layout** inside Calculator+. Within 90 seconds
+   run **Try Fold resize once** in Lab as above. The app samples its
+   own DisplayInformation at 100 ms intervals while armed. After seeing
+   stock it can call [TryResizeView](https://learn.microsoft.com/uwp/api/windows.ui.viewmanagement.applicationview.tryresizeview)
+   once for the measured Fold display and once on stock return, using
+   raw pixels divided by the guest's scale. It never sets system scale.
+3. Capture the menu during and after. The first pair is the measured
+   XAML root in effective pixels, the parenthesized pair the last different
+   size observed while armed. Waiting means no qualifying target request,
+   N/A indicates an unavailable call, and Accepted or Declined describes
+   the target API result only. Separately check the guest's actual layout.
+   A 480 DIP or wider near-square root with enough height can place
+   history beside standard keys. A narrow cover should have one column.
+   **Stop adaptive layout** or expiry restores normal layout policy.
+   Use Lab's stock return to end the separate panel trial.
+4. Win32k now fits visible unowned full-panel CoreWindows on the owning
+   queue, keeping normal window-position callbacks. A `viewport` row
+   reports old and resulting client dimensions plus generation. This
+   is independent of the XAML measurement. Valid flips of the retained
+   stock chain can continue for up to 750 ms before a mode requery to
+   allow those callbacks to run. This interval is experimental. A
+   `retained` row carries source dimensions, allocation and submission
+   generations. It cannot confirm the target or enable its input.
+   A real stock reselection can still end the experiment earlier.
+5. Require a full new target commit, visible reflow, edge input, retained
+   state, stock return and fresh copies. Check Start separately. An app
+   size event alone is partial progress. Test each posture separately
+   with a new session between manual trials. Automatic folding remains off.
+
 ## Can Continuum serve the inner screen?
 
 **Decision for this pack.** Keep working on one live internal panel for both

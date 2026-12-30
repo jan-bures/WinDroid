@@ -7,6 +7,7 @@
 
 #include "../log.hpp"
 #include "../nls.hpp"
+#include "../syscall.hpp"
 #include "draw.hpp"
 #include "host.hpp"
 #include "panel.hpp"
@@ -132,7 +133,27 @@ Rect screen_for(Window* w) {
 }
 
 // Puts a window where it belongs after its view or the screen has another size. On its own thread.
-void fit_window(Call& c, Window* w) {
+void fit_window(Call& c, Window* w, u64 ticket) {
+    if (ticket && display().live.target && ticket == display().gate.ticket() &&
+        w->cls && w->top_level() && w->visible() && !w->owner() && !w->view_w &&
+        !(w->style() & WS_MINIMIZE) && !w->destroying) {
+        const Rect before = w->rect(), client = w->client();
+        if (!before.left && !before.top && !client.left && !client.top &&
+            before.right == client.right && before.bottom == client.bottom &&
+            display().live.follows(ticket, str(w->cls->name), before.width(), before.height())) {
+            // Normal WINDOWPOS processing on the owning thread. The app
+            // can constrain the request or destroy its window in a callback.
+            const auto handle = w->hwnd;
+            const int width = screen_w(), height = screen_h();
+            const bool ok = set_window_pos(c, w, 0, 0, 0, width, height, 0x14);
+            auto* current = window(handle);
+            if (ticket == display().gate.ticket() && current == w)
+                PN_DISPLAY_SAMPLE(8, "viewport %d %d %d %d %llu", before.width(), before.height(),
+                                  ok ? current->client().width() : 0, ok ? current->client().height() : 0,
+                                  static_cast<unsigned long long>(ticket));
+            return;
+        }
+    }
     const bool sizes = (w->style() & WS_THICKFRAME) != 0;
     if (w->view_w) {
         if (w->style() & WS_MINIMIZE) show_window(c, w, 9);

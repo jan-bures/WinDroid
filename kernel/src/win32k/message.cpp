@@ -313,7 +313,7 @@ void receive_sent(Call& c, Queue& q) {
             if (w) activate(&c, w);
             break;
         case Sent::Fit:
-            if (w) fit_window(c, w);
+            if (w) fit_window(c, w, s->panel_generation);
             break;
         case Sent::Deactivate:
             deactivate(c, q, s->wp);

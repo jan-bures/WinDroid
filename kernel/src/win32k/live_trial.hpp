@@ -1,4 +1,5 @@
 #pragma once
+#include <string_view>
 #include "present_gate.hpp"
 #include "mode_transition.hpp"
 
@@ -18,6 +19,24 @@ struct LiveTrial {
     Id until = 0, target = 0;
     int manager = 0;
     unsigned wanted = 0, stock = 0, refused = 0;
+    // Let the current scanout finish flips while the owner's layout queue
+    // responds to the mode notice. Stop on requery or replacement binding.
+    bool retain(const PresentGate& gate, int pid, Id submitted, Id generation,
+                int w, int h, Id now) const {
+        return phase == Target && manager == pid && target == gate.ticket() &&
+               submitted == target && gate.pending() && gate.reported != target &&
+               generation == gate.confirmed && gate.good_w == w && gate.good_h == h &&
+               now < until && now - gate.started < 750;
+    }
+
+    // Only follow full-panel CoreWindows. Never resize dialogs, views,
+    // partially covered work areas or windows that chose another size.
+    bool follows(Id ticket, std::u16string_view name, int w, int h) const {
+        if (!target || name != u"Windows.UI.Core.CoreWindow") return false;
+        if (ticket == target && phase == Target) return w == 1440 && h == 2560;
+        return ticket == target + 1 && phase != Target && w == width && h == height;
+    }
+
     // Only a stock primary from the last confirmed generation can cancel
     // an uncommitted switch. Never bind it to the requested geometry.
     bool retreat(const PresentGate& gate, int pid, const PrimaryMode& mode, unsigned device) {

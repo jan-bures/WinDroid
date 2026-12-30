@@ -19,6 +19,8 @@
   <Button x:Name='menu' Style='{StaticResource Bar}' Content='&#xE700;' HorizontalAlignment='Left' AutomationProperties.Name='[[Mode|模式]]'>
     <Button.Flyout><MenuFlyout>
       <MenuFlyoutItem x:Name='standard' Text='[[Standard|标准]]'/><MenuFlyoutItem x:Name='scientific' Text='[[Scientific|科学]]'/>
+      <MenuFlyoutItem x:Name='fit' Text='[[Try adaptive layout|试用自适应布局]]'/>
+      <MenuFlyoutItem x:Name='bounds' IsEnabled='False' Text='[[View size|视图大小]]'/>
     </MenuFlyout></Button.Flyout>
   </Button>
   <TextBlock x:Name='title' Margin='60,0,0,0' FontSize='15' FontWeight='SemiBold' VerticalAlignment='Center'/>

@@ -3,10 +3,47 @@
 #include "../src/win32k/present_gate.hpp"
 #include "../src/win32k/mode_notice.hpp"
 #include "../src/win32k/panel_metrics.hpp"
+#include "../../apps/calculator/viewport.hpp"
 #include <cassert>
 #include <cstdio>
 
 using namespace pn::win32k;
+
+static void layout_controls(int width, int height) {
+    PresentGate gate;
+    LiveTrial trial;
+    constexpr auto core = u"Windows.UI.Core.CoreWindow";
+    auto copy = [](bool whole) { return whole; };
+    assert(gate.present(1,1,1440,2560,1440,2560,true,copy));
+    assert(!trial.follows(1,core,1440,2560));
+    assert(trial.begin(width,height,1,gate,23818,100));
+    gate.change(100);
+    assert(!trial.follows(1,core,1440,2560));
+    assert(!trial.follows(2,u"Dialog",1440,2560));
+    assert(!trial.follows(2,core,1440,2500));
+    assert(trial.follows(2,core,1440,2560));
+    // Lab22 reselected the original primary 18ms after the request.
+    assert(trial.retain(gate,23818,2,1,1440,2560,118));
+    assert(!trial.retain(gate,23818,1,1,1440,2560,118));
+    assert(!trial.retain(gate,23819,2,1,1440,2560,118));
+    assert(!trial.retain(gate,23818,2,2,1440,2560,118));
+    assert(!trial.retain(gate,23818,2,1,width,height,118));
+    assert(!trial.retain(gate,23818,2,1,1440,2560,850));
+    assert(!gate.present(2,1,1440,2560,width,height,true,copy));
+    assert(!gate.present(2,2,width,height,width,height,false,copy));
+    assert(gate.blocked() && gate.marker == 1 && !gate.accepts_input(2));
+    assert(gate.present(2,2,width,height,width,height,true,copy));
+    assert(!trial.retain(gate,23818,2,1,1440,2560,150));
+    assert(gate.marker == 2 && gate.accepts_input(2));
+    trial.until = 0;
+    trial.tick(gate,23818,200);
+    gate.change(200);
+    assert(!trial.follows(2,core,1440,2560));
+    assert(trial.follows(3,core,width,height));
+    assert(!trial.follows(3,core,1440,2560));
+    assert(gate.present(3,3,1440,2560,1440,2560,true,copy));
+    assert(gate.marker == 3 && gate.accepts_input(3));
+}
 
 static void trial_controls() {
     auto copy = [](bool whole) { return whole; };
@@ -149,6 +186,26 @@ static void stock_controls() {
 int main() {
     stock_controls();
     retreat_controls();
+    for (unsigned w : {1080u, 1968u}) {
+        const unsigned h = w == 1080 ? 2384 : 2184;
+        ViewportTrial app;
+        assert(app.sample(1440,2560,4) == ViewportTrial::Ignore);
+        assert(!app.beside(492,510) && app.beside(640,360));
+        app.samples = 901;
+        assert(app.sample(w,h,4) == ViewportTrial::Ignore);
+        assert(app.sample(1440,2560,4) == ViewportTrial::Observe);
+        assert(app.sample(w,h,0) == ViewportTrial::Ignore);
+        assert(app.sample(1229,2184,4) == ViewportTrial::Ignore);
+        assert(app.sample(w,h,4) == ViewportTrial::Resize);
+        assert(app.sample(w,h,4) == ViewportTrial::Ignore);
+        assert(!app.beside(360,590)); // request alone cannot switch layout
+        assert(app.beside(w/4.,h/4.) == (w == 1968));
+        assert(app.sample(1440,2560,4) == ViewportTrial::Resize);
+        assert(app.sample(w,h,4) == ViewportTrial::Ignore);
+        assert(!app.beside(360,590));
+    }
+    layout_controls(1968,2184);
+    layout_controls(1080,2384);
     trial_controls();
     PresentGate gate;
     PrimaryBinding<int> binding;

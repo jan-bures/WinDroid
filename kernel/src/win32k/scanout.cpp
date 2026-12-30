@@ -180,10 +180,20 @@ NTSTATUS flip(const dxgk::Object* allocation, u64 binding, u64 submitted, u64 ge
         }
         // On a live Mobile switch, only the registered compositor's selected
         // primary can confirm a mode. Keep startup and normal flip chains intact.
+        bool retained = false;
         if (windows_mobile() && gate.pending()) {
             switch (primary_binding.check(dcomp::window_manager(), gate.expired(now_ms()), gate.confirmed,
                                           gate.ticket(), generation, binding, allocation)) {
             case Transition::Requery:
+                if (allocation && display().live.retain(gate, getpid(), submitted, generation, w, h, now_ms())) {
+                    const auto& a = allocation->what;
+                    const PrimaryMode old{generation, allocation->size, allocation->device,
+                                          a.width, a.height, a.pitch, a.format};
+                    if (primary_binding.stock_source(binding, old, gate.confirmed, gate.ticket(), w, h)) {
+                        retained = true;
+                        break;
+                    }
+                }
                 if (gate.reported != gate.ticket()) {
                     gate.reported = gate.ticket();
                     PN_DISPLAY_SAMPLE(16, "requery %llu %llu", static_cast<unsigned long long>(generation),
@@ -209,7 +219,7 @@ NTSTATUS flip(const dxgk::Object* allocation, u64 binding, u64 submitted, u64 ge
         const Rect bounds{0, 0, w, h};
         const bool full = parts.empty() || (parts.size() == 1 && parts[0].left == 0 && parts[0].top == 0 &&
                                            parts[0].right == w && parts[0].bottom == h);
-        if (!gate.present(submitted, generation, w, h, screen_w(), screen_h(), full, [&](bool whole) {
+        auto transfer = [&](bool whole) {
             u32* to = frame_buffer();
             started = flip_stats().on ? interrupt_time_100ns() : 0;
             auto copy = [&](Rect r) {
@@ -228,7 +238,16 @@ NTSTATUS flip(const dxgk::Object* allocation, u64 binding, u64 submitted, u64 ge
             if (whole) copy(bounds);
             else for (Rect r : parts) copy(r);
             return !all.empty();
-        })) return st::INVALID_PARAMETER;
+        };
+        // Until the first target copy, the mapped frame still has the
+        // confirmed stride. Never credit a stock flip to the new mode.
+        if (retained) {
+            if (!transfer(full)) return st::INVALID_PARAMETER;
+            PN_DISPLAY_SAMPLE(3, "retained %d %d %llu %llu", w, h, static_cast<unsigned long long>(generation),
+                              static_cast<unsigned long long>(submitted));
+        } else if (!gate.present(submitted, generation, w, h, screen_w(), screen_h(), full, transfer)) {
+            return st::INVALID_PARAMETER;
+        }
         display().dirty = unite(display().dirty, all);
         ++display().flips;
         if (display_probe_enabled() && dcomp::window_manager()) {

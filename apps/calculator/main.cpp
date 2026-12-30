@@ -2,11 +2,74 @@
 #include "app.hpp"
 #include "xaml.gen.h"
 #include "calc.hpp"
+#include "viewport.hpp"
+using namespace Windows::Graphics::Display;
 using namespace Windows::ApplicationModel::DataTransfer;
 
 struct Calculator : App {
     Calc calc; Page p; bool second = false, wide = false, listing = false;
     Ref<ITextBlock> number, line; Ref<IInspectable> list;
+
+    ViewportTrial trial;
+    Ref<IDispatcherTimer> timer;
+    double width = 0, height = 0;
+    Text outcome, changed;
+    i64 deadline = 0;
+    double initial_w = 0, initial_h = 0;
+
+    void report() {
+        Text t = Text::of((int)width) + u"×" + Text::of((int)height) + u" DIP " + outcome;
+        if (changed.size()) t = t + u" (" + changed + u")";
+        set(p.find<IMenuFlyoutItem>(u"bounds"), &IMenuFlyoutItem::put_Text, t.h);
+    }
+    void resize() {
+        if (trial.samples && width > 0 && height > 0 && (width != initial_w || height != initial_h))
+            changed = Text::of((int)width) + u"×" + Text::of((int)height);
+        wide = trial.beside(width, height);
+        layout();
+        report();
+    }
+    void stop_trial() {
+        trial.samples = 0;
+        if (timer) set(timer, &IDispatcherTimer::Stop);
+        set(p.find<IMenuFlyoutItem>(u"fit"), &IMenuFlyoutItem::put_Text, Text(tr(u"Try adaptive layout", u"试用自适应布局")).h);
+        resize();
+    }
+    void sample() {
+        if (!trial.samples) return;
+        if (!--trial.samples || now() >= deadline) { stop_trial(); return; }
+        auto info = ask(statics<IDisplayInformationStatics>(u"Windows.Graphics.Display.DisplayInformation"), &IDisplayInformationStatics::GetForCurrentView);
+        auto raw = as<IDisplayInformation4>(info);
+        auto density = as<IDisplayInformation2>(info);
+        u32 w = 0, h = 0;
+        double scale = 0;
+        if (!raw || !density || raw->get_ScreenWidthInRawPixels(&w) < 0 ||
+            raw->get_ScreenHeightInRawPixels(&h) < 0 || density->get_RawPixelsPerViewPixel(&scale) < 0) {
+            outcome = u"N/A";
+            stop_trial();
+            return;
+        }
+        if (trial.sample(w, h, scale) != ViewportTrial::Resize) return;
+        auto view = as<IApplicationView3>(ask(statics<IApplicationViewStatics2>(u"Windows.UI.ViewManagement.ApplicationView"), &IApplicationViewStatics2::GetForCurrentView));
+        bool accepted = false;
+        bool ok = view && view->TryResizeView({float(w / scale), float(h / scale)}, &accepted) >= 0;
+        if (w != 1440) outcome = !ok ? u"N/A" : accepted ? tr(u"Accepted", u"已接受") : tr(u"Declined", u"已拒绝");
+        report();
+    }
+    void toggle_trial() {
+        if (trial.samples) { stop_trial(); return; }
+        trial = {901};
+        deadline = now() + 90;
+        initial_w = width;
+        initial_h = height;
+        changed = Text();
+        outcome = tr(u"Waiting", u"等待");
+        set(p.find<IMenuFlyoutItem>(u"fit"), &IMenuFlyoutItem::put_Text, Text(tr(u"Stop adaptive layout", u"停止自适应布局")).h);
+        if (!timer) timer = every(100, [this] { sample(); });
+        else set(timer, &IDispatcherTimer::Start);
+        sample();
+        resize();
+    }
 
     Page start() override {
         p = page(xaml_main); number = p.find<ITextBlock>(u"number"); line = p.find<ITextBlock>(u"line"); list = p.find<IInspectable>(u"list");
@@ -20,6 +83,7 @@ struct Calculator : App {
                 auto b = as<IButtonBase>(child); if (!b) continue;
                 on(b, &IButtonBase::add_Click, [this](IInspectable* sender, IRoutedEventArgs*) { press(unbox(ask(sender, &IFrameworkElement::get_Tag))); });
             }
+        on(p.find<IMenuFlyoutItem>(u"fit"), &IMenuFlyoutItem::add_Click, [this] { toggle_trial(); });
         on(p.find<IMenuFlyoutItem>(u"standard"), &IMenuFlyoutItem::add_Click, [this] { mode(false); });
         on(p.find<IMenuFlyoutItem>(u"scientific"), &IMenuFlyoutItem::add_Click, [this] { mode(true); });
         on(p.find<IMenuFlyoutItem>(u"copy"), &IMenuFlyoutItem::add_Click, [this] { copy(); });
@@ -34,7 +98,7 @@ struct Calculator : App {
                 calc.put(Calc::number(text_of(l))); listing = false; layout(); draw();
             }
         });
-        on(p.root, &IFrameworkElement::add_SizeChanged, [this](IInspectable*, ISizeChangedEventArgs* e) { auto s = ask(e, &ISizeChangedEventArgs::get_NewSize); wide = s.Width > s.Height; layout(); });
+        on(p.root, &IFrameworkElement::add_SizeChanged, [this](IInspectable*, ISizeChangedEventArgs* e) { auto s = ask(e, &ISizeChangedEventArgs::get_NewSize); width = s.Width; height = s.Height; resize(); });
         menu_on_hold(p.find<IUIElement>(u"display"));
         // A keyboard, if there is one.
         on(ask(ask(statics<IWindowStatics>(u"Windows.UI.Xaml.Window"), &IWindowStatics::get_Current), &IWindow::get_CoreWindow), &ICoreWindow::add_CharacterReceived, [this](ICoreWindow*, ICharacterReceivedEventArgs* e) {

@@ -483,7 +483,7 @@ void view_gone(Window* w);          // the window is being destroyed
 void bring_to_front(u64 view);      // the input is for this view from now on, 0: the desktop
 void display_change_later(Window* w);
 void fit_later(Window* w);          // has its thread call
-void fit_window(Call& c, Window* w);
+void fit_window(Call& c, Window* w, u64 ticket);
 
 // ---- the end of threads and processes (window.cpp) ----------------------------------------
 
