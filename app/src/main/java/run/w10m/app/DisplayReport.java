@@ -19,9 +19,9 @@ final class DisplayReport {
             switch (match.group(3)) {
                 case "setdevice": case "setconfig": case "manager": fields = 1; break;
                 case "watch": case "received": case "requery": fields = 2; break;
-                case "enumerate": case "modes": fields = 3; break;
+                case "shellmode": case "enumerate": case "modes": fields = 3; break;
                 case "retained": case "resumed": case "retreat": case "choices": case "attach": case "devmode": fields = 4; break;
-                case "asset": case "uixasset": case "resource": case "invalidate": case "rebind": fields = 4; break;
+                case "assetstat": case "asset": case "uixasset": case "resource": case "invalidate": case "rebind": fields = 4; break;
                 case "viewport": case "candidate": case "other": case "release": case "opened": case "source":
                 case "path": case "choice": case "output": case "bindmiss": fields = 5; break;
                 case "live": case "commit": fields = 5; break;
@@ -38,7 +38,7 @@ final class DisplayReport {
                     || event.equals("source") || event.equals("other") || event.equals("opened") || event.equals("release")
                     || event.equals("path") || event.equals("choice") || event.equals("output") || event.equals("bindmiss")
                     || event.equals("attach") || event.equals("choices") || event.equals("devmode") || event.equals("enumerate")
-                    || event.equals("asset") || event.equals("uixasset") || event.equals("resource") || event.equals("watch") || event.equals("received") || event.equals("requery")
+                    || event.equals("shellmode") || event.equals("assetstat") || event.equals("asset") || event.equals("uixasset") || event.equals("resource") || event.equals("watch") || event.equals("received") || event.equals("requery")
                     || event.equals("modes") || event.equals("invalidate") || event.equals("rebind")
                     || event.equals("live") || event.equals("commit") || event.equals("arm") || event.equals("request") || event.equals("range") || event.equals("rangefail")
                     || event.equals("mark") || event.equals("copies") || event.equals("lookup")

@@ -5,13 +5,25 @@ import java.util.Map;
 /** Immutable launch permissions and one foreground-only request for this connection. */
 public final class DisplaySession {
     public final boolean samples, range, trial, viewport;
+    final int width, height;
     private long until;
     private boolean spent;
 
     DisplaySession(boolean record, boolean range, boolean requested, boolean setupComplete) {
+        this(record, range, requested, setupComplete, 1440, 2560);
+    }
+
+    static boolean panel(int w, int h) {
+        return (w == 1968 && h == 2184) || (w == 1080 && h == 2520);
+    }
+
+    DisplaySession(boolean record, boolean range, boolean requested, boolean setupComplete, int w, int h) {
+        boolean boot = record && !range && !requested && setupComplete && panel(w, h);
+        width = boot ? w : 1440;
+        height = boot ? h : 2560;
         this.samples = record || range;
         this.range = range;
-        this.viewport = record && !range && !requested && setupComplete;
+        this.viewport = !boot && record && !range && !requested && setupComplete;
         this.trial = requested && range && setupComplete;
     }
 
@@ -40,6 +52,8 @@ public final class DisplaySession {
 
     void configure(Map<String, String> env) {
         // Sampling alone never publishes a mode or redirects a resource.
+        env.remove("POCKETNT_LAB_BOOT_PANEL");
+        if (panel(width, height)) env.put("POCKETNT_LAB_BOOT_PANEL", width + "x" + height);
         env.remove("POCKETNT_LAB_VIEWPORT");
         if (viewport) env.put("POCKETNT_LAB_VIEWPORT", "1");
         env.remove("POCKETNT_LIVE_MODE_NOTIFY");

@@ -1,0 +1,39 @@
+#pragma once
+
+#include "display_probe.hpp"
+#include <iterator>
+
+namespace pn::boot_panel {
+// One profile per kernel launch. Never take a persistent preference or a
+// size from the old, fitted framebuffer as a request for this mode.
+inline bool permitted(unsigned build, int w, int h, std::string_view request) {
+    return build == 15254 && ((w == 1968 && h == 2184 && request == "1968x2184") ||
+                              (w == 1080 && h == 2520 && request == "1080x2520"));
+}
+
+inline bool active(unsigned build, int w, int h) {
+    const char* request = std::getenv("POCKETNT_LAB_BOOT_PANEL");
+    return request && display_probe_enabled() && !std::getenv("POCKETNT_LAB_VIEWPORT") &&
+           !std::getenv("POCKETNT_READ_SCALE_RANGE") && !std::getenv("POCKETNT_TRIAL_STEP") &&
+           permitted(build, w, h, request);
+}
+
+inline constexpr char16_t selector[] = u"\\REGISTRY\\MACHINE\\Software\\Microsoft\\Shell\\LogicalResolution";
+
+inline bool stock(unsigned type, const unsigned char* bytes, size_t count, unsigned expected) {
+    return type == 4 && count == 4 && bytes && bytes[0] == (expected & 255) &&
+           bytes[1] == (expected >> 8) && bytes[2] == 0 && bytes[3] == 0;
+}
+
+// Let Windows keep its own selector and update it normally. Resolution
+// preferences written by the trial must expire with this registry session.
+inline bool temporary(std::u16string_view key, std::u16string_view name) {
+    if (key.size() != std::size(selector) - 1) return false;
+    for (size_t i = 0; i < key.size(); ++i) {
+        const auto lower = [](char16_t ch) { return ch >= u'A' && ch <= u'Z' ? ch + 32 : int(ch); };
+        if (lower(key[i]) != lower(selector[i])) return false;
+    }
+    const unsigned pref = scale_preference(key, name);
+    return pref >= 3 && pref <= 5;
+}
+} // namespace pn::boot_panel

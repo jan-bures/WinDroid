@@ -94,7 +94,7 @@ class Session private constructor(private val context: Context) : Link.Listener 
 
     /** Whether there is a view that shows the screen. Windows starts with the first one. */
     fun seen(yes: Boolean) {
-        if (yes) link?.size(WIDTH, HEIGHT) else link?.size(0, 0)
+        link?.let { if (yes) it.size(it.display.width, it.display.height) else it.size(0, 0) }
         camera.seen(yes)
         wifi.seen(yes)
         visible = yes
@@ -263,7 +263,16 @@ class Session private constructor(private val context: Context) : Link.Listener 
 
     fun start() = start(false)
 
-    private fun start(trialRestart: Boolean) {
+    fun canBootPanel() = state == State.Off && windows.isImageInstalled() && windows.setupComplete() &&
+        windows.displaySamples && !windows.readScaleRange && !windows.lacksPack() && !windows.settingUp()
+
+    fun bootPanel(w: Int, h: Int): Boolean {
+        if (!canBootPanel() || !DisplaySession.panel(w, h)) return false
+        start(false, w, h)
+        return true
+    }
+
+    private fun start(trialRestart: Boolean, w: Int = WIDTH, h: Int = HEIGHT) {
         val mine = ++round
         windows.unfit()?.let { return become(State.Failed(it)) }
         if (!windows.packed) {
@@ -298,7 +307,7 @@ class Session private constructor(private val context: Context) : Link.Listener 
                     // started for ever when the drive is put back each time.
                     val took = SystemClock.elapsedRealtime() - began
                     restarts.indices.forEach { restarts[it] += took }
-                    startKernel(trialRestart)
+                    startKernel(trialRestart, w, h)
                 }
             } catch (e: Exception) {
                 Log.i(TAG, "unpack", e)
@@ -308,22 +317,22 @@ class Session private constructor(private val context: Context) : Link.Listener 
         }, "unpack").start()
     }
 
-    private fun startKernel(trialRestart: Boolean) {
+    private fun startKernel(trialRestart: Boolean, w: Int, h: Int) {
         val display = DisplaySession(windows.displaySamples, windows.readScaleRange,
-            trialRestart, !settingUp && windows.setupComplete())
+            trialRestart, !settingUp && windows.setupComplete(), w, h)
         val mine = round
         kernelStartedMs = SystemClock.elapsedRealtime()
         become(State.Starting)
         val prefix = "w10m"
         val socket = "$prefix.${android.os.Process.myPid()}.${System.nanoTime()}"
         val p = try {
-            windows.startKernel(socket, WIDTH, HEIGHT, display)
+            windows.startKernel(socket, display.width, display.height, display)
         } catch (e: java.io.IOException) {
             return fail("$e")
         }
         process = p
         val sound = Sound(context) { h -> visible.also { if (it) onSoundHint(h) } }.also { this.sound = it }
-        link = Link(socket, WIDTH, HEIGHT, this, sound, display).also { l ->
+        link = Link(socket, display.width, display.height, this, sound, display).also { l ->
             device = Device(context, main, l::tell).apply { seen(visible); start() }
             camera.begin(l::tell)
             wifi.begin(l::tell)

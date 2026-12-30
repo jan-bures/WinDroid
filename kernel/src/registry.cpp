@@ -20,6 +20,7 @@
 #include <thread>
 
 #include "boot.hpp"
+#include "boot_panel.hpp"
 #include "fs.hpp"
 #include "owner.hpp"
 #include "log.hpp"
@@ -389,6 +390,9 @@ void journal(u32 op, const RegNode& n, const std::u16string& name, u32 type, con
     if (g_replaying || g_journal < 0) return;
     if (!persistent(n)) op |= kVolatile;
     std::u16string path = reg_path(n);
+    if ((op == kSetValue || op == kDeleteValue) &&
+        boot_panel::active(g_config.build, g_config.screen_w, g_config.screen_h) &&
+        boot_panel::temporary(path, name)) op |= kVolatile;
     std::vector<u8> rec;
     auto put32 = [&](u32 v) { rec.insert(rec.end(), reinterpret_cast<u8*>(&v), reinterpret_cast<u8*>(&v) + 4); };
     auto putstr = [&](const std::u16string& s) {
@@ -1915,6 +1919,29 @@ static void count_triggers(const std::u16string& service) {
     }
 }
 
+// ShellChromeAPI consults this machine cache before the GDI dimensions.
+// Update only an existing stock pair, atomically, at first mount. If absent
+// leave GDI fallback alone. Each journal record is session-only above.
+static unsigned configure_boot_panel() {
+    RegTransaction pair;
+    {
+        RegTransaction::Scope scope(pair);
+        std::shared_ptr<RegNode> key;
+        if (!nt_success(reg_open(boot_panel::selector, true, key))) return 0;
+        if (!key->link.empty() || !boot_panel::temporary(reg_path(*key), u"Width")) return 1;
+        const auto is_stock = [&](const char16_t* name, unsigned expected) {
+            const auto* v = reg_value(*key, name);
+            return v && boot_panel::stock(v->type, v->data.data(), v->data.size(), expected);
+        };
+        if (!is_stock(u"Width", 1440) || !is_stock(u"Height", 2560)) return 1;
+        const auto set = [&](const char16_t* name, u32 value) {
+            return nt_success(reg_set_value(*key, name, reg::REG_DWORD, reinterpret_cast<const u8*>(&value), 4));
+        };
+        if (!set(u"Width", g_config.screen_w) || !set(u"Height", g_config.screen_h)) return 2;
+    }
+    return nt_success(pair.commit()) ? 3 : 2;
+}
+
 void registry_init(const std::string& root) {
     std::lock_guard lk(registry_mutex());
     const u64 begin = system_time_100ns();
@@ -1955,6 +1982,11 @@ void registry_init(const std::string& root) {
         std::thread(keep_index).detach();
     }
     sh.lock.unlock();
+    if (first && boot_panel::active(g_config.build, g_config.screen_w, g_config.screen_h)) {
+        const auto result = configure_boot_panel();
+        PN_INFO("[panel] %lld %d 0 shellmode %d %d %u", display_probe_ms(), int(getpid()),
+                g_config.screen_w, g_config.screen_h, result);
+    }
     if (first) camera_registry();  // what is as it has to be stays as it is
     if (first) count_triggers(u"SensorService");
     g_set_up = cfg + "POCKETNT.SETUP";

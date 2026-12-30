@@ -7,7 +7,6 @@
 #include <set>
 #include <unordered_map>
 
-#include "boot.hpp"
 
 namespace pn::regjournal {
 

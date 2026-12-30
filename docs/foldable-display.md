@@ -269,6 +269,65 @@ This file test does not exercise Windows registration or boot.
    size event alone is partial progress. Test each posture separately
    with a new session between manual trials. Automatic folding remains off.
 
+### Lab23 physical result and Lab24 native boot
+
+On the open Fold, Calculator+ 1.0.13 reported 360×568 DIP and later
+Declined. The request at 2241318909 reported 1968×2184 in the monitor
+and source/target paths. At 2241318934 the retained source was still
+1440×2560. Return began at 2241321940 and stock output resumed by
+2241321958. Presenter 10962 advanced from 1306 to 1978 full copies.
+Calculator+ retained 42, added 1 and Start worked. No target commit
+or viewport row was captured. The menu does not timestamp the API call.
+Mobile MinUser keeps windows and queues in the client process
+(kernel/src/win32k/minuser.cpp). The desktop Fit queue cannot be assumed
+to reach these windows. Preserving the stock chain alone was insufficient.
+
+**Lab24 starts a different guest mode before shell creation.** The
+normal boot and automatic retries still request 1440×2560. An explicit
+one-time start passes the measured portrait window size to the kernel,
+connection and reconnect path. There is no stored boot preference. This
+is a restart experiment. Do not arm the live or Calculator+ trial.
+
+The build 15254 ShellChromeAPI reader opens the machine LogicalResolution
+key before falling back to GDI. On the first registry mount the one-boot
+profile updates only an existing DWORD Width/Height pair of 1440×2560.
+Both writes use a single registry transaction. Only changes to Width,
+Height and Resolution on that exact machine key are marked session-only
+in the existing journal. Normal session replay excludes them on next
+boot. No key is created by the profile. The shell may write its own
+values. Other guest changes persist normally. The host index test uses
+synthetic journal records and the production index builder.
+
+At generation 1 the registered compositor may look up a missing data
+asset through the verified sibling rule, including a metadata probe.
+The mode must match the boot profile. Ordinary guest permissions, sharing,
+hash checks and image validation still apply. No file is installed,
+renamed or patched. A matching file does not guarantee that its UIX
+constants fit the panel.
+
+1. Confirm the existing drive, completed setup and stock Start after
+   updating Lab in place. Enable **Record display samples** only.
+   Turn Windows off normally. Stay on the open full portrait Fold.
+2. Select **Start Windows at Fold size once** in Lab settings. Check
+   1968×2184 in the confirmation. Keep posture fixed. A failed or frozen
+   shell is possible. Save Kernel or Previous before restarting. Use Turn
+   off if necessary, then normal Start. Do not reinstall or clear data.
+3. Require a new manager, target **bound** and full presenter rows at
+   generation 1, increasing copies, matching drawn dimensions, uncropped
+   Start, navigation and all-apps, circular controls and edge touches.
+   Record Calculator+ menu DIP bounds and 42 + 1. A 492×546 effective
+   panel at 400% still loses space to shell insets. Do not require an
+   exact app height. A large Android surface alone fails.
+4. In the filtered report, shellmode gives width, height and cache result
+   (0 absent/unavailable, 1 not stock, 2 transaction failure, 3 applied).
+   assetstat records a verified metadata fallback. Check actual asset,
+   uixasset and resource open results separately. Stock output after an
+   automatic restart is recovery only.
+5. Turn off and use normal Start to verify stock recovery and retained
+   data. Only after an inner pass try the same sequence on the cover
+   at 1080×2520. Check the actual panel percent, touch edges and vertical
+   coverage. Always end with normal stock boot.
+
 ## Can Continuum serve the inner screen?
 
 **Decision for this pack.** Keep working on one live internal panel for both

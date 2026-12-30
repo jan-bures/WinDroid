@@ -80,6 +80,7 @@ class SettingsActivity : Activity() {
         super.onDestroy()
     }
     private lateinit var logsAbout: TextView
+    private var panelButton: Button? = null
     private var liveButton: Button? = null
     private var checkpoint: Button? = null
     private var trialControls: View? = null
@@ -188,7 +189,7 @@ class SettingsActivity : Activity() {
             setPadding(dp(16), dp(6), dp(16), dp(28))
             addView(windowsCard())
             addView(look.switchRow(R.drawable.ic_log, R.string.display_samples,
-                R.string.display_samples_about, session.windows.displaySamples) { session.windows.displaySamples = it }.first)
+                R.string.display_samples_about, session.windows.displaySamples) { session.windows.displaySamples = it; showWindows() }.first)
             addView(look.column().apply {
                 addView(look.switchRow(R.drawable.ic_shortcut_settings, R.string.scale_range,
                     R.string.scale_range_about, session.windows.readScaleRange) { on ->
@@ -214,6 +215,11 @@ class SettingsActivity : Activity() {
                         }
                     }, full(4))
                 })
+                addView(look.button(Look.Kind.TONAL).apply {
+                    panelButton = this
+                    setText(R.string.panel_boot)
+                    setOnClickListener { confirmPanel() }
+                }, full(10))
                 addView(look.button(Look.Kind.TONAL).apply {
                     liveButton = this
                     setText(R.string.live_arm)
@@ -356,6 +362,26 @@ class SettingsActivity : Activity() {
 
     // ── How it is ───────────────────────────────────────────────────────────
 
+    private fun confirmPanel() {
+        // MainActivity is immersive. Use the whole current window, excluding
+        // split-screen and floating windows, never the last fitted child.
+        val bounds = windowManager.currentWindowMetrics.bounds
+        val w = bounds.width()
+        val h = bounds.height()
+        if (isInMultiWindowMode || !session.canBootPanel() || !DisplaySession.panel(w, h)) {
+            Toast.makeText(this, R.string.panel_refused, Toast.LENGTH_LONG).show()
+            return
+        }
+        AlertDialog.Builder(this).setTitle(R.string.panel_boot)
+            .setMessage(getString(R.string.panel_warning, w, h))
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton(R.string.panel_boot) { _, _ ->
+                if (!isInMultiWindowMode && windowManager.currentWindowMetrics.bounds == bounds &&
+                    session.bootPanel(w, h)) openWindows()
+                else Toast.makeText(this, R.string.panel_refused, Toast.LENGTH_LONG).show()
+            }.show()
+    }
+
     private fun confirmLive() {
         val current = session.link ?: return
         if (current.display.usedViewport()) {
@@ -392,6 +418,7 @@ class SettingsActivity : Activity() {
         checkpoint?.isEnabled = s == Session.State.Running && !session.settingUp
         val w = session.windows
         val used = display?.usedViewport() == true
+        panelButton?.visibility = if (session.canBootPanel()) View.VISIBLE else View.GONE
         liveButton?.visibility = if (display?.viewport == true && s == Session.State.Running && !session.settingUp &&
             (used || (w.displaySamples && !w.readScaleRange && w.setupComplete()))) View.VISIBLE else View.GONE
         liveButton?.setText(if (used) R.string.live_restore else R.string.live_arm)
@@ -412,7 +439,8 @@ class SettingsActivity : Activity() {
         stateText.setText(says)
         stateDot.background = look.shape(look.color(dot), 4)
         val off = s == Session.State.Off || s == Session.State.Limited || s is Session.State.Failed || s is Session.State.Choose
-        power.visibility = if (s == Session.State.Running || off && !w.lacksPack()) View.VISIBLE else View.GONE
+        val startingPanel = s == Session.State.Starting && display != null && DisplaySession.panel(display.width, display.height)
+        power.visibility = if (s == Session.State.Running || startingPanel || off && !w.lacksPack()) View.VISIBLE else View.GONE
         if (off) {
             look.dress(power, Look.Kind.MAIN).setText(R.string.start)
             power.setOnClickListener {

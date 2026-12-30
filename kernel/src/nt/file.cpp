@@ -20,6 +20,7 @@
 #include "../dcomp/driver.hpp"
 #include "../win32k/window.hpp"
 #include "../shell_resources.hpp"
+#include "../boot_panel.hpp"
 #endif
 #include "../boot.hpp"
 #include "../console.hpp"
@@ -402,9 +403,10 @@ static NTSTATUS open_file(u64 handle_out, u32 access, u64 attrs, u64 iosb, u32 d
             const char* value = std::getenv(key);
             return value && std::string_view(value) == "1";
         };
+        const bool boot = boot_panel::active(g_config.build, g_config.screen_w, g_config.screen_h);
         if (s != st::OBJECT_NAME_NOT_FOUND || ea || ea_len || attributes || !(share & 1) || (share & 2) ||
             !((enabled("POCKETNT_LIVE_MODE_NOTIFY") && enabled("POCKETNT_RESOURCE_FALLBACK")) ||
-              enabled("POCKETNT_LAB_VIEWPORT")) ||
+              enabled("POCKETNT_LAB_VIEWPORT") || boot) ||
             g_config.build != 15254 || !windows_mobile() || !dcomp::window_manager()) return s;
         u64 ticket;
         {
@@ -414,8 +416,11 @@ static NTSTATUS open_file(u64 handle_out, u32 access, u64 attrs, u64 iosb, u32 d
             if (enabled("POCKETNT_LAB_VIEWPORT") &&
                 (d.live.phase != win32k::LiveTrial::Target || ticket != d.live.target ||
                  d.live.manager != getpid())) return s;
-            if (d.ending || !d.notice.last || !d.gate.confirmed || ticket <= 1 ||
-                !resources::eligible(asset, d.w, d.h, access, options)) return s;
+            if (d.ending || !resources::eligible(asset, d.w, d.h, access, options)) return s;
+            if (boot) {
+                // The first UIX load precedes any possible full present.
+                if (ticket != 1 || d.w != g_config.screen_w || d.h != g_config.screen_h) return s;
+            } else if (!d.notice.last || !d.gate.confirmed || ticket <= 1) return s;
         }
         // Repeat the ordinary open on the real sibling, keeping its true path
         // and all normal access, sharing and subsequent image validation.
@@ -953,6 +958,37 @@ NTSYS(NtSetInformationFile) {
     return st::SUCCESS;
 }
 
+#ifdef POCKETNT_TEST_RESOURCES
+// Loaders can probe attributes before their first open. Only answer from
+// the same verified, readable data file. A later open rechecks everything.
+static bool boot_asset_attributes(const std::u16string& path, ResolvedPath& rp, struct stat& sb) {
+    if (!boot_panel::active(g_config.build, g_config.screen_w, g_config.screen_h) ||
+        !rp.parent_exists || rp.mount_point || rp.volume) return false;
+    const auto asset = shell_asset(upcase(path));
+    if (!resources::eligible(asset, g_config.screen_w, g_config.screen_h, 1, 0) ||
+        !dcomp::window_manager()) return false;
+    {
+        win32k::UserGuard guard;
+        auto& d = win32k::display();
+        if (d.ending || d.gate.ticket() != 1 || d.w != g_config.screen_w || d.h != g_config.screen_h) return false;
+    }
+    ResolvedPath other;
+    if (!nt_success(resolve_nt_path(resources::sibling(path, asset), other)) ||
+        !other.exists || !other.device.empty() || other.mount_point || other.volume) return false;
+    u32 access = 0x81; // read data and attributes
+    if (!nt_success(may_open_file(other.host, false, access))) return false;
+    int fd = ::open(other.host.c_str(), O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK);
+    if (fd < 0) return false;
+    const bool valid = fstat(fd, &sb) == 0 && S_ISREG(sb.st_mode) &&
+                       nt_success(share_open(fd, access, 1, false)) && resources::verified(fd, asset);
+    ::close(fd);
+    if (!valid) return false;
+    rp = std::move(other);
+    PN_DISPLAY_SAMPLE(12, "assetstat %u %u %u %u", asset.directory, unsigned(asset.uix), asset.width, asset.height);
+    return true;
+}
+#endif
+
 static NTSTATUS query_attributes(u64 attrs, bool full, u64 out) {
     std::u16string path;
     NTSTATUS s = object_path(attrs, path);
@@ -963,7 +999,15 @@ static NTSTATUS query_attributes(u64 attrs, bool full, u64 out) {
     if (!nt_success(s)) return s;
     if (!rp.device.empty()) return st::OBJECT_NAME_NOT_FOUND;
     struct stat sb;
-    if (!rp.exists || stat(rp.host.c_str(), &sb) != 0) return st::OBJECT_NAME_NOT_FOUND;
+    if (rp.exists) {
+        if (stat(rp.host.c_str(), &sb) != 0) return st::OBJECT_NAME_NOT_FOUND;
+    } else {
+#ifdef POCKETNT_TEST_RESOURCES
+        if (!boot_asset_attributes(path, rp, sb)) return st::OBJECT_NAME_NOT_FOUND;
+#else
+        return st::OBJECT_NAME_NOT_FOUND;
+#endif
+    }
     if (u32 access = 0x80 /*FILE_READ_ATTRIBUTES*/; !nt_success(s = may_open_file(rp.host, S_ISDIR(sb.st_mode), access))) return s;
     BasicInfo bi = basic_of(sb, rp.host, rp.mount_point);
     if (!full) {

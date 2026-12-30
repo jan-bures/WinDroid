@@ -1,9 +1,29 @@
 #include "../src/shell_resources.hpp"
+#include "../src/boot_panel.hpp"
 #include <cassert>
 #include <cstdio>
 using namespace pn;
 using namespace pn::resources;
 int main() {
+    assert(boot_panel::permitted(15254,1968,2184,"1968x2184"));
+    assert(boot_panel::permitted(15254,1080,2520,"1080x2520"));
+    assert(!boot_panel::permitted(15254,1440,2560,"1968x2184"));
+    assert(!boot_panel::permitted(15254,1968,2184,"1080x2520"));
+    assert(!boot_panel::permitted(15254,1229,2184,"1229x2184"));
+    assert(!boot_panel::permitted(15254,1968,2184,"1968x2184 "));
+    assert(!boot_panel::permitted(15255,1968,2184,"1968x2184"));
+    constexpr auto key = u"\\REGISTRY\\MACHINE\\Software\\Microsoft\\Shell\\LogicalResolution";
+    for (auto name : {u"Width",u"HEIGHT",u"Resolution"}) assert(boot_panel::temporary(key,name));
+    assert(!boot_panel::temporary(key,u"Width2"));
+    assert(!boot_panel::temporary(u"\\Software\\Microsoft\\Shell\\LogicalResolution2",u"Width"));
+    assert(!boot_panel::temporary(u"\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Scaling",u"MobileScaleSetting"));
+    assert(!boot_panel::temporary(u"\\REGISTRY\\USER\\Software\\Microsoft\\Shell\\LogicalResolution",u"Width"));
+    const unsigned char width[] = {160,5,0,0};
+    assert(boot_panel::stock(4,width,4,1440));
+    assert(!boot_panel::stock(4,width,4,2560));
+    assert(!boot_panel::stock(3,width,4,1440));
+    assert(!boot_panel::stock(4,width,2,1440));
+    assert(!boot_panel::stock(4,nullptr,4,1440));
     constexpr auto path = u"\\SYSTEMROOT\\SYSTEM32\\UIXMOBILEASSETS480X800.DLL";
     const auto a = shell_asset(path);
     assert(a.uix && a.directory == 1);

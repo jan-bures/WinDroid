@@ -10,6 +10,25 @@ public final class LabUpgradeTest {
 
     public static void main(String[] args) throws Exception {
         Map<String, String> env = new HashMap<>();
+        for (int[] panel : new int[][]{{1968,2184},{1080,2520}}) {
+            int w = panel[0], h = panel[1];
+            DisplaySession armed = new DisplaySession(true,false,false,true,w,h);
+            armed.configure(env);
+            check(armed.width == w && armed.height == h && !armed.armViewport(1));
+            check((w + "x" + h).equals(env.get("POCKETNT_LAB_BOOT_PANEL")) && env.size() == 2);
+            for (DisplaySession reset : new DisplaySession[]{
+                    new DisplaySession(true,false,false,true),
+                    new DisplaySession(false,false,false,true,w,h),
+                    new DisplaySession(true,true,false,true,w,h),
+                    new DisplaySession(true,false,true,true,w,h),
+                    new DisplaySession(true,false,false,false,w,h),
+                    new DisplaySession(true,false,false,true,1229,2184),
+                    new DisplaySession(true,false,false,true,h,w)}) {
+                armed.configure(env);
+                reset.configure(env);
+                check(!env.containsKey("POCKETNT_LAB_BOOT_PANEL") && reset.width == 1440 && reset.height == 2560);
+            }
+        }
         DisplaySession allowed = new DisplaySession(false, true, false, true);
         check(allowed.samples && allowed.canArm());
         DisplaySession once = new DisplaySession(false, true, true, true);
