@@ -654,8 +654,9 @@ NTSYS(NtUserEnumDisplaySettings) {
     *gp<u32>(dm + 0x48) = 0x7C0020;   // position, bits, width, height, flags, frequency
     *gp<u16>(dm + 0xA6) = 96;         // dmLogPixels
     *gp<u32>(dm + 0xA8) = 32;
-    *gp<u32>(dm + 0xAC) = static_cast<u32>(screen()->width);
-    *gp<u32>(dm + 0xB0) = static_cast<u32>(screen()->height);
+    const auto panel_mode = current_panel_mode();
+    *gp<u32>(dm + 0xAC) = panel_mode.width;
+    *gp<u32>(dm + 0xB0) = panel_mode.height;
     *gp<u32>(dm + 0xB8) = 60;
     return 0;
 }

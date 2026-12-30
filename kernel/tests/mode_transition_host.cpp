@@ -15,9 +15,13 @@ int main() {
     assert(gate.present(1, 1, 1080, 2520, 1080, 2520, true, copy));
     gate.change(100);
     static_assert(kPresentModeChanged == 0xC01E0005);
-    assert(stale_primary(true, 1, gate.ticket(), gate.pending(), gate.confirmed));
-    assert(!stale_primary(false, 1, gate.ticket(), gate.pending(), gate.confirmed));
-    assert(!stale_primary(true, 2, gate.ticket(), gate.pending(), gate.confirmed));
+    auto check = [&](bool manager, int generation, int* object, unsigned now = 101) {
+        return binding.check(manager, gate.expired(now), gate.confirmed, gate.ticket(),
+                             generation, binding.serial.load(), object);
+    };
+    assert(check(true, 1, first.get()) == Transition::Requery);
+    assert(check(false, 1, first.get()) == Transition::Reject);
+    assert(check(true, 2, inner.get()) == Transition::Reject);
     auto request = LayoutChange::for_screen(gate.ticket(), 1968, 2184);
     int notified = 0;
     auto callback = [&](unsigned msg, unsigned wp, unsigned lp) {
@@ -50,11 +54,14 @@ int main() {
     assert(binding.selected.expired());
     assert(bind(good) && !binding.matches(queued, inner.get()));
     assert(gate.pending() && gate.marker == 1); // setter and callback alone cannot commit
-    assert(binding.matches(binding.serial.load(), inner.get()));
+    assert(check(true, 2, inner.get(), 3100) == Transition::Reject);
+    assert(check(false, 2, inner.get()) == Transition::Reject);
+    assert(check(true, 2, first.get()) == Transition::Reject);
+    assert(check(true, 2, inner.get(), 3099) == Transition::Copy);
     assert(gate.present(2, 2, 1968, 2184, 1968, 2184, true, copy));
     assert(gate.marker == 2 && !gate.pending());
     gate.change(300);
-    assert(!stale_primary(true, 1, gate.ticket(), gate.pending(), gate.confirmed));
+    assert(check(true, 1, first.get(), 301) == Transition::Reject);
     assert(!request.deliver(gate.ticket(), callback) && notified == 1);
     assert(!bind(good));
     std::puts("Live primary selection and stale callback controls passed");

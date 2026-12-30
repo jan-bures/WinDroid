@@ -18,7 +18,9 @@ w10m-pack unpack FILE DIR [--at OFFSET --size BYTES] [--threads N] [--memory MB]
     --repair: what Windows has made or changed there goes, and only what is missing is unpacked.
 w10m-pack verify FILE DIR [--at OFFSET --size BYTES] [--threads N]
     Compares the files in a directory with the pack's checksums.
-w10m-pack info FILE [--at OFFSET --size BYTES] [--files]";
+w10m-pack info FILE [--at OFFSET --size BYTES] [--files]
+w10m-pack shell-assets FILE WIDTHxHEIGHT
+    Check indexed ShellChrome filenames only. A match cannot establish UIX compatibility.";
 
 struct Args {
     plain: Vec<String>,
@@ -124,6 +126,11 @@ fn run() -> Result<()> {
             let n = unpack::verify(&a.open(file)?, Path::new(dir), threads)?;
             println!("{n} files are as they should be");
         }
+        ["shell-assets", file, mode] => {
+            let pack = a.open(file)?;
+            shell_assets(&pack.index.entries, mode)?;
+            println!("Indexed ShellChrome pair found for {mode}. Contents and shell reflow remain unverified.");
+        }
         ["info", file] => {
             let p = a.open(file)?;
             println!("id {}, {} entries, {} contents", p.id, p.index.entries.len(), p.index.objects.len());
@@ -156,5 +163,55 @@ fn main() -> ExitCode {
             eprintln!("{e}");
             ExitCode::FAILURE
         }
+    }
+}
+
+// Conservative inventory for this fork's dual-architecture image. Do not
+// load a DLL, substitute resources, or infer permission to switch modes.
+fn shell_assets(entries: &[w10m_pack::index::Entry], mode: &str) -> Result<()> {
+    let valid = |s: &str| {
+        !s.starts_with('0') && s.bytes().all(|b| b.is_ascii_digit()) &&
+            s.parse::<u32>().is_ok_and(|n| (200..=3840).contains(&n))
+    };
+    if !mode.split_once('x').is_some_and(|(w, h)| valid(w) && valid(h)) {
+        return Err("expected WIDTHxHEIGHT with each dimension in 200..3840".into());
+    }
+    for directory in ["System32", "SysArm32"] {
+        let path = format!("c/Windows/{directory}/ShellChromeAssets{mode}.dll");
+        let mut matches = entries.iter().filter(|e| e.path.eq_ignore_ascii_case(&path));
+        let one_file = matches.next().is_some_and(|e| e.size > 0 && matches!(e.content, Content::Object(_)));
+        if !one_file || matches.next().is_some() {
+            return Err(format!("No unique nonempty {directory} ShellChrome asset for {mode}"));
+        }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use w10m_pack::index::Entry;
+
+    #[test]
+    fn shell_asset_inventory_is_exact_and_does_not_infer_fallbacks() {
+        let entry = |dir| Entry {
+            path: format!("c/Windows/{dir}/shellchromeassets1440x2560.DLL"),
+            content: Content::Object(0), size: 1, crc: 0, attributes: 0,
+        };
+        let mut entries = vec![entry("System32"), entry("SysArm32.backup")];
+        assert!(shell_assets(&entries, "1440x2560").is_err());
+        entries[1] = entry("SysArm32");
+        assert!(shell_assets(&entries, "1440x2560").is_ok());
+        for mode in ["1080x2520", "1968x2184", "01440x2560", "0x0", "1440x2560/..", "2560x1440"] {
+            assert!(shell_assets(&entries, mode).is_err());
+        }
+        entries.push(entry("SYSTEM32"));
+        assert!(shell_assets(&entries, "1440x2560").is_err());
+        entries.pop();
+        entries[0].size = 0;
+        assert!(shell_assets(&entries, "1440x2560").is_err());
+        entries[0].size = 1;
+        entries[0].content = Content::Directory;
+        assert!(shell_assets(&entries, "1440x2560").is_err());
     }
 }

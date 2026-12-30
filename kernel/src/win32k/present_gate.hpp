@@ -9,6 +9,7 @@ namespace pn::win32k {
 struct PresentGate {
     using Id = std::uint64_t;
     std::atomic<Id> generation{1};
+    Id reported = 0;  // log a stale-primary status only once per generation
     Id restored = 0, confirmed = 0, marker = 0, started = 0;
     int good_w = 0, good_h = 0, failed_w = 0, failed_h = 0;
 

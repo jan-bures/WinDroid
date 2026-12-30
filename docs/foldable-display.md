@@ -4,7 +4,7 @@ The goal is to reflow the actual Windows shell on both the cover and inner displ
 
 ## Why it is not just a SurfaceView resize
 
-The Android app currently boots the known working 1440×2560 guest mode. The upstream [graphics notes](research/07-graphics.md#11-the-real-mobileui-towards-m6) report missing resolution-specific UIX shell resources at 1080×2400, and later report the same failure at 1080×1920 and 720×1280. The supplied Windows image contains only the 1440×2560 shell resource set. A working `z width height` protocol and `resize_screen` in the kernel are not proof that the Mobile UI compositor can re-create its primary surface or resolve missing resources. Display mode descriptions in `kernel/src/win32k/dxgk.cpp` still use startup dimensions, and scanout rejects mismatched frames.
+The Android app currently boots the known working 1440×2560 guest mode. The upstream [graphics notes](research/07-graphics.md#11-the-real-mobileui-towards-m6) report missing resolution-specific UIX shell resources at 1080×2400, and later report the same failure at 1080×1920 and 720×1280. The supplied Windows image contains only the 1440×2560 shell resource set. A working `z width height` protocol and `resize_screen` in the kernel are not proof that the Mobile UI compositor can re-create its primary surface or resolve missing resources. See the later mode-reporting and primary-selection changes below.
 
 ## First stage: host-side frame and touch lifecycle
 
@@ -98,11 +98,65 @@ virtual 5.2-inch diagonal is preserved. This gives synthetic scale values of
 400%, 300%, 400%, 300% for startup, cover, inner and cover. These are computed
 guest metrics, not measured hardware DPI or proof of available resource packs.
 
-A remaining compositor blocker is that `DwmAsyncNotifyDisplayModeChange` in
-`kernel/src/dcomp/answers.inc` is a generated constant answer. The current
-`NtGdiDdDDISetDisplayMode` validates only the device. Posting WM_DISPLAYCHANGE
-to desktop windows cannot establish that the Mobile compositor recreated its
-primary. Trace mode queries and the first new allocation on an authorized test
-guest before enabling any automatic request. A generation tag is for rejecting
-stale input and does not establish exclusive ownership of shared framebuffer
-memory during a concurrent Android read.
+### What the mode transition actually signals
+
+The phone driver generator (`kernel/tools/phone_answers.py`) lists imports
+that already return a constant or nothing on this Windows edition. That is
+where `DwmAsyncNotifyDisplayModeChange` comes from. Calling this import as
+though it were a registered callback would provide no evidence of a receiver.
+The phone compositor registers without a desktop DWM port. Mobile navigation
+windows are DirectComposition visuals registered by CoreUIComponents, outside
+the desktop HWND tree.
+
+During a pending Mobile transition, an old confirmed primary presented by the
+registered compositor receives [STATUS_GRAPHICS_PRESENT_MODE_CHANGED](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-erref/596a1078-e883-4972-9bbc-49e60bebca55).
+This reply requires a present. It cannot wake an idle compositor. We have no
+guest evidence yet that this build of dwm.exe retries or recreates the chain.
+[SetDisplayMode](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/d3dkmthk/ns-d3dkmthk-_d3dkmt_setdisplaymode)
+selects a matching primary allocation on the device for the one advertised
+mode. Check device ownership, format, pitch, extent, generation and registration
+before accepting the switch. A rebind while a present waits invalidates that
+submission. Startup retains the existing single-mode compatibility path.
+A timeout restores host metrics and retained pixels. It cannot restore a
+process that exits on missing resources.
+
+For desktop windows the owning queue now handles a fit and
+[WM_DISPLAYCHANGE](https://learn.microsoft.com/en-us/windows/win32/gdi/wm-displaychange)
+through sent messages. Superseded work is discarded, including a queued
+notification if the mode changed again while the window was being fitted.
+This does not deliver a Mobile CoreWindow size event.
+
+### Read-only resource check
+
+With an authorized local pack, run from the repository root.
+
+```sh
+cargo run --locked --manifest-path crates/w10m-pack/Cargo.toml -- shell-assets "$PACK" 1440x2560
+cargo run --locked --manifest-path crates/w10m-pack/Cargo.toml -- shell-assets "$PACK" 1080x2520
+cargo run --locked --manifest-path crates/w10m-pack/Cargo.toml -- shell-assets "$PACK" 1968x2184
+```
+
+This checks the pack index checksum and unique nonempty ShellChromeAssets
+file entries in System32 and SysArm32. It does not load code or verify UIX
+contents, signatures or every dependency. The checked pack with SHA-256
+`699642fe3120616318868dd790d2729b856e0faeaf6e6513431a5ec1a80624f9`
+matched only the startup pair among these three. Do not rename resources
+or assume a different aspect ratio can reuse the same Constants.uix.
+
+| Requested pixels | Computed scale | Estimated effective pixels |
+| --- | --- | --- |
+| 1440 × 2560 | 400% | 360 × 640 |
+| 1080 × 2520 | 300% | 360 × 840 |
+| 1968 × 2184 | 400% | 492 × 546 |
+
+Effective dimensions above are calculated before any shell insets. No shell
+bounds have been measured. The request, compositor enumeration, bound primary
+and full present are separate log events. A generation tag cannot establish
+exclusive ownership of shared framebuffer memory during a concurrent Android read.
+
+Only on a disposable authorized guest with compatible resources, compare
+the live `z` request with those events. Withhold the producer first and
+verify timeout without a new marker. Then capture a fresh full frame per
+generation, actual Start tile layout, Calculator bounds and retained result,
+edge taps and unchanged process identity on both transitions. Keep the
+Android trial unavailable until the shell survives this test.

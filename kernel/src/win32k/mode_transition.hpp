@@ -8,10 +8,7 @@ namespace pn::win32k {
 // MS-ERREF. A present that crossed a live desktop mode change gives
 // the compositor a chance to re-query the output and rebuild its chain.
 constexpr std::uint32_t kPresentModeChanged = 0xC01E0005;
-constexpr bool stale_primary(bool compositor, std::uint64_t allocation, std::uint64_t current,
-                             bool pending, std::uint64_t confirmed) {
-    return compositor && pending && allocation == confirmed && allocation != current;
-}
+enum class Transition { Requery, Reject, Copy };
 
 // The virtual panel advertises one mode. SetDisplayMode binds the primary for
 // that mode, it cannot silently change the host's requested dimensions.
@@ -42,6 +39,15 @@ struct PrimaryBinding {
         selected = object;
         serial.fetch_add(1, std::memory_order_release);
         return true;
+    }
+
+    // Called only for a pending Mobile switch, with the lock held.
+    Transition check(bool compositor, bool expired, std::uint64_t confirmed, std::uint64_t current,
+                     std::uint64_t generation, std::uint64_t submission, const Allocation* object) const {
+        if (!compositor || expired) return Transition::Reject;
+        if (generation == confirmed && generation != current) return Transition::Requery;
+        if (generation != current || !matches(submission, object)) return Transition::Reject;
+        return Transition::Copy;
     }
 
     bool matches(std::uint64_t submission, const Allocation* object) const {

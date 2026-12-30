@@ -172,11 +172,17 @@ NTSTATUS flip(const dxgk::Object* allocation, u64 binding, u64 submitted, u64 ge
         // On a live Mobile switch, only the registered compositor's selected
         // primary can confirm a mode. Keep startup and normal flip chains intact.
         if (windows_mobile() && gate.pending()) {
-            const bool compositor = dcomp::window_manager();
-            if (stale_primary(compositor, generation, gate.ticket(), true, gate.confirmed))
+            switch (primary_binding.check(dcomp::window_manager(), gate.expired(now_ms()), gate.confirmed,
+                                          gate.ticket(), generation, binding, allocation)) {
+            case Transition::Requery:
+                if (gate.reported != gate.ticket()) {
+                    gate.reported = gate.ticket();
+                    PN_INFO("[display] present mode changed generation %llu", static_cast<unsigned long long>(gate.reported));
+                }
                 return kPresentModeChanged;
-            if (!compositor || gate.expired(now_ms()) || !primary_binding.matches(binding, allocation))
-                return st::INVALID_PARAMETER;
+            case Transition::Reject: return st::INVALID_PARAMETER;
+            case Transition::Copy: break;
+            }
         }
         const auto previous = gate.marker;
         const Rect bounds{0, 0, w, h};
@@ -288,6 +294,7 @@ NTSYS(NtGdiDdDDISetDisplayMode) {
     // have no scanout allocation (e.g. adapter setup).
     const bool switching = windows_mobile() && gate.pending();
     if (switching && !dcomp::window_manager()) return st::ACCESS_DENIED;
+    if (switching && gate.expired(now_ms())) return st::INVALID_PARAMETER;
     if (primary && primary->memory) {
         const auto& a = primary->what;
         const PrimaryMode mode{primary->generation, primary->size, primary->device,
@@ -339,7 +346,11 @@ NTSYS(NtGdiDdDDIGetDisplayModeList) {
         return st::BUFFER_TOO_SMALL;
     }
     u32* m = gp<u32>(list);
-    const auto mode = current_panel_mode().enumeration();
+    UserGuard guard;
+    const auto mode = PanelMode{static_cast<u32>(screen_w()), static_cast<u32>(screen_h())}.enumeration();
+    if (display().gate.pending() && dcomp::window_manager())
+        PN_INFO("[display] compositor enumerated %ux%u generation %llu", mode[0], mode[1],
+                static_cast<unsigned long long>(display().gate.ticket()));
     std::copy(mode.begin(), mode.end(), m);
     count = kModes;
     return st::SUCCESS;
