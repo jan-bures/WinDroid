@@ -590,3 +590,34 @@ fn android_unpack_progress() {
     assert!(log.contains("e the index is damaged"));
     assert!(!log.contains("unpack_stage="));
 }
+
+#[test]
+fn dock_files_cli_requires_controller_in_the_guest_drive() {
+    use std::process::Command;
+    let temp = Temporary::new("dock-files");
+    let root = temp.0.join("image");
+    let windows = root.join("c/Windows");
+    let exe = windows.join("DockingController/DockingController.exe");
+    for name in [
+        "DockingController/AppxManifest.xml", "DockingController/en-US/DockingController.exe.mui",
+        "System32/MobileProjectionManager.dll", "SysArm32/MobileProjectionManager.dll",
+        "System32/DisplayManager.dll", "SysArm32/DisplayManager.dll", "System32/ShellChromeAPI.dll",
+    ] {
+        let file = windows.join(name);
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        fs::write(file, b"fixture").unwrap();
+    }
+    let tool = || Command::new(env!("CARGO_BIN_EXE_w10m-pack"));
+    for present in [false, true] {
+        if present { fs::write(&exe, b"fixture").unwrap(); }
+        let pack = temp.0.join(format!("{present}.w10p"));
+        let creation = tool().arg("pack").arg(&root).arg(&pack).args(["--codec", "lzma", "--threads", "1"]).output().unwrap();
+        assert!(creation.status.success());
+        let before = fs::read(&pack).unwrap();
+        let report = tool().arg("dock-files").arg(&pack).output().unwrap();
+        let text = String::from_utf8(report.stdout).unwrap();
+        assert_eq!(report.status.success(), present, "{text}");
+        assert!(text.contains(if present { "remain unverified" } else { "missing c/Windows/DockingController/DockingController.exe" }));
+        assert_eq!(fs::read(pack).unwrap(), before);
+    }
+}

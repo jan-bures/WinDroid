@@ -215,6 +215,98 @@ output reads, investigate the swap-chain recreation caller. If target
 buffers reach bindmiss, check ownership, format, pitch and generation.
 Only a target commit with changed guest layout can pass.
 
+## Can Continuum serve the inner screen?
+
+**Decision for this pack.** Keep working on one live internal panel for both
+postures. Consider a separate external desktop only as an optional future
+presentation. It cannot remove the cover bars and does not give the inner
+screen a touch-first phone shell.
+
+[Microsoft's Continuum design](https://learn.microsoft.com/windows-hardware/design/device-experiences/continuum-phone)
+keeps the phone active and gives a second display its own desktop Start
+menu. The user cannot drag windows between them. External pen and touch
+are unsupported in that specification. A touchpad on the phone or a mouse
+drives the external pointer. Mapping touch to mouse would lose direct
+touch semantics. The [UWP developer guidance](https://blogs.windows.com/windowsdeveloper/2015/12/07/optimizing-apps-for-continuum-for-phone/)
+describes SizeChanged, different interaction modes, apps that opt out and
+single-instance behavior with exceptions for deliberate multi-view apps.
+Launching an app on the external screen does not establish that an existing
+view and unsaved state will return to the phone.
+
+### Read-only checks on the authorized build 15254 pack
+
+Run locally against an already authorized pack, without extracting or
+uploading it. The command reads the index. It checks seven expected
+paths for this particular layout and requires one nonempty file per path.
+It does not parse arbitrary manifests, verify code or change any settings.
+
+```sh
+cargo run --locked --manifest-path crates/w10m-pack/Cargo.toml --bin w10m-pack -- dock-files "$PACK"
+```
+
+On SHA-256 `699642fe3120616318868dd790d2729b856e0faeaf6e6513431a5ec1a80624f9`
+six paths matched. The command exited 1 for missing
+`c/Windows/DockingController/DockingController.exe`. A separate read of
+the package manifest confirmed that exact relative executable for
+Windows.DockingController. A shortcut, localized .mui and icons remain.
+The indexed MobileProjectionManager and DisplayManager DLLs exist in
+both system directories. The native MobileProjectionManager imports
+ShellComponents_DoProjectionTask from ShellChromeAPI, which exports it.
+This proves parts of the projection stack survived. It does not establish
+a working dock controller or rule out every automatic docking path.
+The pack index cannot describe later user changes to an installed drive.
+
+The full image profile selects DOCKING. The core profile drops
+Microsoft.Shell.Docking* and Microsoft.MS_DOCKING.*. The upstream
+[image analysis](research/01-image.md) lists 39.8 MiB removed for
+Continuum. Changing a recipe cannot restore missing files in an installed
+image. Do not transplant an executable, force registration or toggle a
+feature flag to stand in for missing components.
+
+The emulator independently blocks this route. In dxgk.cpp,
+GetDisplayConfigBufferSizes and QueryDisplayConfig describe one internal
+path, one source and one target. The two mode records describe the same
+path. In misc.cpp, EnumDisplayMonitors emits one monitor. The scanout,
+present gate and panel input share one display. Lab21 replaced its handle
+and still had only one output.
+
+### Reversible experiment order
+
+1. Keep Lab22's existing manual control and stock boot unchanged. If only
+   stock sources return, compare selected-object matches with shared opens
+   and releases before changing primary selection. For a successful target,
+   require the actual full commit and compare guest window, visible and
+   XAML root bounds before and after it. A host viewport or a DPI change
+   alone cannot pass. Keep the last confirmed frame until a complete
+   replacement arrives. Cancel old contacts and map new input only to the
+   committed generation.
+2. The included W10M.Calculator (Calculator+) is the upstream project's
+   own ARM64 XAML app. Its source offers a lawful observation point for a
+   later opt-in test without modifying Microsoft code. In apps/common/app.hpp
+   fit() reads window and visible bounds. In apps/calculator/main.cpp the
+   root SizeChanged handler compares width with height. Only a wider root
+   shows history alongside standard keys. Both raw Fold panels are portrait.
+   Check actual content dimensions after insets, key positions and retained
+   arithmetic state rather than requiring history on the right. Independently
+   check Start, navigation and an authorized third-party app. Calculator+
+   cannot establish Microsoft Calculator or shell behavior.
+3. For a future dual-output experiment require a lawfully complete image,
+   a supported dock activation path and an independent second source, target,
+   monitor, mode list, presentation queue and input focus. First verify two
+   simultaneous, distinct live frames. A clone, a renamed monitor or two
+   references to one allocation fail. Verify external Start and the original
+   internal Start separately. On disconnect, retire only external input and
+   surfaces and require a fresh internal frame and restored app state.
+   Keep this disabled without those prerequisites.
+4. Final phone-mode acceptance requires cover → inner → cover, using the
+   available parent after insets at every step. Check all four edges,
+   uncropped controls, preserved circles and text proportions, distinct
+   guest layouts, touch accuracy, no unused bands and no Windows restart.
+   Full 1080×2520 and 1968×2184 at 400% would give 270×630 and 492×546
+   effective pixels before insets. At 300% the cover would give 360×840.
+   These are design calculations, not verified scale settings. A scale
+   that needs a restart cannot be used as the live fold mechanism.
+
 ## Why it is not just a SurfaceView resize
 
 The Android app currently boots the known working 1440×2560 guest mode. The upstream [graphics notes](research/07-graphics.md#11-the-real-mobileui-towards-m6) report missing resolution-specific UIX shell resources at 1080×2400, and later report the same failure at 1080×1920 and 720×1280. The supplied Windows image contains only the 1440×2560 shell resource set. A working `z width height` protocol and `resize_screen` in the kernel are not proof that the Mobile UI compositor can re-create its primary surface or resolve missing resources. See the later mode-reporting and primary-selection changes below.
