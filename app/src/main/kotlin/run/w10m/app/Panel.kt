@@ -41,6 +41,8 @@ class Panel(activity: Activity, private val session: Session, private val import
     private val second = look.button(Look.Kind.TONAL)
     private val third = look.button(Look.Kind.PLAIN)
 
+    private val actions = listOf(first, second, third)
+
     init {
         background = look.page()
         isFillViewport = true
@@ -60,11 +62,19 @@ class Panel(activity: Activity, private val session: Session, private val import
             line(hint, 12)
             line(detail, 20)
             addView(View(activity), LinearLayout.LayoutParams(1, dp(28)))
-            // Not as wide as a tablet.
-            val width = minOf(dp(320), resources.displayMetrics.widthPixels - dp(64))
-            for (b in listOf(first, second, third)) addView(b, LinearLayout.LayoutParams(width, WRAP_CONTENT).apply { topMargin = dp(10) })
+            for (b in actions) addView(b, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(10) })
         }
         addView(body)
+    }
+
+    // The Activity survives a fold. Measure against this window, including its actual padding.
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val body = getChildAt(0)
+        val available = MeasureSpec.getSize(widthMeasureSpec) - paddingLeft - paddingRight - body.paddingLeft - body.paddingRight
+        val width = if (MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.UNSPECIFIED) look.dp(320)
+                    else available.coerceIn(0, look.dp(320))
+        for (button in actions) button.layoutParams.width = width
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
     }
 
     private fun write(view: TextView, text: CharSequence?) {
