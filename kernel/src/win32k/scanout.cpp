@@ -151,28 +151,32 @@ FlipStats& flip_stats() {
 }  // namespace
 
 bool flip(const u8* pixels, u32 pitch, i32 w, i32 h, const std::vector<Rect>& parts, bool rgba, u32 count) {
-    if (w != screen_w() || h != screen_h()) {
-        PN_INFO("[display] a picture of %dx%d for a screen of %dx%d", w, h, screen_w(), screen_h());
-        return false;
-    }
-    u32* to = frame_buffer();
-    u64 started = flip_stats().on ? interrupt_time_100ns() : 0, changed = 0;
+    u64 started = 0, changed = 0;
     Rect all;
-    for (Rect r : parts) {
-        r = intersect(r, Rect{0, 0, w, h});
-        if (r.empty()) continue;
-        all = unite(all, r);
-        changed += u64(r.right - r.left) * u64(r.bottom - r.top);
-        for (i32 y = r.top; y < r.bottom; ++y) {
-            const u32* in = reinterpret_cast<const u32*>(pixels + u64(y) * pitch);
-            u32* out = to + size_t(y) * size_t(w);
-            if (!rgba) std::copy(in + r.left, in + r.right, out + r.left);
-            else
-                for (i32 x = r.left; x < r.right; ++x) out[x] = (in[x] & 0xFF00FF00) | (in[x] >> 16 & 0xFF) | (in[x] & 0xFF) << 16;
-        }
-    }
     {
+        // The host can change the screen dimensions and row stride under this same lock.
+        // Validate, copy and publish dirty regions as one operation so an old-sized
+        // present cannot write into a newly arranged framebuffer.
         UserGuard g;
+        if (w != screen_w() || h != screen_h()) {
+            PN_INFO("[display] a picture of %dx%d for a screen of %dx%d", w, h, screen_w(), screen_h());
+            return false;
+        }
+        u32* to = frame_buffer();
+        started = flip_stats().on ? interrupt_time_100ns() : 0;
+        for (Rect r : parts) {
+            r = intersect(r, Rect{0, 0, w, h});
+            if (r.empty()) continue;
+            all = unite(all, r);
+            changed += u64(r.right - r.left) * u64(r.bottom - r.top);
+            for (i32 y = r.top; y < r.bottom; ++y) {
+                const u32* in = reinterpret_cast<const u32*>(pixels + u64(y) * pitch);
+                u32* out = to + size_t(y) * size_t(w);
+                if (!rgba) std::copy(in + r.left, in + r.right, out + r.left);
+                else
+                    for (i32 x = r.left; x < r.right; ++x) out[x] = (in[x] & 0xFF00FF00) | (in[x] >> 16 & 0xFF) | (in[x] & 0xFF) << 16;
+            }
+        }
         display().dirty = unite(display().dirty, all);
         ++display().flips;
     }
