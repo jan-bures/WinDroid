@@ -261,7 +261,9 @@ class Session private constructor(private val context: Context) : Link.Listener 
         }, "copy").start()
     }
 
-    fun start() {
+    fun start() = start(false)
+
+    private fun start(trialRestart: Boolean) {
         val mine = ++round
         windows.unfit()?.let { return become(State.Failed(it)) }
         if (!windows.packed) {
@@ -296,7 +298,7 @@ class Session private constructor(private val context: Context) : Link.Listener 
                     // started for ever when the drive is put back each time.
                     val took = SystemClock.elapsedRealtime() - began
                     restarts.indices.forEach { restarts[it] += took }
-                    startKernel()
+                    startKernel(trialRestart)
                 }
             } catch (e: Exception) {
                 Log.i(TAG, "unpack", e)
@@ -306,20 +308,21 @@ class Session private constructor(private val context: Context) : Link.Listener 
         }, "unpack").start()
     }
 
-    private fun startKernel() {
+    private fun startKernel(trialRestart: Boolean) {
+        val trial = trialRestart && windows.readScaleRange && !settingUp && windows.setupComplete()
         val mine = round
         kernelStartedMs = SystemClock.elapsedRealtime()
         become(State.Starting)
         val prefix = if (BuildConfig.DISPLAY_PROBE) context.packageName else "w10m"
         val socket = "$prefix.${android.os.Process.myPid()}.${System.nanoTime()}"
         val p = try {
-            windows.startKernel(socket, WIDTH, HEIGHT)
+            windows.startKernel(socket, WIDTH, HEIGHT, trial)
         } catch (e: java.io.IOException) {
             return fail("$e")
         }
         process = p
         val sound = Sound(context) { h -> visible.also { if (it) onSoundHint(h) } }.also { this.sound = it }
-        link = Link(socket, WIDTH, HEIGHT, this, sound).also { l ->
+        link = Link(socket, WIDTH, HEIGHT, this, sound, trial).also { l ->
             device = Device(context, main, l::tell).apply { seen(visible); start() }
             camera.begin(l::tell)
             wifi.begin(l::tell)
@@ -442,10 +445,10 @@ class Session private constructor(private val context: Context) : Link.Listener 
 
     override fun onGone() = camera.gone()
 
-    override fun onEnded(restart: Boolean) {
+    override fun onEnded(sender: Link, restart: Boolean, trialRestart: Boolean) {
         val mine = round
         main.post {
-            if (round != mine) return@post
+            if (round != mine || sender !== link) return@post
             // Whatever the reason: who turns it off does not want it again.
             if (!restart || state == State.Closing) return@post stop(true)
             // As a phone does when a process ends that Windows cannot do without. The service stays: while the app is
@@ -463,7 +466,7 @@ class Session private constructor(private val context: Context) : Link.Listener 
             end(true)
             // A page of ours would be gone before it can be read: the first picture of Windows comes at once.
             Toast.makeText(context, R.string.starting_again, Toast.LENGTH_LONG).show()
-            start()
+            start(trialRestart)
         }
     }
 

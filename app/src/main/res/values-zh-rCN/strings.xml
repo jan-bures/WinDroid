@@ -194,6 +194,10 @@
     <string name="scale_mark">记录显示检查点</string>
     <string name="scale_range">响应显示缩放范围查询</string>
     <string name="scale_range_about">默认关闭。下次启动 Windows 时生效。仅报告可用档位，不更改缩放比例。</string>
-    <string name="scale_instructions">记录检查点，再打开 Windows 设置 → 系统 → 显示。只观察滑块，不移动或应用更改。再次记录检查点，并在日志 → 内核 → 复制中查找 range 或 rangefail。</string>
-    <string name="scale_sent">已请求检查点。请到日志 → 内核 → 复制查看 mark 和 copies。</string>
+    <string name="scale_instructions" formatted="false">启动前启用缩放范围查询。完成设置后保存工作并记录检查点。仅在默认屏幕上启用试验。先在日志 → 内核 → 复制中确认 arm 1 1，再打开 Windows 显示设置。</string>
+    <string name="scale_arm" formatted="false">允许一次缩放更改</string>
+    <string name="scale_disarm" formatted="false">取消缩放试验</string>
+    <string name="scale_warning" formatted="false">在三分钟内允许 Windows 设置从 400% 向左调低一档。仅在此临时系统中向左移动一档并应用。即使失败，Windows 也可能重启。本次缩放只持续一次启动。正常关闭并重新启动 Windows 可恢复 400%。</string>
+    <string name="scale_active" formatted="false">已请求单次启动试验。请在日志 → 内核 → 复制中检查实际缩放。正常关闭并重新启动 Windows 可恢复 400%。</string>
+    <string name="scale_sent" formatted="false">请求已发送。请到日志 → 内核 → 复制中确认。</string>
 </resources>

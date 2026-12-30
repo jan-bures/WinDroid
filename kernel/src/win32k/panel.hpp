@@ -5,6 +5,8 @@
 
 namespace pn::win32k {
 
+bool scale_range_enabled();
+bool scale_trial_active();
 Panel panel();
 
 // The names of the monitor behind it, the same wherever they are asked for (nt/pnp.cpp lists the interface).

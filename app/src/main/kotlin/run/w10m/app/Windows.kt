@@ -159,6 +159,8 @@ class Windows(private val context: Context) {
         return System.currentTimeMillis() - since in 0..INSTALLING
     }
 
+    fun setupComplete() = firstStart() == FirstStart.DONE && File(drive, "Windows/System32/config/POCKETNT.APPS").isFile
+
     /** The kernel announces the sound device at a start of Windows, and only when all apps are there: not in the first one. */
     fun soundComesLater() = File(drive, "Windows/System32/pntspeaker.dll").isFile && File(drive, "Windows/System32/config/POCKETNT.APPS").isFile
 
@@ -454,7 +456,7 @@ class Windows(private val context: Context) {
     }
 
     /** Boots the phone. The kernel serves its screen on the abstract socket `socket`; see [Link]. */
-    fun startKernel(socket: String, width: Int, height: Int): Process {
+    fun startKernel(socket: String, width: Int, height: Int, trial: Boolean): Process {
         syncOverlay()
         kernelLog.renameTo(File(context.filesDir, "kernel.last.log")) // what a restart was for
         started = System.currentTimeMillis()
@@ -467,6 +469,8 @@ class Windows(private val context: Context) {
             if (BuildConfig.DISPLAY_PROBE) environment()["POCKETNT_DISPLAY_PROBE"] = "1"
             if (readScaleRange) environment()["POCKETNT_READ_SCALE_RANGE"] = "1"
             else environment().remove("POCKETNT_READ_SCALE_RANGE")
+            if (trial && readScaleRange) environment()["POCKETNT_TRIAL_STEP"] = "-1"
+            else environment().remove("POCKETNT_TRIAL_STEP")
             environment()["TMPDIR"] = context.cacheDir.path
             environment()["POCKETNT_SCREEN_SIZE"] = "${width}x$height"
             environment()["POCKETNT_LOG_LIMIT"] = "4000000"

@@ -1,6 +1,6 @@
 #pragma once
 #include <cstddef>
-#include "panel_metrics.hpp"
+#include "scale_trial.hpp"
 
 namespace pn::win32k::panel_detail {
 
@@ -13,9 +13,8 @@ struct ScaleOffsets {
 static_assert(sizeof(ScaleOffsets) == 12);
 
 inline ScaleOffsets offsets(const Details& d) {
-    // WinDroid has no user override. NtGdiGetCurrentDpiInfo also reports
-    // current == suggested. Use the full panel range before UI filtering.
-    return {-static_cast<std::int32_t>(d.step), 0, static_cast<std::int32_t>(d.last - d.step)};
+    // Effective scale differs from the suggestion only in a single trial session.
+    return {-static_cast<std::int32_t>(d.step), d.scale == kScales[d.step] ? 0 : -1, static_cast<std::int32_t>(d.last - d.step)};
 }
 
 struct SourceScaleQuery {
@@ -28,13 +27,13 @@ static_assert(offsetof(SourceScaleQuery, result) == 20);
 
 enum class ScaleRead : unsigned { Ok, Disabled, WrongSize, WrongAdapter, WrongSource, NoPanel, BadBuffer };
 
-inline ScaleRead read_source_scale(SourceScaleQuery& q, bool enabled, u32 low, u32 high, PanelMode mode) {
+inline ScaleRead read_source_scale(SourceScaleQuery& q, bool enabled, u32 low, u32 high, PanelMode mode, bool trial = false) {
     if (!enabled) return ScaleRead::Disabled;
     if (q.type != kGetSourceScale || q.size != sizeof(q)) return ScaleRead::WrongSize;
     if (q.low != low || q.high != high) return ScaleRead::WrongAdapter;
     if (q.source != 0) return ScaleRead::WrongSource;
     if (!mode.width || !mode.height) return ScaleRead::NoPanel;
-    q.result = offsets(metrics(mode));
+    q.result = offsets(effective(mode, trial));
     return ScaleRead::Ok;
 }
 }  // namespace pn::win32k::panel_detail

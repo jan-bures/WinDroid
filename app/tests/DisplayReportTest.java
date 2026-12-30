@@ -2,7 +2,23 @@ package run.w10m.app;
 
 public class DisplayReportTest {
     public static void main(String[] args) {
+        // Delayed or duplicated session messages, crashes and ordinary exits must all boot at default.
+        ScaleRestart lab = new ScaleRestart(false);
+        if (lab.arm(true) || lab.end("x 1 scale=-1")) throw new AssertionError();
+        for (String line : new String[]{"x 1", "x 0", "x 1 scale=-2", "x 1 scale=-1 ", "x 0 scale=-1"}) {
+            ScaleRestart trial = new ScaleRestart(true);
+            if (!trial.arm(true) || trial.end(line) || trial.end("x 1 scale=-1")) throw new AssertionError(line);
+        }
+        ScaleRestart trial = new ScaleRestart(true);
+        if (!trial.arm(true) || !trial.end("x 1 scale=-1") || trial.end("x 1 scale=-1") || trial.arm(true))
+            throw new AssertionError();
+        ScaleRestart cancelled = new ScaleRestart(true);
+        if (!cancelled.arm(true) || !cancelled.arm(false) || cancelled.end("x 1 scale=-1")) throw new AssertionError();
+        if (new ScaleRestart(true).end("x 1 scale=-1")) throw new AssertionError();
         String prefix = "<77>   23.456 [panel] 23456 77 1 ";
+        String changes = DisplayReport.samples(prefix + "arm 1 1\n" + prefix + "request -4 24 -1 0 0\n");
+        if (!changes.contains("arm 1 1") || !changes.contains("request -4 24 -1 0 0")) throw new AssertionError();
+        if (!DisplayReport.samples(prefix + "request -4 24 -1 0\n").isEmpty()) throw new AssertionError();
         String sample = "full 1440 2560 5760 1 1";
         String line = prefix + sample + "\n";
         String bad = "private file\n" + prefix + "full 1 2 3 4\n" + prefix + "unknown 123\n"

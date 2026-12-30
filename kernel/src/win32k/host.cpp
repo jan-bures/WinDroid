@@ -11,7 +11,7 @@
 //                     p <text>                               the clipboard's text (\n, \\ escaped)
 //                     a 1                                    a program records: the microphone is needed
 //                     s <verb> <path or address>             Android is to open or share a file
-//                     x <restart>                            the session has ended
+//                     x <restart> [scale=-1]                 only an armed guest reboot can carry a scale step
 //   from it:          input lines (input.cpp), and
 //                     r<TAB>program<TAB>argument...          starts a program
 //                     X                                      Windows is to shut down, without asking the user
@@ -641,7 +641,8 @@ bool signalled(const char16_t* event) {
             display().said = 0;
         }
         if (u32 how = display().ending) {
-            say(numbers('x', {how == 2}));
+            if (how == 3) say("x 1 scale=-1");
+            else say(numbers('x', {how == 2}));
             if (path) write_bmp(path);
             ke::end_all();
             _exit(0);
@@ -751,6 +752,19 @@ void shut_down() {
 
 void take_line(const std::string& line, Client* from = nullptr) {
     if (line.empty()) return;
+    if (line == "?scale-arm" || line == "?scale-cancel") {
+        if (!from || !display_probe_enabled()) return;
+        UserGuard guard;
+        auto& d = display();
+        const auto t = display_probe_ms();
+        bool armed = false;
+        if (line == "?scale-cancel") d.scale_trial.cancel();
+        else if (scale_range_enabled() && !scale_trial_active() && !d.ending &&
+                 d.gate.confirmed == d.gate.ticket() && panel_detail::trial_panel(current_panel_mode()))
+            armed = d.scale_trial.arm(t);
+        PN_INFO("[panel] %lld %d 0 arm %d %d", t, int(getpid()), int(line == "?scale-arm"), int(armed));
+        return;
+    }
     if (line == "?panel") {
         if (!from || !display_probe_enabled()) return;
         UserGuard guard;
@@ -759,7 +773,7 @@ void take_line(const std::string& line, Client* from = nullptr) {
         if (!sample.mark()) return;
         const auto t = display_probe_ms();
         const auto w = screen_w(), h = screen_h();
-        const auto scale = panel_detail::metrics({static_cast<u32>(w), static_cast<u32>(h)}).scale;
+        const auto scale = panel_detail::effective({static_cast<u32>(w), static_cast<u32>(h)}, scale_trial_active()).scale;
         // Host snapshots get role 0. The last producer can be absent or stale.
         PN_INFO("[panel] %lld %d 0 mark %u %d %d %u %llu", t, int(getpid()), sample.checkpoints, int(w), int(h),
                 scale, static_cast<unsigned long long>(d.gate.ticket()));
@@ -984,9 +998,11 @@ bool tell_display(const std::string& text) {
     return true;
 }
 
-bool end_session(bool restart) {
+bool end_session(bool restart, bool deliberate) {
     u32 none = 0;
-    const bool first = display().ending.compare_exchange_strong(none, restart ? 2 : 1);
+    const bool trial = restart && deliberate && scale_range_enabled() && !scale_trial_active() &&
+                       display().scale_trial.take(true, display_probe_ms());
+    const bool first = display().ending.compare_exchange_strong(none, trial ? 3 : restart ? 2 : 1);
     display().ev.notify_all();
     return first;
 }

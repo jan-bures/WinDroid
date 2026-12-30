@@ -337,3 +337,73 @@ starts new copy counts. With the same identity and generation, a higher full
 count demonstrates fresh full submissions after startup. A marker alone
 never increments the counts. A fresh frame still cannot prove effective
 layout. That requires actual changed guest bounds and state preservation.
+
+### One-reboot scale trial
+
+The Scale Probe at `780842e` populated the original phone slider. The
+Settings broker queried `range 32 -9 0 1`. Dragging one step left moved
+the thumb from x592 to x320 on the cover. Cancel and reopening restored
+x592. No numeric tooltip was captured. The same presenter made 121 more
+full and 60 more partial submissions between checkpoints 3 and 4. Neither
+panel dimensions, scale nor generation changed. This verifies staging and
+cancellation only.
+
+The phone's internal display handler has a commit path for a changed step.
+It submits a 24-byte source request (type −4, signed step relative to
+suggested), then can request shutdown even if that operation failed. The
+[stock Lumia procedure](https://www.windowscentral.com/enable-four-columns-start-screen-lumia-950)
+also requires a reboot. A separate Start tile setting would confound the
+layout comparison. Leave it unchanged.
+
+**Scope.** WinDroid Scale Trial (`io.github.janbures.scaletrial`) has a
+fresh sandbox and a disposable test signature. Neither Lab nor the installed
+Scale Probe can receive this APK as an update. Keep both intact. Require
+5.5 GiB usable before installation and 5 GiB after. Use the normal authorized
+image flow. The user handles all setup decisions.
+
+This diagnostic implements a volatile next-boot preference. It never writes
+a persistent guest override. A confirmed 1440×2560 session with the range
+read enabled can be armed for three minutes after setup. The original
+Settings or Settings Broker may request −1 (350%) for source 0 of the active
+adapter. Offset 0 cancels the preference. No other offset is accepted. A
+successful change gives Windows three minutes to request an orderly reboot.
+Only that reboot transfers the step to the next session. Android also
+checks the originating session link, local opt-in and completed setup.
+Cold launch, recovery restart and any further reboot use the 400% default.
+An active trial cannot arm a second one. This is a diagnostic restriction,
+not an implementation of arbitrary Windows scale persistence.
+
+**Native acceptance.**
+
+1. Enable range queries before boot. Finish setup, save work and return to
+   Start. Capture Start and a fixed Calculator view, including app bounds
+   and controls. Check the initial panel, presenter and a full copy. The
+   initial checkpoint should show 1440×2560 at 400%.
+2. In Android Scale Trial settings confirm **Arm one scale change**. Check
+   the latest `arm 1 1` in Logs → Kernel → Copy. An old row, missing row or
+   `arm 1 0` is insufficient. Disarm and stop if anything is unclear.
+3. In this guest only, use Windows Settings → System → Display. From the
+   known default move exactly one detent left. If a value appears require
+   350%. Stop on unexpected UI. With a controlled guest restart authorized,
+   use Apply and the original Windows restart confirmation. Do not force
+   restart if Windows does not request one. Disarm if abandoning the trial.
+4. Check Previous for `request -4 24 -1 0 0`. Fields are type, size,
+   offset, decision and unsigned NTSTATUS. Decision 0 means accepted,
+   1 closed, 2 malformed or unsupported, 3 adapter, 4 source, 5 panel,
+   6 offset, 7 caller, 8 inaccessible buffer. A restart alone proves
+   nothing about acceptance.
+5. Require a fresh Windows session. Check Kernel for `panel 1440 2560
+   350 400`, a 350% checkpoint and a full successful 1440×2560 submission
+   by the new compositor. Check `range 32 -9 -1 1` on reopening Display.
+   An aware effective DPI query should read 336 instead of 384. Compare
+   actual Start and Calculator layouts and edge input at the same Android
+   viewport. The 411.43×731.43 effective extent before insets is a prediction.
+6. Shut down Windows normally, then start it again. Verify 400%, offset
+   zero and restored layout. On failure preserve the diagnostic reports
+   before restarting. Never use Lab as the recovery target.
+
+Generation counters restart with the guest. Never interpret a new compositor
+after boot as a live mode change. Changing effective density at 9:16 cannot
+fill both Fold aspects. A same-session solution still requires a supported
+display notification, compatible UIX family, re-enumeration and rebinding,
+a new-sized full present and retained shell and app state.

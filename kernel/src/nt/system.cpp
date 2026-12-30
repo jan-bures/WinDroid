@@ -920,7 +920,7 @@ NTSYS(NtIsUILanguageComitted) { return st::SUCCESS; }
 // NtShutdownSystem(action): halt 0, reboot 1, power off 2. Whoever calls has asked the programs before.
 NTSYS(NtShutdownSystem) {
     PN_INFO("[system] shutting down (%u)", c.arg32(0));
-    win32k::end_session(c.arg32(0) == 1);
+    win32k::end_session(c.arg32(0) == 1, true);
     return st::SUCCESS;
 }
 

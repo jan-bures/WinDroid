@@ -67,7 +67,76 @@ static void scale_query() {
     assert(read_source_scale(q, true, 0x9A5F, 0, startup) == ScaleRead::Ok);
 }
 
+static void scale_trial() {
+    using namespace pn::win32k::panel_detail;
+    constexpr PanelMode mode{1440, 2560};
+    constexpr SetSourceScale down{-4, 24, 0x9A5E, 0, 0, -1};
+    ScaleTrial trial;
+    const auto submit = [&](SetSourceScale packet, unsigned role = 5, PanelMode screen = PanelMode{1440, 2560}) {
+        return trial.request(packet, role, down.low, down.high, screen, 200);
+    };
+    assert(submit(down) == SetResult::Closed);
+    assert(trial.arm(100) && !trial.arm(101));
+    assert(submit(down, 0) == SetResult::Caller);
+    assert(submit(down, 5, {1080, 2520}) == SetResult::Panel);
+    assert(submit(down, 4, {1968, 2184}) == SetResult::Panel);
+    auto q = down;
+    q.type = -3;
+    assert(submit(q) == SetResult::Packet);
+    for (unsigned size : {0u, 20u, 23u, 25u, 32u, UINT32_MAX}) {
+        q = down;
+        q.size = size;
+        assert(submit(q) == SetResult::Packet);
+    }
+    q = down;
+    ++q.low;
+    assert(submit(q) == SetResult::Adapter);
+    q = down;
+    ++q.high;
+    assert(submit(q) == SetResult::Adapter);
+    q = down;
+    ++q.source;
+    assert(submit(q) == SetResult::Source);
+    for (int step : {INT32_MIN, -9, -2, 1, 2, INT32_MAX}) {
+        q = down;
+        q.offset = step;
+        assert(submit(q) == SetResult::Offset);
+    }
+    assert(!trial.take(true, 201));  // no rejected packet can trigger an override
+    assert(trial.arm(100) && submit(down) == SetResult::Ok);
+    assert(submit(down) == SetResult::Closed && !trial.arm(300));
+    assert(!trial.take(false, 301) && !trial.take(true, 302));  // crash, then a stale reboot
+    assert(trial.arm(100) && submit(down) == SetResult::Ok);
+    trial.cancel();
+    assert(!trial.take(true, 300));
+    assert(trial.arm(100) && submit(down) == SetResult::Ok);
+    q = down;
+    q.offset = 0;
+    assert(submit(q) == SetResult::Ok && !trial.take(true, 300));
+    assert(trial.arm(100));
+    assert(trial.request(down, 5, down.low, 0, mode, 100 + trial.window) == SetResult::Closed);
+    assert(!trial.take(true, 200 + trial.window));
+    assert(trial.arm(100) && submit(down) == SetResult::Ok);
+    assert(!trial.take(true, 200 + trial.window));
+    assert(trial.arm(100) && submit(down, 4) == SetResult::Ok);
+    const auto initial = effective(mode, false);
+    assert(initial.scale == 400 && offsets(initial).current == 0);
+    const bool once = trial.take(true, 301);
+    assert(once && !trial.take(true, 302));
+    const auto changed = effective(mode, once);
+    assert(changed.scale == 350 && changed.scale * 96 / 100 == 336 && kScales[changed.step] == 400);
+    assert(changed.width_mm == initial.width_mm && changed.height_mm == initial.height_mm);
+    assert(changed.dpi[0] == initial.dpi[0] && changed.dpi[1] == initial.dpi[1]);
+    SourceScaleQuery read{-3, 32, down.low, 0, 0, {}};
+    assert(read_source_scale(read, true, down.low, 0, mode, once) == ScaleRead::Ok);
+    assert(read.result.minimum == -9 && read.result.current == -1 && read.result.maximum == 1);
+    assert(effective({1080, 2520}, once).scale == 300);
+    assert(effective(mode, false).scale == 400);
+    assert(read_source_scale(read, true, down.low, 0, mode, false) == ScaleRead::Ok && !read.result.current);
+}
+
 int main() {
+    scale_trial();
     scale_query();
     using pn::win32k::panel_detail::metrics;
     const auto initial = metrics({1440, 2560});

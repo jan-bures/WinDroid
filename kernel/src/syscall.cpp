@@ -160,8 +160,6 @@ void dispatch_syscall(u32 ssn, Call& c) {
         r = status ? st::NOT_IMPLEMENTED : 0;
         if (display_probe_enabled()) {
             // The stock refusal stands. Never dereference an unimplemented call's arguments.
-            if (std::strcmp(name, "NtUserDisplayConfigSetDeviceInfo") == 0)
-                PN_DISPLAY_SAMPLE(12, "setdevice %u", static_cast<unsigned>(r));
             if (std::strcmp(name, "NtUserSetDisplayConfig") == 0)
                 PN_DISPLAY_SAMPLE(12, "setconfig %u", static_cast<unsigned>(r));
         }

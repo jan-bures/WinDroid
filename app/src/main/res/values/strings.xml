@@ -195,6 +195,10 @@
     <string name="scale_mark">Record display checkpoint</string>
     <string name="scale_range">Answer display scale range queries</string>
     <string name="scale_range_about">Off by default. Takes effect on the next Windows start. Reports available steps without changing scale.</string>
-    <string name="scale_instructions">Record a checkpoint, then open Windows Settings → System → Display. Observe the slider without moving it. Do not apply changes. Record another checkpoint and check Logs → Kernel → Copy for range or rangefail.</string>
-    <string name="scale_sent">Checkpoint requested. Verify mark and copies in Logs → Kernel → Copy.</string>
+    <string name="scale_instructions" formatted="false">Enable range queries before boot. After setup, save your work and record a checkpoint. Arm only on the default panel. Confirm arm 1 1 in Logs → Kernel → Copy before using Windows Display settings.</string>
+    <string name="scale_arm" formatted="false">Arm one scale change</string>
+    <string name="scale_disarm" formatted="false">Disarm scale change</string>
+    <string name="scale_warning" formatted="false">For three minutes, allow the Windows Settings broker to request one step down from 400%. Move left one step and use Apply only in this disposable guest. Windows may restart even on failure. The scale lasts one boot. Stop and start Windows normally to return to 400%.</string>
+    <string name="scale_active" formatted="false">One-boot trial requested. Check the actual scale in Logs → Kernel → Copy. Shut down Windows normally and start it again to restore 400%.</string>
+    <string name="scale_sent" formatted="false">Request sent. Check Logs → Kernel → Copy for confirmation.</string>
 </resources>

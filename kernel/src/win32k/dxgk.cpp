@@ -348,6 +348,37 @@ static void describe_adapters(u64 p, bool gpu) {
     }
 }
 
+// A session-scoped experiment. The current panel never changes under running clients.
+NTSYS(NtUserDisplayConfigSetDeviceInfo) {
+    using namespace panel_detail;
+    if (!display_probe_enabled() || !windows_mobile()) return st::NOT_IMPLEMENTED;
+    SetSourceScale q{};
+    SetResult result = SetResult::Closed;
+    if (scale_range_enabled() && !scale_trial_active() && !display().ending &&
+        display().gate.confirmed == display().gate.ticket()) {
+        const u64 p = c.arg(0);
+        if (!p || !AddressSpace::get().readable(p, 8)) result = SetResult::Buffer;
+        else {
+            std::memcpy(&q, gp<void>(p), 8);
+            if (q.type != -4 || q.size != sizeof(q)) result = SetResult::Packet;
+            else if (!AddressSpace::get().readable(p, sizeof(q))) result = SetResult::Buffer;
+            else {
+                std::memcpy(&q, gp<void>(p), sizeof(q));
+                result = display().scale_trial.request(q, display_role(process().image_path), display_luid(),
+                                                       kLuidHigh, current_panel_mode(), display_probe_ms());
+            }
+        }
+    }
+    const auto status = result == SetResult::Ok ? st::SUCCESS :
+                        result == SetResult::Buffer ? st::ACCESS_VIOLATION :
+                        result == SetResult::Caller ? st::ACCESS_DENIED :
+                        result == SetResult::Closed || result == SetResult::Packet ? st::NOT_IMPLEMENTED :
+                        st::INVALID_PARAMETER;
+    PN_DISPLAY_SAMPLE(16, "request %d %u %d %u %u", int(q.type), q.size, int(q.offset),
+                      static_cast<unsigned>(result), static_cast<unsigned>(status));
+    return status;
+}
+
 // NtUserDisplayConfigGetDeviceInfo(header {type, size, LUID, id})
 NTSYS(NtUserDisplayConfigGetDeviceInfo) {
     u64 p = c.arg(0);
@@ -357,13 +388,13 @@ NTSYS(NtUserDisplayConfigGetDeviceInfo) {
     if (size < 0x14) return st::INVALID_PARAMETER;
     if (type == panel_detail::kGetSourceScale && display_probe_enabled() && windows_mobile()) {
         using namespace panel_detail;
-        static const bool enabled = std::getenv("POCKETNT_READ_SCALE_RANGE") != nullptr;
+        const bool enabled = scale_range_enabled();
         SourceScaleQuery q{};
         ScaleRead status = ScaleRead::WrongSize;
         if (size == sizeof(q)) {
             if (AddressSpace::get().readable(p, size) && AddressSpace::get().writable(p, size)) {
                 std::memcpy(&q, gp<void>(p), offsetof(SourceScaleQuery, result));
-                status = read_source_scale(q, enabled, display_luid(), kLuidHigh, current_panel_mode());
+                status = read_source_scale(q, enabled, display_luid(), kLuidHigh, current_panel_mode(), scale_trial_active());
             } else {
                 status = ScaleRead::BadBuffer;
             }

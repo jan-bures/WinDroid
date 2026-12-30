@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name" translatable="false">WinDroid Scale Probe</string>
-    <string name="settings_title">Scale Probe settings</string>
-    <string name="settings_version">Disposable scale probe %1$s · Checkpoints only · No automatic changes</string>
+    <string name="app_name" translatable="false">WinDroid Scale Trial</string>
+    <string name="settings_title">Scale Trial settings</string>
+    <string name="settings_version">Disposable scale trial %1$s · One Windows restart only</string>
 </resources>

@@ -81,6 +81,8 @@ class SettingsActivity : Activity() {
     }
     private lateinit var logsAbout: TextView
     private var checkpoint: Button? = null
+    private var trialControls: View? = null
+    private var trialHelp: TextView? = null
 
     // The page of the logs
     private lateinit var tabs: Map<LogSource, TextView>
@@ -187,7 +189,24 @@ class SettingsActivity : Activity() {
             if (BuildConfig.DISPLAY_PROBE) {
                 addView(look.switchRow(R.drawable.ic_shortcut_settings, R.string.scale_range,
                     R.string.scale_range_about, session.windows.readScaleRange) { session.windows.readScaleRange = it }.first)
-                addView(look.text(14f).apply { setText(R.string.scale_instructions) }, full(12))
+                addView(look.text(14f).apply {
+                    trialHelp = this
+                    setText(R.string.scale_instructions)
+                }, full(12))
+                addView(look.column().apply {
+                    trialControls = this
+                    addView(look.button(Look.Kind.TONAL).apply {
+                        setText(R.string.scale_arm)
+                        setOnClickListener { confirmTrial() }
+                    }, full(10))
+                    addView(look.button(Look.Kind.PLAIN).apply {
+                        setText(R.string.scale_disarm)
+                        setOnClickListener {
+                            session.link?.armScale(false)
+                            Toast.makeText(this@SettingsActivity, R.string.scale_sent, Toast.LENGTH_LONG).show()
+                        }
+                    }, full(4))
+                })
                 addView(look.button(Look.Kind.TONAL).apply {
                     checkpoint = this
                     isEnabled = false
@@ -325,10 +344,27 @@ class SettingsActivity : Activity() {
 
     // ── How it is ───────────────────────────────────────────────────────────
 
+    private fun confirmTrial() {
+        val current = session.link ?: return
+        AlertDialog.Builder(this).setTitle(R.string.scale_arm).setMessage(R.string.scale_warning)
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton(R.string.scale_arm) { _, _ ->
+                if (current === session.link && session.state == Session.State.Running &&
+                    session.windows.readScaleRange && !session.settingUp && session.windows.setupComplete()) {
+                    current.armScale(true)
+                    Toast.makeText(this, R.string.scale_sent, Toast.LENGTH_LONG).show()
+                }
+            }.show()
+    }
+
     private fun showWindows() {
         val s = session.state
         checkpoint?.isEnabled = s == Session.State.Running && !session.settingUp
         val w = session.windows
+        val trial = session.link?.trial == true
+        trialHelp?.setText(if (trial) R.string.scale_active else R.string.scale_instructions)
+        trialControls?.visibility = if (!trial && s == Session.State.Running && !session.settingUp &&
+            w.readScaleRange && w.setupComplete()) View.VISIBLE else View.GONE
         val (says, dot) = when (s) {
             Session.State.Running -> (if (session.settingUp) R.string.setting_up else R.string.running) to R.color.accent_mint
             Session.State.Starting -> R.string.starting to R.color.accent

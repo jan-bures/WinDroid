@@ -24,7 +24,7 @@ class Frame(val width: Int, val height: Int, val stride: Int, val memory: ByteBu
  * The app's end of the kernel's session socket. The protocol is in kernel/src/win32k/host.cpp: lines of text; the
  * frame's memory comes as a descriptor with the line that describes it, and input goes the other way.
  */
-class Link(private val name: String, private var width: Int, private var height: Int, private val listener: Listener, private val sound: Sound) {
+class Link(private val name: String, private var width: Int, private var height: Int, private val listener: Listener, private val sound: Sound, val trial: Boolean) {
     /** Called on a thread of the link. */
     interface Listener {
         /** The frame is there, or this part of it has changed. */
@@ -40,7 +40,7 @@ class Link(private val name: String, private var width: Int, private var height:
         fun onGone()
 
         /** Windows was shut down, or is to start again. */
-        fun onEnded(restart: Boolean)
+        fun onEnded(sender: Link, restart: Boolean, trialRestart: Boolean)
     }
 
     // One thread writes, so that input arrives in order and nothing waits on the main thread.
@@ -89,7 +89,13 @@ class Link(private val name: String, private var width: Int, private var height:
     /** Windows shuts down, and says `x 0` at the end of it. */
     fun turnOff() = send("X")
 
-    // One-shot observation. Never replay it on a later connection.
+    // Bind trial permission to this link. Never replay it on another session.
+    private val scaleRestart = ScaleRestart(BuildConfig.DISPLAY_PROBE && !trial)
+
+    fun armScale(requested: Boolean) {
+        if (scaleRestart.arm(requested)) send(if (requested) "?scale-arm" else "?scale-cancel")
+    }
+
     fun checkpoint() {
         if (BuildConfig.DISPLAY_PROBE) send("?panel")
     }
@@ -192,7 +198,7 @@ class Link(private val name: String, private var width: Int, private var height:
                 val (x, y, w, h) = line.split(" ").drop(1).map { it.toInt() }
                 listener.onFrame(f, Rect(x, y, x + w, y + h).apply { if (!intersect(0, 0, f.width, f.height)) setEmpty() })
             }
-            line.startsWith("x ") -> listener.onEnded(line != "x 0")
+            line.startsWith("x ") -> listener.onEnded(this, line != "x 0", scaleRestart.end(line))
             line.startsWith("W ") -> listener.onWifi(line)
             // The rest is for desktop programs: the caret, the clipboard, a list of windows, sound recording.
         }

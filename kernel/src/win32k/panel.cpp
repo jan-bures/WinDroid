@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <cstdlib>
 
 #include "../boot.hpp"
 #include "../display_probe.hpp"
@@ -19,7 +20,18 @@
 
 namespace pn::win32k {
 
-Panel panel() { return panel_detail::metrics(current_panel_mode()); }
+bool scale_range_enabled() {
+    static const bool enabled = display_probe_enabled() && std::getenv("POCKETNT_READ_SCALE_RANGE");
+    return enabled;
+}
+bool scale_trial_active() {
+    static const bool trial = [] {
+        const char* value = std::getenv("POCKETNT_TRIAL_STEP");
+        return scale_range_enabled() && value && std::strcmp(value, "-1") == 0;
+    }();
+    return trial;
+}
+Panel panel() { return panel_detail::effective(current_panel_mode(), scale_trial_active()); }
 
 // NtGdiGetCurrentDpiInfo(monitor, info*): an NTSTATUS
 NTSYS(NtGdiGetCurrentDpiInfo) {
@@ -43,10 +55,11 @@ NTSYS(NtGdiGetCurrentDpiInfo) {
     }
     if (!c.arg(1)) return st::ACCESS_VIOLATION;
     const auto mode = current_panel_mode();
-    const auto d = panel_detail::metrics(mode);
+    const auto d = panel_detail::effective(mode, scale_trial_active());
     Info i{};
     i.unscaled[0] = i.unscaled[1] = 100;
-    i.scale = i.suggested = d.scale;
+    i.scale = d.scale;
+    i.suggested = panel_detail::kScales[d.step];
     i.mm[0] = d.width_mm;
     i.mm[1] = d.height_mm;
     i.pixels[0] = mode.width;

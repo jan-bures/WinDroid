@@ -31,6 +31,6 @@ bool tell_display(const std::string& text);
 void navigation_host_init();
 // Ends every program and the session; the display learns whether to start it again. The first reason counts: true if
 // this is it. A shutdown stays one, whatever ends during it.
-bool end_session(bool restart);
+bool end_session(bool restart, bool deliberate = false);
 
 }  // namespace pn::win32k
