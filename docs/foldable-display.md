@@ -56,3 +56,29 @@ round-trip physical reflow still require separate evidence.
 ### Narrow mode-reporting foundation
 
 The virtual panel now reports source, target, preferred and DXGI mode-list dimensions from a live screen snapshot taken under the same user lock used by `arrange` and `resize_screen`. The one advertised mode remains 60 Hz; the default startup size is still 1440×2560. A native-host C++ compile-time matrix checks the serialized fields for synthetic cover, inner, default and rotated sizes. This does not execute the Windows calls, prove compositor reallocation, or resolve missing UIX resources. The next guest test should assert all mode-reporting APIs agree with the first fresh full frame after a mode switch, before attempting the Mobile shell round trip.
+
+### Scanout transition acceptance
+
+Once the compositor has flipped, a size change starts a new generation. The host
+keeps the previous descriptor and suppresses dirty notifications during the
+transition. The allocation (including shared texture reopens) and submission
+before the GPU wait must belong to this generation. Only an implicit whole
+frame or one explicit full rectangle can establish the first new frame. A
+bounding box around sparse damage is insufficient. Later damage can be partial.
+The desktop software composer before the first flip retains its existing path.
+
+The host checks a three-second timeout at each arrange. Timeout restores the
+last confirmed metrics and keeps the old pixels. It suppresses repeats of
+that same failed target until a different size is requested. A fresh submission
+can resume the last confirmed primary on rollback without advancing the marker.
+This cannot repair a crashed shell. Keep the fixed phone profile until an
+authorized guest demonstrates resource loading and swapchain recreation.
+
+Run the Tests workflow for both Linux architectures. The delayed-producer
+control exercises the shared decision code with synthetic pixels. On a disposable
+guest, correlate each full-present log generation and marker with a matching
+descriptor, original Start and Calculator layout changes, preserved result and
+aligned edge taps across cover, inner and cover. Neither a host frame count
+nor a marker alone proves application reflow. Enable POCKETNT_FLIPSTATS=1 in
+a diagnostic session for mean UserGuard wait and hold times over successful
+flips. Compare the same scrolling workload with and without mode transitions.

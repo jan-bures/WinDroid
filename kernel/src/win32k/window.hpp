@@ -4,6 +4,7 @@
 #include <memory>
 
 #include "gdi.hpp"
+#include "present_gate.hpp"
 #include "internal.hpp"
 #include "session.hpp"
 
@@ -428,6 +429,7 @@ void write_msg(u64 p, const Msg& m);
 
 constexpr u32 kAccountsMaking = 1, kAccountsReady = 2;  // lsass makes its databases; the user is logged on
 struct Display {
+    PresentGate gate;
     i32 w = 0, h = 0;  // the screen
     Rect dirty;
     ShmEvent ev;

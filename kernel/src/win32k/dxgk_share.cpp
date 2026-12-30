@@ -110,7 +110,7 @@ SharedThing* new_texture(u64 runtime, u32 runtime_size, u64 driver, u32 driver_s
     return t;
 }
 
-u64 add_part(SharedThing& t, u64 size, u64 data, u32 data_size) {
+u64 add_part(SharedThing& t, u64 generation, u64 size, u64 data, u32 data_size) {
     constexpr u64 kAlign = 0x10000;
     const u64 block = shm_alloc_large(align_up(size, kPage) + kAlign);
     if (!block) {
@@ -118,6 +118,7 @@ u64 add_part(SharedThing& t, u64 size, u64 data, u32 data_size) {
         return 0;
     }
     auto& p = t.parts.emplace_back();
+    p.generation = generation;
     p.size = size;
     p.block = block;
     if (counted()) logf("[texture] + %llu", static_cast<unsigned long long>(size));
@@ -192,6 +193,7 @@ NTSTATUS open_texture(const std::shared_ptr<Shared>& shared, const Opening& o) {
         a->type = Object::Allocation;
         a->shared = shared;
         a->device = o.device;
+        a->generation = part.generation;
         a->memory = part.memory;
         a->size = part.size;
         if (part.data.size() >= sizeof a->what) std::memcpy(&a->what, part.data.data(), sizeof a->what);

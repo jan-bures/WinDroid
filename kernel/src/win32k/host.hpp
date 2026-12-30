@@ -16,7 +16,7 @@ constexpr u64 kFrameSize = kFrameHeader + u64(kScreenMost) * kScreenMost * 4;
 // scanout.cpp: what the window manager presents to the display itself. Rows of 32-bit pixels, some parts of them new;
 // rgba: red comes first; count: the program's number for it. False when it does not fit the screen.
 struct Rect;
-bool flip(const u8* pixels, u32 pitch, i32 w, i32 h, const std::vector<Rect>& parts, bool rgba, u32 count);
+bool flip(u64 submitted, u64 generation, const u8* pixels, u32 pitch, i32 w, i32 h, const std::vector<Rect>& parts, bool rgba, u32 count);
 void flip_statistics(u64 at);  // for D3DKMTGetDeviceState
 
 // Sets up the screen and the desktop's own picture (view.cpp), before anything runs.

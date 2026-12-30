@@ -13,6 +13,13 @@ public final class DisplayGeometryTest {
     public static void main(String[] args) {
         fit(1080, 2520, 1440, 2560, 1080, 1920); // cover screen, current supported guest
         fit(2160, 1856, 1440, 2560, 1044, 1856); // representative wide inner window
+        for (int[] size : new int[][]{{1080,2520}, {1968,2184}, {1080,2520}}) {
+            fit(size[0], size[1], size[0], size[1], size[0], size[1]);
+            for (int edge : size) {
+                equal(DisplayGeometry.coordinate(0, edge, edge), 0);
+                equal(DisplayGeometry.coordinate(edge - 0.1f, edge, edge), edge - 1);
+            }
+        }
         fit(1080, 2520, 1080, 2520, 1080, 2520); // matching future guest mode
         fit(2160, 1856, 2160, 1856, 2160, 1856);
         fit(2520, 1080, 2560, 1440, 1920, 1080);

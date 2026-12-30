@@ -466,7 +466,14 @@ void tell_camera(Client& c) {
 // Gives the screen and the views the sizes they are to have.
 void arrange(std::vector<std::shared_ptr<Client>>& all) {
     static std::vector<std::shared_ptr<Client>> before;
-    if (!ready()) {
+    auto& gate = display().gate;
+    if (gate.pending() && gate.expired(now_ms())) {
+        const int w = screen_w(), h = screen_h();
+        resize_screen(gate.good_w, gate.good_h);
+        gate.restore(w, h);
+        PN_INFO("[display] timeout %dx%d, restored %dx%d", w, h, gate.good_w, gate.good_h);
+    }
+    if (!ready() && !gate.confirmed) {
         for (auto& c : all)  // nothing has drawn yet
             if (c->known && !c->view && c->fresh) {
                 c->fresh = false;
@@ -476,7 +483,7 @@ void arrange(std::vector<std::shared_ptr<Client>>& all) {
             }
         return;
     }
-    for (auto& c : before)  // a view that ended: its window is on the desktop again
+    if (ready()) for (auto& c : before)  // a view that ended: its window is on the desktop again
         if (c->gone && c->view)
             if (Window* w = window(c->view);
                 w && std::none_of(all.begin(), all.end(), [&](auto& o) { return o->view == c->view; }))
@@ -487,7 +494,7 @@ void arrange(std::vector<std::shared_ptr<Client>>& all) {
         if (!c->known) continue;
         if (!c->view) {
             if (c->hidden || c->w <= 0) continue;
-        } else if (Window* w = window(c->view)) {
+        } else if (Window* w = ready() ? window(c->view) : nullptr) {
             // One that cannot be sized may need more.
             const bool fixed = !(w->style() & (WS_THICKFRAME | WS_MINIMIZE));
             const i32 vw = std::min(kScreenMost, std::max(c->w, fixed ? w->rect().width() : 0));
@@ -519,7 +526,11 @@ void arrange(std::vector<std::shared_ptr<Client>>& all) {
         sw = std::max(sw, c->w);
         sh = std::max(sh, c->h);
     }
-    if (sw > 0 && sh > 0) resize_screen(std::min(sw, kScreenMost), std::min(sh, kScreenMost));
+    sw = std::min(sw, kScreenMost);
+    sh = std::min(sh, kScreenMost);
+    if (sw > 0 && sh > 0 && gate.request(sw, sh)) resize_screen(sw, sh);
+    // Keep the existing Android descriptor and touch geometry until scanout commits.
+    if (gate.pending()) return;
     const bool other = g_w != screen_w() || g_h != screen_h();
     g_w = screen_w(), g_h = screen_h();
     for (auto& c : all) {
@@ -607,6 +618,7 @@ bool signalled(const char16_t* event) {
                 display().reading = 0;
             }
             g_to = {reinterpret_cast<u32*>(g_frame + kFrameHeader), g_w, g_h, 0};
+            if (display().gate.pending()) dirty = {};
             if (!dirty.empty() && !display().flips) compose(dirty);
         }
         for (auto& c : all)
@@ -750,7 +762,7 @@ void take_line(const std::string& line, Client* from = nullptr) {
             if (line == "z 0 0") release_keys();
             UserGuard g;
             if (std::sscanf(line.c_str(), "z %d %d", &w, &h) == 2 && w >= 200 && h >= 200) resize_screen(std::min(w, kScreenMost), std::min(h, kScreenMost));
-            g_w = screen_w(), g_h = screen_h();
+            // arrange publishes the geometry after a matching present.
             return;
         }
         unsigned long long hwnd = 0;

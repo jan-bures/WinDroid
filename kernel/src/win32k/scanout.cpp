@@ -116,13 +116,14 @@ struct FlipStats {
     bool on = std::getenv("POCKETNT_FLIPSTATS") != nullptr;
     std::mutex mu;
     u64 begin = 0, last = 0, longest = 0, copying = 0, pixels = 0, cpu = 0;
+    u64 waiting = 0, holding = 0;
     u32 n = 0;
     static u64 cpu_now() {
         rusage u{};
         getrusage(RUSAGE_SELF, &u);
         return (u64(u.ru_utime.tv_sec) + u64(u.ru_stime.tv_sec)) * 1000000 + u64(u.ru_utime.tv_usec) + u64(u.ru_stime.tv_usec);
     }
-    void add(u64 start, u64 end, u64 changed, size_t parts, Rect all) {
+    void add(u64 queued, u64 acquired, u64 start, u64 released, u64 end, u64 changed, size_t parts, Rect all) {
         std::lock_guard lk(mu);
         if (!begin) {
             begin = last = end;
@@ -132,7 +133,9 @@ struct FlipStats {
         ++n;
         longest = std::max(longest, end - last);
         last = end;
-        copying += end - start;
+        waiting += acquired - queued;
+        holding += released - acquired;
+        copying += released - start;
         pixels += changed;
         if (end - begin < 2 * kSecond) return;
         u64 c = cpu_now(), span = end - begin;
@@ -140,6 +143,8 @@ struct FlipStats {
              "copying per flip; processor %.0f%% (%.1f ms per flip); the last flip %zu parts in %d,%d,%d,%d",
              span / 1e7, n, n * 1e7 / span, span / 1e4 / n, longest / 1e4, pixels / 1e6 / n, copying / 1e4 / n,
              (c - cpu) * 100.0 / (span / 10.0), (c - cpu) / 1e3 / n, parts, all.left, all.top, all.right, all.bottom);
+        logf("[scanout] UserGuard mean wait %.3f ms, held %.3f ms per successful flip", waiting / 1e4 / n, holding / 1e4 / n);
+        waiting = holding = 0;
         begin = end, cpu = c, n = 0, longest = copying = pixels = 0;
     }
 };
@@ -150,38 +155,51 @@ FlipStats& flip_stats() {
 
 }  // namespace
 
-bool flip(const u8* pixels, u32 pitch, i32 w, i32 h, const std::vector<Rect>& parts, bool rgba, u32 count) {
-    u64 started = 0, changed = 0;
+bool flip(u64 submitted, u64 generation, const u8* pixels, u32 pitch, i32 w, i32 h, const std::vector<Rect>& parts, bool rgba, u32 count) {
+    const bool measure = flip_stats().on;
+    const u64 queued = measure ? interrupt_time_100ns() : 0;
+    u64 acquired = 0, started = 0, changed = 0;
     Rect all;
     {
         // The host can change the screen dimensions and row stride under this same lock.
         // Validate, copy and publish dirty regions as one operation so an old-sized
         // present cannot write into a newly arranged framebuffer.
         UserGuard g;
-        if (w != screen_w() || h != screen_h()) {
-            PN_INFO("[display] a picture of %dx%d for a screen of %dx%d", w, h, screen_w(), screen_h());
-            return false;
-        }
-        u32* to = frame_buffer();
-        started = flip_stats().on ? interrupt_time_100ns() : 0;
-        for (Rect r : parts) {
-            r = intersect(r, Rect{0, 0, w, h});
-            if (r.empty()) continue;
-            all = unite(all, r);
-            changed += u64(r.right - r.left) * u64(r.bottom - r.top);
-            for (i32 y = r.top; y < r.bottom; ++y) {
-                const u32* in = reinterpret_cast<const u32*>(pixels + u64(y) * pitch);
-                u32* out = to + size_t(y) * size_t(w);
-                if (!rgba) std::copy(in + r.left, in + r.right, out + r.left);
-                else
-                    for (i32 x = r.left; x < r.right; ++x) out[x] = (in[x] & 0xFF00FF00) | (in[x] >> 16 & 0xFF) | (in[x] & 0xFF) << 16;
-            }
-        }
+        if (measure) acquired = interrupt_time_100ns();
+        auto& gate = display().gate;
+        const auto previous = gate.marker;
+        const Rect bounds{0, 0, w, h};
+        const bool full = parts.empty() || (parts.size() == 1 && parts[0].left == 0 && parts[0].top == 0 &&
+                                           parts[0].right == w && parts[0].bottom == h);
+        if (!gate.present(submitted, generation, w, h, screen_w(), screen_h(), full, [&](bool whole) {
+            u32* to = frame_buffer();
+            started = flip_stats().on ? interrupt_time_100ns() : 0;
+            auto copy = [&](Rect r) {
+                r = intersect(r, Rect{0, 0, w, h});
+                if (r.empty()) return;
+                all = unite(all, r);
+                changed += u64(r.right - r.left) * u64(r.bottom - r.top);
+                for (i32 y = r.top; y < r.bottom; ++y) {
+                    const u32* in = reinterpret_cast<const u32*>(pixels + u64(y) * pitch);
+                    u32* out = to + size_t(y) * size_t(w);
+                    if (!rgba) std::copy(in + r.left, in + r.right, out + r.left);
+                    else
+                        for (i32 x = r.left; x < r.right; ++x) out[x] = (in[x] & 0xFF00FF00) | (in[x] >> 16 & 0xFF) | (in[x] & 0xFF) << 16;
+                }
+            };
+            if (whole) copy(bounds);
+            else for (Rect r : parts) copy(r);
+            return !all.empty();
+        })) return false;
         display().dirty = unite(display().dirty, all);
         ++display().flips;
+        if (previous != gate.marker)
+            PN_INFO("[display] full present %dx%d generation %llu marker %llu", w, h,
+                    static_cast<unsigned long long>(generation), static_cast<unsigned long long>(gate.marker));
     }
+    const u64 released = measure ? interrupt_time_100ns() : 0;
     display().ev.notify_all();
-    if (started) flip_stats().add(started, interrupt_time_100ns(), changed, parts.size(), all);
+    if (started) flip_stats().add(queued, acquired, started, released, interrupt_time_100ns(), changed, parts.size(), all);
     auto& c = display_clock();
     std::lock_guard lk(c.mu);
     u64 now = interrupt_time_100ns();
