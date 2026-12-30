@@ -8,6 +8,14 @@ fn panic(_: &core::panic::PanicInfo) -> ! {
     unsafe { libc::abort() }
 }
 
+// The prebuilt Android compiler_builtins archive references this personality
+// even for panic=abort. Never allow an unwind through this no_std C boundary.
+#[cfg(target_os = "android")]
+#[no_mangle]
+pub extern "C" fn rust_eh_personality() -> ! {
+    unsafe { libc::abort() }
+}
+
 /// # Safety
 /// The kernel caller supplies a readable 64-byte lowercase digest.
 #[no_mangle]
