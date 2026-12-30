@@ -160,3 +160,77 @@ verify timeout without a new marker. Then capture a fresh full frame per
 generation, actual Start tile layout, Calculator bounds and retained result,
 edge taps and unchanged process identity on both transitions. Keep the
 Android trial unavailable until the shell survives this test.
+
+### How the original shell selects resources
+
+A separate read-only inspection of the pack above checked the selected
+blocks and examined PE imports, resource names and identifiers in memory.
+These are static observations. The index command alone cannot reproduce
+them, and no guest code ran during inspection.
+
+* ShellChrome references `ShellChromeAssets%dx%d.dll` and imports both
+  UIXMobile resolution queries and ShellChromeAPI application-resolution
+  queries. UIXMobile also references `ScreenResolution` in asset paths.
+  The format string leaves open which dimensions are used, whether a
+  portrait key is normalized, and whether any fallback gets tried.
+* Both copies of `ShellChromeAssets1440x2560.dll` have 195 RCDATA names
+  each. In each copy 150 have scale qualifiers, 15 apiece at 100, 125,
+  150, 175, 200, 225, 250, 300, 350 and 400 percent. Their `CONSTANTS.UIX`
+  includes portrait and landscape identifiers and references to smaller
+  sizes including 720×1280 and 1080×1920. Neither Fold size appeared there.
+  A qualifier inside the file helps only if the loader reaches that file.
+  The [observed 1080×1920 resource failure](research/07-graphics.md)
+  names a different ShellChromeAssets library.
+* With today's `panel_detail::metrics`, 720×1280 at 200%, 1080×1920 at
+  300% and 1440×2560 at 400% all yield 360×640 effective pixels. These
+  calculations do not measure DPI during the historical failures.
+  Matching effective bounds is insufficient evidence for asset selection.
+  All eleven available scale steps on the startup panel preserve 9:16.
+  Neither 3:7 nor 82:91 can be reached by uniform scaling alone.
+
+### Isolating layout from a display change
+
+Use a disposable, authorized native ARM64 Android 12+ guest with 4096-byte
+pages, an independent data directory and no user state. Keep the working
+installation untouched. Run the following controls separately.
+
+1. **Desktop layout.** Keep a desktop connection at `z 1440 2560`. On a
+   second connection use `v <hwnd> 720 1280`, then `v <hwnd> 1080 1200`,
+   then the first size again for a synthetic resizable desktop window.
+   Compare client rectangles, WM_SIZE, corner hits and a retained counter.
+   Require unchanged panel dimensions and generation. This exercises
+   [fit_window](../kernel/src/win32k/view.cpp) without changing UIX family.
+   The phone's app containers are DirectComposition visuals in the shell.
+   ShellChrome imports ResizeViewContainer, but a desktop HWND fit gives
+   no evidence that this shell path ran.
+2. **Original app layout.** In a consenting test UWP app record
+   [RawPixelsPerViewPixel](https://learn.microsoft.com/en-us/uwp/api/windows.graphics.display.displayinformation.rawpixelsperviewpixel),
+   CoreWindow bounds, visible bounds and SizeChanged. A supported
+   [TryResizeView](https://learn.microsoft.com/en-us/uwp/api/windows.ui.viewmanagement.applicationview.tryresizeview)
+   request is in effective pixels for the calling view only. Record a
+   refusal as such. Even a successful return requires observing the event
+   and resulting bounds. It grants no control over Start or Calculator.
+   Desktop window DPI starts at 96 in `window.cpp`. At 400% the effective
+   monitor query in `misc.cpp` returns 384 for an aware caller and 96
+   for an unaware caller. Record the API and awareness with each sample.
+3. **Same family.** Only if ordinary guest settings support a reversible
+   live change, hold 1440×2560 fixed and try 400% → 350% → 400%. Expect
+   about 411.43×731.43 effective pixels before insets at the middle step.
+   Log requested and successfully opened asset basenames, orientation,
+   scale and actual app bounds at each step. A guest-supported rotation
+   at fixed scale would separately reveal whether the family changes
+   across orientation. Swapping the raw dimensions with `z` is a different
+   experiment. Currently `NtGdiGetCurrentDpiInfo` reports the suggested
+   scale as current. No working live setter and notification sequence
+   has been established. Stop if a restart is required.
+4. **Compositor.** Before changing the phone shell's mode, isolate DWM
+   with a continuously updating test surface in a disposable session.
+   The [existing gradient fixture](../kernel/tests/gfx/dwmhost.c) samples
+   dimensions at startup, so its static picture cannot satisfy this test.
+   Withhold presents to exercise timeout, then during active production
+   check for mode-change status, fresh enumeration, a newly bound primary
+   of the requested size and a full generation-specific marker before
+   the three-second deadline. Repeat on return and verify DWM PID and
+   start time. An idle presenter may never see a mode-change return.
+   Only after resource selection and this sequence are verified should
+   the original shell undergo the live acceptance test above.
