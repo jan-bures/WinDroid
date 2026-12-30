@@ -3,6 +3,7 @@
 #include <atomic>
 #include <chrono>
 #include <cstdlib>
+#include <cstdint>
 #include <string_view>
 #include "log.hpp"
 
@@ -29,8 +30,52 @@ inline unsigned display_role(std::u16string_view path) {
         }
         return true;
     };
-    return matches(u"dwm.exe") ? 1u : matches(u"sihost.exe") ? 2u : matches(u"start.exe") ? 3u : 0u;
+    return matches(u"dwm.exe") ? 1u : matches(u"sihost.exe") ? 2u : matches(u"start.exe") ? 3u :
+           matches(u"systemsettings.phone.exe") ? 4u : matches(u"systemsettingsbroker.exe") ? 5u : 0u;
 }
+// Match only exact settings, never include registry paths or contents in the report.
+inline unsigned scale_preference(std::u16string_view path, std::u16string_view name) {
+    auto ends = [](std::u16string_view value, std::u16string_view lower) {
+        if (value.size() < lower.size()) return false;
+        value.remove_prefix(value.size() - lower.size());
+        for (size_t i = 0; i < value.size(); ++i) {
+            auto ch = value[i];
+            if (ch >= u'A' && ch <= u'Z') ch += 32;
+            if (ch != lower[i]) return false;
+        }
+        return true;
+    };
+    auto named = [&](std::u16string_view key) { return name.size() == key.size() && ends(name, key); };
+    if (named(u"resolution") && ends(path, u"\\software\\microsoft\\shell\\logicalresolution")) return 3;
+    if (named(u"mobilescalesetting") || named(u"legacyappscalefactor")) {
+        if (ends(path, u"\\software\\microsoft\\windows\\currentversion\\explorer\\scaling"))
+            return named(u"mobilescalesetting") ? 1u : 2u;
+    }
+    return 0;
+}
+
+// Under UserGuard. Checkpoints never change the guest, generation or frame counts.
+// Only count successful copies from the registered compositor, including after
+// the per-process startup log budgets are exhausted.
+struct ProbeFrames {
+    unsigned checkpoints = 0, whole = 0, partial = 0;
+    int pid = 0;
+    std::uint64_t generation = 0;
+    void copied(int producer, std::uint64_t allocation, bool full) {
+        if (producer != pid || allocation != generation) {
+            pid = producer;
+            generation = allocation;
+            whole = partial = 0;
+        }
+        ++(full ? whole : partial);
+    }
+    bool mark() {
+        if (checkpoints >= 16) return false;
+        ++checkpoints;
+        return true;
+    }
+};
+
 inline long long display_probe_ms() {
     using namespace std::chrono;
     return duration_cast<milliseconds>(steady_clock::now().time_since_epoch()).count();

@@ -59,6 +59,7 @@
 #include "../phone.hpp"
 #include "draw.hpp"
 #include "rim.hpp"
+#include "panel.hpp"
 #include "window.hpp"
 
 namespace pn::win32k {
@@ -750,6 +751,22 @@ void shut_down() {
 
 void take_line(const std::string& line, Client* from = nullptr) {
     if (line.empty()) return;
+    if (line == "?panel") {
+        if (!from || !display_probe_enabled()) return;
+        UserGuard guard;
+        auto& d = display();
+        auto& sample = d.probe;
+        if (!sample.mark()) return;
+        const auto t = display_probe_ms();
+        const auto w = screen_w(), h = screen_h();
+        const auto scale = panel_detail::metrics({static_cast<u32>(w), static_cast<u32>(h)}).scale;
+        // Host snapshots get role 0. The last producer can be absent or stale.
+        PN_INFO("[panel] %lld %d 0 mark %u %d %d %u %llu", t, int(getpid()), sample.checkpoints, int(w), int(h),
+                scale, static_cast<unsigned long long>(d.gate.ticket()));
+        PN_INFO("[panel] %lld %d 0 copies %u %d %llu %u %u", t, int(getpid()), sample.checkpoints, sample.pid,
+                static_cast<unsigned long long>(sample.generation), sample.whole, sample.partial);
+        return;
+    }
     if (line == "X") {
         shut_down();
         return;

@@ -89,6 +89,11 @@ class Link(private val name: String, private var width: Int, private var height:
     /** Windows shuts down, and says `x 0` at the end of it. */
     fun turnOff() = send("X")
 
+    // One-shot observation. Never replay it on a later connection.
+    fun checkpoint() {
+        if (BuildConfig.DISPLAY_PROBE) send("?panel")
+    }
+
     @Synchronized
     private fun hello() = "z $width $height g"
 

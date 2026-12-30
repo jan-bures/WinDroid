@@ -28,7 +28,7 @@ android {
     ndkVersion = "28.2.13676358" // the compiler and linker of the crates, and to strip the executables
 
     defaultConfig {
-        applicationId = if (displayProbe) "io.github.janbures.displayprobe" else "io.github.janbures.windroid"
+        applicationId = if (displayProbe) "io.github.janbures.scaleprobe" else "io.github.janbures.windroid"
         buildConfigField("boolean", "DISPLAY_PROBE", displayProbe.toString())
         minSdk = 31
         // Not 28, which would allow execve() and execmod for files of the app: see docs/research/05-app-packaging.md.

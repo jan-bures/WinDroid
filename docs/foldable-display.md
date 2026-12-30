@@ -234,3 +234,77 @@ installation untouched. Run the following controls separately.
    start time. An idle presenter may never see a mode-change return.
    Only after resource selection and this sequence are verified should
    the original shell undergo the live acceptance test above.
+
+### Native baseline and the original Settings selector
+
+The physical Fold test with Display Probe at `fe39f8d` reached Start. On
+the 1080×2520 cover, the registered manager submitted full 1440×2560
+frames with 5760-byte rows. Panel queries returned 400% current and
+suggested, and the aware effective DPI query returned 384. The final
+allocation field in that probe is the allocation generation. Only the
+last field of enum, bound, full and partial records indicates registered
+manager status.
+
+Calculator kept 42 on the 1968×2184 inner screen. The approximately
+1229-pixel-wide picture and bars match fitting a 9:16 panel. Edge input
+produced 43, preserved on refold. There were 160 baseline and 172 final
+cumulative samples. No independent inner trace was captured. Later
+allocations from unidentified processes do not establish a scanout change.
+The original per-site sample limits also prevent inferring a stopped
+producer from missing later rows.
+
+Read-only inspection of the pinned pack found the phone Settings manifest's
+`ms-settings` registration, the phone executable's `ms-settings:display`
+identifier and the Display page descriptor. DisplaySettingsHandlers and
+the Settings resource index contain selector, Apply, Cancel and reboot
+identifiers. Wireless-monitor cycling has its own identifiers. These
+observations establish a reason to test the phone UI. They cannot tell
+whether this guest exposes a control or applies changes live. In particular,
+the kernel reports the calculated scale as current, and unimplemented
+display configuration setters return STATUS_NOT_IMPLEMENTED. Never write
+a preference directly or call a private shell export to force an outcome.
+
+**Next test, only with fresh device authorization.** Start with the
+existing disposable Display Probe if still installed. Open the original
+Windows Settings → System → Display. Record whether internal display scale,
+400%, a 350% option, separate Apply/Cancel and restart instructions appear.
+Leave the selector untouched if staging and cancellation are unclear.
+An accessibility text-size control or external display control is a
+different experiment. If the phone explicitly stages changes, select
+350%, observe the pending value, Cancel, leave and reopen the page to
+check 400%. Stop on any prompt to restart. Never confirm Apply or reboot
+during this trial. An illustrated choice or a cancelled edit establishes
+only UI behavior.
+
+**Instrumented variant.** The previous one-use signing key cannot update
+that installation. WinDroid Scale Probe (`io.github.janbures.scaleprobe`)
+uses a separate sandbox, separate shortcut and fresh setup. Leave both Lab
+and Display Probe untouched. Allow at least 5.5 GiB usable internal storage
+before installing and 5 GiB afterward. Use Download image only with rights
+to the image. Leave every setup decision to the user. Use the probe's
+Android settings to record a checkpoint before entering the Windows page,
+again after the observation and once after reopening. Check Logs → Kernel
+→ Copy and preview the filtered report. The button requests a sample and
+does not acknowledge delivery. Require matching mark and copies rows.
+
+Rows begin with monotonic milliseconds, Android PID and image role. Roles
+4 and 5 denote SystemSettings.Phone and SystemSettingsBroker. Host
+checkpoints use role 0. Compare rows within one kernel session only.
+
+| Event | Numerical fields |
+| --- | --- |
+| mark | checkpoint, raw width, raw height, calculated panel percent, requested generation |
+| copies | checkpoint, last registered presenter PID, allocation generation, full count, partial count |
+| lookup | preference category, value present during lookup (0 or 1) |
+| store | preference category, guest set-value operation status as unsigned NTSTATUS |
+| unknowninfo | unrecognized display information type and size |
+| setdevice / setconfig | refusal status for the corresponding unimplemented setter |
+
+Preference categories are mobile scale (1), legacy app scale (2) and
+logical resolution (3). No value contents or registry paths are copied.
+A store status alone proves neither persistence nor adoption. Sample limits
+apply. Checkpoints are limited to 16. A PID or allocation generation change
+starts new copy counts. With the same identity and generation, a higher full
+count demonstrates fresh full submissions after startup. A marker alone
+never increments the counts. A fresh frame still cannot prove effective
+layout. That requires actual changed guest bounds and state preservation.

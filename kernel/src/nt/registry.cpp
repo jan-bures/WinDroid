@@ -5,6 +5,7 @@
 
 #include "../fs.hpp"
 #include "../file.hpp"
+#include "../display_probe.hpp"
 #include "../log.hpp"
 #include "../registry.hpp"
 #include "../syscall.hpp"
@@ -441,6 +442,10 @@ NTSYS(NtQueryValueKey) {
     std::u16string name = read_ustr(c.arg(1));
     RegistryLock lk;
     const RegValue* v = reg_value(*k->node, name);
+    if (display_probe_enabled()) {
+        if (auto pref = scale_preference(k->name, name))
+            PN_DISPLAY_SAMPLE(24, "lookup %u %d", pref, int(v != nullptr));
+    }
     PN_TRACE("    value %s\\%s%s", narrow(k->name).c_str(), narrow(name).c_str(), v ? "" : " (none)");
     if (!v) return st::OBJECT_NAME_NOT_FOUND;
     std::vector<u8> blob;
@@ -512,6 +517,10 @@ NTSYS(NtSetValueKey) {
     const std::u16string name = read_ustr(c.arg(1));
     s = change(*k, "set values in", [&] { return reg_set_value(*k->node, name, c.arg32(3), gp<u8>(c.arg(4)), size); });
     if (nt_success(s)) value_was_set(*k->node, name, c.arg32(3), gp<u8>(c.arg(4)), size);
+    if (display_probe_enabled()) {
+        if (auto pref = scale_preference(k->name, name))
+            PN_DISPLAY_SAMPLE(12, "store %u %u", pref, static_cast<unsigned>(s));
+    }
     if (nt_success(s) && is_timezone_switch(name)) timezone_switched();
     return s;
 }

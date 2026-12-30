@@ -19,6 +19,7 @@
 #include <mutex>
 #include <vector>
 
+#include "display_probe.hpp"
 #include "callcheck.hpp"
 #include "image.hpp"
 #include "ke.hpp"
@@ -157,6 +158,13 @@ void dispatch_syscall(u32 ssn, Call& c) {
                     (unsigned long long)c.x(1), (unsigned long long)c.x(2), (unsigned long long)c.x(3), status ? "a status" : "0");
         // The failure of the other win32k services, which return BOOLs, handles and counts, is 0 (win32k/returns.cpp).
         r = status ? st::NOT_IMPLEMENTED : 0;
+        if (display_probe_enabled()) {
+            // The stock refusal stands. Never dereference an unimplemented call's arguments.
+            if (std::strcmp(name, "NtUserDisplayConfigSetDeviceInfo") == 0)
+                PN_DISPLAY_SAMPLE(12, "setdevice %u", static_cast<unsigned>(r));
+            if (std::strcmp(name, "NtUserSetDisplayConfig") == 0)
+                PN_DISPLAY_SAMPLE(12, "setconfig %u", static_cast<unsigned>(r));
+        }
         if (!status && c.th && c.th->teb) *gp<u32>(c.th->teb + 0x68) = 120;  // LastErrorValue: ERROR_CALL_NOT_IMPLEMENTED
     }
     if (user) win32k::user_unlock();

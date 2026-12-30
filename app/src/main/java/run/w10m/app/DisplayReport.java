@@ -7,27 +7,46 @@ import java.util.regex.Pattern;
 final class DisplayReport {
     private static final Pattern SAMPLE = Pattern.compile(
         "^(?:<[0-9]+> )? *[0-9]{1,4}\\.[0-9]{3} \\[panel\\] " +
-        "([0-9]{1,19} [0-9]{1,10} [0-3] ([a-z]+)((?: -?[0-9]{1,20}){1,5}))$", Pattern.MULTILINE);
+        "([0-9]{1,19} [0-9]{1,10} ([0-5]) ([a-z]+)((?: -?[0-9]{1,20}){1,5}))$", Pattern.MULTILINE);
 
     static String samples(String log) {
         StringBuilder out = new StringBuilder();
+        StringBuilder focus = new StringBuilder();
+        boolean trimmed = false, capped = false;
         Matcher match = SAMPLE.matcher(log);
         while (match.find()) {
             int fields;
-            switch (match.group(2)) {
-                case "manager": fields = 1; break;
-                case "config": fields = 2; break;
+            switch (match.group(3)) {
+                case "setdevice": case "setconfig": case "manager": fields = 1; break;
+                case "lookup": case "store": case "unknowninfo": case "config": fields = 2; break;
                 case "panel": case "dpi": case "bound": case "enum": fields = 4; break;
-                case "client": case "allocation": case "full": case "partial": fields = 5; break;
+                case "mark": case "copies": case "client": case "allocation": case "full": case "partial": fields = 5; break;
                 default: continue;
             }
-            if (match.group(3).trim().split(" ").length != fields) continue;
-            if (out.length() + match.group(1).length() + 1 > 32000) {
+            if (match.group(4).trim().split(" ").length != fields) continue;
+            // Keep late checks visible on the phone even when boot produced many lines.
+            String event = match.group(3);
+            boolean relevant = event.equals("mark") || event.equals("copies") || event.equals("lookup")
+                    || event.equals("store") || event.equals("setdevice") || event.equals("setconfig")
+                    || event.equals("unknowninfo") || match.group(2).charAt(0) >= '4';
+            if (relevant) {
+                focus.append(match.group(1)).append('\n');
+                while (focus.length() > 12000) {
+                    focus.delete(0, focus.indexOf("\n") + 1);
+                    trimmed = true;
+                }
+                continue;
+            }
+            if (capped) continue;
+            if (out.length() + match.group(1).length() + 1 > 19000) {
+                capped = true;
                 out.append("[sample limit reached]\n");
-                break;
+                continue;
             }
             out.append(match.group(1)).append('\n');
         }
-        return out.toString();
+        if (focus.length() == 0) return out.toString();
+        return (trimmed ? "[earlier scale samples dropped]\n" : "")
+                + "[recent scale and checkpoint samples]\n" + focus + "[other samples]\n" + out;
     }
 }

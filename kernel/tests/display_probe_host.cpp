@@ -6,6 +6,27 @@ int main() {
     assert(pn::display_role(u"C:\\Windows\\System32\\DWM.EXE") == 1);
     assert(pn::display_role(u"siHost.exe") == 2);
     assert(pn::display_role(u"other-dwm.exe") == 0);
+    assert(pn::display_role(u"SystemSettings.Phone.exe") == 4);
+    assert(pn::display_role(u"SystemSettingsBroker.exe") == 5);
+    constexpr auto key = u"\\REGISTRY\\USER\\example\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Scaling";
+    assert(pn::scale_preference(key, u"MobileScaleSetting") == 1);
+    assert(pn::scale_preference(key, u"LegacyAppScaleFactor") == 2);
+    assert(pn::scale_preference(u"\\SOFTWARE\\Microsoft\\Shell\\LogicalResolution", u"RESOLUTION") == 3);
+    assert(!pn::scale_preference(key, u"OtherMobileScaleSetting"));
+    assert(!pn::scale_preference(u"\\Other", u"MobileScaleSetting"));
+    pn::ProbeFrames probe;
+    assert(probe.mark() && !probe.pid && !probe.whole);
+    for (int i = 0; i < 100; ++i) probe.copied(77, 1, false);
+    assert(probe.mark() && !probe.whole && probe.partial == 100);
+    for (int i = 0; i < 35; ++i) probe.copied(77, 1, true);
+    assert(probe.mark() && probe.whole == 35 && probe.partial == 100);
+    assert(probe.mark() && probe.whole == 35);  // producer withheld
+    probe.copied(77, 2, false);
+    assert(!probe.whole && probe.partial == 1 && probe.generation == 2);
+    probe.copied(78, 2, true);
+    assert(probe.whole == 1 && !probe.partial && probe.pid == 78);
+    while (probe.mark()) {}
+    assert(probe.checkpoints == 16 && !probe.mark());
     std::atomic<unsigned> budget{8}, accepted{0};
     std::vector<std::thread> workers;
     for (int i = 0; i < 16; ++i)

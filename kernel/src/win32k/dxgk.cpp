@@ -421,6 +421,7 @@ NTSYS(NtUserDisplayConfigGetDeviceInfo) {
         describe_adapters(p, gpu);
         return st::SUCCESS;
     }
+    PN_DISPLAY_SAMPLE(12, "unknowninfo %d %u", int(type), size);
     PN_INFO("[dxgk] display info %d (%u bytes) is not known", type, size);
     return st::INVALID_PARAMETER;
 }

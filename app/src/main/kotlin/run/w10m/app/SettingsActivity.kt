@@ -80,6 +80,7 @@ class SettingsActivity : Activity() {
         super.onDestroy()
     }
     private lateinit var logsAbout: TextView
+    private var checkpoint: Button? = null
 
     // The page of the logs
     private lateinit var tabs: Map<LogSource, TextView>
@@ -183,6 +184,20 @@ class SettingsActivity : Activity() {
         val body = look.column().apply {
             setPadding(dp(16), dp(6), dp(16), dp(28))
             addView(windowsCard())
+            if (BuildConfig.DISPLAY_PROBE) {
+                addView(look.text(14f).apply { setText(R.string.scale_instructions) }, full(12))
+                addView(look.button(Look.Kind.TONAL).apply {
+                    checkpoint = this
+                    isEnabled = false
+                    setText(R.string.scale_mark)
+                    setOnClickListener {
+                        if (session.state != Session.State.Running || session.settingUp) return@setOnClickListener
+                        val link = session.link ?: return@setOnClickListener
+                        link.checkpoint()
+                        Toast.makeText(this@SettingsActivity, R.string.scale_sent, Toast.LENGTH_LONG).show()
+                    }
+                }, full(10))
+            }
             heading(R.string.settings_section_image)
             addView(imageCard())
             heading(R.string.packages_title)
@@ -310,6 +325,7 @@ class SettingsActivity : Activity() {
 
     private fun showWindows() {
         val s = session.state
+        checkpoint?.isEnabled = s == Session.State.Running && !session.settingUp
         val w = session.windows
         val (says, dot) = when (s) {
             Session.State.Running -> (if (session.settingUp) R.string.setting_up else R.string.running) to R.color.accent_mint

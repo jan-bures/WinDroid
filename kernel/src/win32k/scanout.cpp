@@ -211,6 +211,8 @@ NTSTATUS flip(const dxgk::Object* allocation, u64 binding, u64 submitted, u64 ge
         })) return st::INVALID_PARAMETER;
         display().dirty = unite(display().dirty, all);
         ++display().flips;
+        if (display_probe_enabled() && dcomp::window_manager())
+            display().probe.copied(getpid(), generation, full);
         if (full)
             PN_DISPLAY_SAMPLE(3, "full %d %d %u %llu %d", w, h, pitch, static_cast<unsigned long long>(generation),
                               int(dcomp::window_manager()));
