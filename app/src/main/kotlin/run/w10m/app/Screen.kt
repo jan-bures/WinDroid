@@ -29,7 +29,9 @@ class Screen(context: Context) : SurfaceView(context), SurfaceHolder.Callback {
     private var requestedWidth = Session.WIDTH
     private var requestedHeight = Session.HEIGHT
     private val touches = LinkedHashMap<Int, Pair<Int, Int>>()
-    private var drawn: Frame? = null  // under holder
+    @Volatile private var drawn: Frame? = null  // written under holder
+    var onFirstDraw: () -> Unit = {}
+    fun drawnFrame(): Frame? = drawn?.takeIf { it === frame }
     private var gestureGeneration = 0L
     private var discardGesture = false
     @Volatile private var frame: Frame? = null
@@ -96,7 +98,9 @@ class Screen(context: Context) : SurfaceView(context), SurfaceHolder.Callback {
             val began = System.nanoTime()
             val copying = Native.draw(window, f.memory, f.stride, f.width, f.height, part.left, part.top, part.right, part.bottom)
             if (copying >= 0) {
+                val first = drawn !== f
                 drawn = f
+                if (first) post { onFirstDraw() }
                 stats.add(copying, System.nanoTime() - began)
             }
         }

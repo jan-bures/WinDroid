@@ -38,6 +38,25 @@ class MainActivity : Activity() {
     private lateinit var menu: ImageView
     private var night = false
 
+    private var viewportQueued = false
+
+    private fun queueViewport() {
+        if (viewportQueued || session.link?.display?.samples != true) return
+        viewportQueued = true
+        root.postOnAnimation {
+            viewportQueued = false
+            if (!root.isAttachedToWindow || session.state != Session.State.Running) return@postOnAnimation
+            val link = session.link ?: return@postOnAnimation
+            if (!link.display.samples) return@postOnAnimation
+            val drawn = screen.drawnFrame() ?: return@postOnAnimation
+            if (drawn !== session.frame) return@postOnAnimation
+            val insets = root.rootWindowInsets?.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
+                ?: return@postOnAnimation
+            link.viewports.record(root.width, root.height, insets.left, insets.top, insets.right, insets.bottom,
+                screen.width, screen.height, drawn.width, drawn.height, drawn.generation)
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         session = Session.get(this)
@@ -49,10 +68,13 @@ class MainActivity : Activity() {
             setOnApplyWindowInsetsListener { _, insets ->
                 bars = insets.getInsetsIgnoringVisibility(WindowInsets.Type.statusBars() or WindowInsets.Type.displayCutout()).top
                 placeMenu()
+                queueViewport()
                 insets
             }
         }
-        screen.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> placeMenu() }
+        root.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> queueViewport() }
+        screen.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> placeMenu(); queueViewport() }
+        screen.onFirstDraw = ::queueViewport
         setContentView(root)
         pages()
         window.insetsController?.systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
@@ -254,6 +276,7 @@ class MainActivity : Activity() {
 
     private fun show(s: Session.State) {
         val windows = s == Session.State.Running
+        if (windows) queueViewport()
         guide.show(s == Session.State.Limited)
         panel.animate().cancel()
         if (!windows) {

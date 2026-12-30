@@ -18,6 +18,7 @@ public final class LabUpgradeTest {
         check(!new DisplaySession(false, true, true, false).trial);
         DisplaySession off = new DisplaySession(false, false, true, true);
         env.put("POCKETNT_LIVE_MODE_NOTIFY", "1");
+        env.put("POCKETNT_RESOURCE_FALLBACK", "1");
         off.configure(env);
         check(env.isEmpty() && !off.canArm() && !off.trial);
         DisplaySession trace = new DisplaySession(true, false, false, true);

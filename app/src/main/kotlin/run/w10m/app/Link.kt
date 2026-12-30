@@ -90,6 +90,7 @@ class Link(private val name: String, private var width: Int, private var height:
     fun turnOff() = send("X")
 
     // Bind trial permission to this link. Never replay it on another session.
+    val viewports = DisplayGeometry.History()
     private val scaleRestart = ScaleRestart(display.canArm())
 
     fun armScale(requested: Boolean) {

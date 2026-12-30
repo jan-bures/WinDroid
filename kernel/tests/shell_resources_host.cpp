@@ -1,0 +1,32 @@
+#include "../src/shell_resources.hpp"
+#include <cassert>
+#include <cstdio>
+using namespace pn;
+using namespace pn::resources;
+int main() {
+    constexpr auto path = u"\\SYSTEMROOT\\SYSTEM32\\UIXMOBILEASSETS480X800.DLL";
+    const auto a = shell_asset(path);
+    assert(a.uix && a.directory == 1);
+    assert(sibling(path, a) == u"\\SYSTEMROOT\\SYSTEM32\\UIXMobileAssets1440x2560.dll");
+    assert(eligible(a, 1968, 2184, 0x120089, 0x60));
+    assert(eligible(a, 1080, 2520, 0x80000000, 0));
+    assert(!eligible(a, 1440, 2560, 1, 0));
+    assert(!eligible(a, 1080, 1920, 1, 0));
+    assert(!eligible(a, 1968, 2184, 1, 0x1000)); // delete on close
+    for (unsigned extra : {2, 4, 32, 0x10000, 0x2000000, 0x40000000})
+        assert(!eligible(a, 1968, 2184, 1 | extra, 0));
+    auto b = shell_asset(u"\\SYSTEMROOT\\SYSARM32\\SHELLCHROMEASSETS1968X2184.DLL");
+    assert(!b.uix && eligible(b, 1968, 2184, 1, 0));
+    assert(!eligible(b, 1080, 2520, 1, 0));
+    assert(!eligible({1,480,800}, 1968, 2184, 1, 0));
+    assert(!eligible(shell_asset(u"\\SYSTEMROOT\\SYSTEM32\\OTHER\\UIXMOBILEASSETS480X800.DLL"), 1968, 2184, 1, 0));
+    auto f = std::tmpfile();
+    assert(f);
+    int fd = fileno(f);
+    assert(write(fd, "abc", 3) == 3);
+    constexpr auto digest = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
+    assert(matches(fd, 3, digest) && lseek(fd, 0, SEEK_CUR) == 3);
+    assert(!matches(fd, 4, digest) && !verified(fd, a));
+    assert(pwrite(fd, "x", 1, 2) == 1 && !matches(fd, 3, digest));
+    fclose(f);
+}

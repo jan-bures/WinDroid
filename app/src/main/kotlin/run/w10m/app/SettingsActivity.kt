@@ -748,10 +748,11 @@ class SettingsActivity : Activity() {
 
     private fun previewDisplayReport() {
         val file = logFile(logSource)
+        val geometry = if (logSource == LogSource.KERNEL) session.link?.viewports?.report().orEmpty() else ""
         // The regular log can contain user information. Preview only the numerical
         // display samples before allowing any of the diagnostic report to be copied.
         Thread({
-            val report = DisplayReport.samples(Windows.tail(file, 4_000_000))
+            val report = geometry + DisplayReport.samples(Windows.tail(file, 4_000_000))
             main.post {
                 if (isFinishing || isDestroyed) return@post
                 val dialog = AlertDialog.Builder(this).setTitle(R.string.display_report)

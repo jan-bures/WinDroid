@@ -306,6 +306,63 @@ them, and no guest code ran during inspection.
   All eleven available scale steps on the startup panel preserve 9:16.
   Neither 3:7 nor 82:91 can be reached by uniform scaling alone.
 
+### Separating resource selection from layout
+
+On 15254, the inspected UIXMobile path starts from GDI HORZRES and VERTRES.
+It also reads UIX resolution overrides and PixelsPerViewPixelOverride.
+The ScreenResolution selector recognizes a finite set of sizes. Only
+1440×2560 selected the 1440x2560 label. The rotated 2560×1440 case selected
+1080x1920. Both Fold pairs fell through to 480x800. This describes a
+qualifier, not proof of a file open. ShellChrome separately formats the
+application pair as described above. One logical-size writer divides by
+scale, multiplies back and truncates. No independent resource-only switch
+was established. Freezing GDI or registry dimensions could freeze real
+layout too. No such overrides are made.
+
+MobileUIRes has a ResizeViewContainer path and CoreUIComponents has visible
+bounds change handling. Their existence does not establish an external
+resize contract for another process's app. A desktop WM_SIZE is insufficient.
+The test below keeps real mode metrics available to the guest and changes
+only the response to a narrowly defined missing resource open.
+
+**Disposable Linux ARM64 test host only.** Configure the kernel with
+`-DPOCKETNT_TEST_RESOURCES=ON` and static OpenSSL Crypto development files.
+Default builds omit the retry. Android builds reject that option. Use a
+private disposable 15254 test drive with the inspected pack, never the
+installed phone guest. Compare the live notification test above first
+without and then with `POCKETNT_RESOURCE_FALLBACK=1`, keeping
+`POCKETNT_DISPLAY_PROBE=1` and `POCKETNT_LIVE_MODE_NOTIFY=1` in both.
+Begin at stock 1440×2560 with a confirmed manager full frame. Try
+`z 1080 2520`, then `z 1968 2184`, then the cover again. Stop on the first
+timeout, exit, missing controls or wrong input. Return to stock via
+`z 1440 2560` if responsive. A new stock session without the option
+disables all retries. A timeout cannot revive a terminated compositor.
+
+Only the registered compositor on these two live sizes can retry a
+missing ordinary read of ShellChromeAssets or UIXMobileAssets for the
+current size (also UIXMobileAssets480x800 for the default qualifier).
+Existing files and access failures always win. No write, execute, delete
+or write-sharing requests qualify. Retry the true 1440x2560 sibling in
+the same directory through normal NT access and sharing checks. Keep its
+real name, check its exact size and SHA-256 on the opened descriptor and
+reject a stale generation. Both families in System32 and SysArm32 have
+zero entry point, zero SizeOfCode and no executable sections in this
+image. No file is edited, added, bundled or persisted by this lookup.
+Loader checks still apply. An incompatible loader request, cached module,
+different caller, missing inner qualifier or another asset family can
+still prevent reflow. A resource open is never a mode commit.
+
+**Android observation only.** With sampling enabled the current Kernel
+preview includes up to twelve distinct consecutive viewport measurements
+per connection. Fields are parent width/height, content left/top/width/height
+after visible system bars and cutout, measured child width/height, proposed
+width/height (0 0 outside bounds), and the Android-drawn frame width/height
+and generation. The keyboard is excluded from the proposal calculation.
+No request is sent. The drawn frame records host drawing only. Require a
+guest commit and visible layout and state evidence separately. With no
+insets a 1968×2184 parent fits a 1229×2184 child while still proposing
+1968×2184. The fixed 1440×2560 guest remains the touch coordinate space.
+
 ### Isolating layout from a display change
 
 Use a disposable, authorized native ARM64 Android 12+ guest with 4096-byte
@@ -442,7 +499,8 @@ checkpoints use role 0. Compare rows within one kernel session only.
 | copies | checkpoint, last registered presenter PID, allocation generation, full count, partial count |
 | range | packet size and signed minimum, current and maximum step offsets |
 | rangefail | packet size and reason (1 disabled, 2 wrong size, 3 adapter, 4 source, 5 no panel, 6 buffer access) |
-| asset | ShellChromeAssets file open, directory (1 System32, 2 SysArm32), width, height, unsigned NTSTATUS |
+| resource | Linux test retry, directory, UIXMobile flag, generation, unsigned NTSTATUS |
+| asset / uixasset | ShellChromeAssets / UIXMobileAssets file open, directory (1 System32, 2 SysArm32), width, height, unsigned NTSTATUS |
 | lookup | preference category, value present during lookup (0 or 1) |
 | store | preference category, guest set-value operation status as unsigned NTSTATUS |
 | unknowninfo | unrecognized display information type and size |

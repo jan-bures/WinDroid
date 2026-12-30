@@ -60,6 +60,7 @@ inline unsigned scale_preference(std::u16string_view path, std::u16string_view n
 // already uppercases NT paths for console routing. No user paths in reports.
 struct ShellAsset {
     unsigned directory = 0, width = 0, height = 0;
+    bool uix = false;
 };
 inline ShellAsset shell_asset(std::u16string_view path) {
     auto consume = [&](std::u16string_view token) {
@@ -70,7 +71,8 @@ inline ShellAsset shell_asset(std::u16string_view path) {
     if (!consume(u"\\SYSTEMROOT\\") && !consume(u"\\??\\C:\\WINDOWS\\") &&
         !consume(u"C:\\WINDOWS\\") && !consume(u"\\DEVICE\\HARDDISKVOLUME3\\WINDOWS\\")) return {};
     const unsigned dir = consume(u"SYSTEM32\\") ? 1 : consume(u"SYSARM32\\") ? 2 : 0;
-    if (!dir || !consume(u"SHELLCHROMEASSETS")) return {};
+    const bool uix = consume(u"UIXMOBILEASSETS");
+    if (!dir || (!uix && !consume(u"SHELLCHROMEASSETS"))) return {};
     auto dimension = [&]() -> unsigned {
         unsigned n = 0;
         if (path.empty() || path.front() == u'0') return 0;
@@ -85,7 +87,7 @@ inline ShellAsset shell_asset(std::u16string_view path) {
     if (!w || !consume(u"X")) return {};
     const unsigned h = dimension();
     if (!h || path != u".DLL") return {};
-    return {dir, w, h};
+    return {dir, w, h, uix};
 }
 
 // Under UserGuard. Checkpoints never change the guest, generation or frame counts.

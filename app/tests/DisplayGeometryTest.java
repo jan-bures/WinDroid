@@ -11,6 +11,22 @@ public final class DisplayGeometryTest {
         if (actual != expected) throw new AssertionError(actual + " vs " + expected);
     }
     public static void main(String[] args) {
+        DisplayGeometry.History history = new DisplayGeometry.History();
+        for (int[] size : new int[][]{{1080,2520}, {1968,2184}, {1080,2520}}) {
+            int[] child = DisplayGeometry.fit(size[0], size[1], 1440, 2560);
+            for (int i=0; i<2; ++i)
+                history.record(size[0], size[1], 0,0,0,0, child[0], child[1], 1440,2560,1);
+        }
+        history.record(1080,2520, 0,44,0,72, 1080,1920, 1440,2560,1);
+        history.record(1080,2520, 0,0,0,0, 1080,1920, 0,0,0);
+        String[] rows = history.report().split("\n");
+        equal(rows.length, 4);
+        if (!rows[0].equals(rows[2]) || !rows[1].equals("parent 1968 2184 content 0 0 1968 2184 child 1229 2184 proposed 1968 2184 drawn 1440 2560 1")
+                || !rows[3].contains("content 0 44 1080 2404 child 1080 1920 proposed 1080 2404"))
+            throw new AssertionError(history.report());
+        for (int n=1; n<=20; ++n) history.record(n,500,0,0,0,0, n,500,1440,2560,1);
+        equal(history.report().split("\n").length, 12);
+        if (!history.report().contains("proposed 0 0")) throw new AssertionError();
         fit(1080, 2520, 1440, 2560, 1080, 1920); // cover screen, current supported guest
         fit(2160, 1856, 1440, 2560, 1044, 1856); // representative wide inner window
         for (int[] size : new int[][]{{1080,2520}, {1968,2184}, {1080,2520}}) {

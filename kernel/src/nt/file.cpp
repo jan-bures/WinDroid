@@ -16,6 +16,11 @@
 
 #include "../debug.hpp"
 #include "../display_probe.hpp"
+#ifdef POCKETNT_TEST_RESOURCES
+#include "../dcomp/driver.hpp"
+#include "../win32k/window.hpp"
+#include "../shell_resources.hpp"
+#endif
 #include "../boot.hpp"
 #include "../console.hpp"
 #include "../file.hpp"
@@ -203,7 +208,8 @@ static bool only_appends(u32 access) { return (access & 6) == 4 && !(access & 0x
 std::shared_ptr<File> wfp_open(const std::u16string& device);
 
 static NTSTATUS open_path(const std::u16string& path, bool console, u64 handle_out, u32 access, u64 attrs, u64 iosb,
-                          u32 disposition, u32 options, u32 share, u64 ea, u32 ea_len, u32 attributes) {
+                          u32 disposition, u32 options, u32 share, u64 ea, u32 ea_len, u32 attributes,
+                          ShellAsset fallback = {}, u64 ticket = 0) {
     NTSTATUS s;
     if (console) {
         std::shared_ptr<File> f;
@@ -220,6 +226,7 @@ static NTSTATUS open_path(const std::u16string& path, bool console, u64 handle_o
         PN_TRACE("    open %s: 0x%x", narrow(path).c_str(), s);
         return s;
     }
+    if (ticket && (!rp.device.empty() || rp.volume || rp.mount_point)) return st::OBJECT_NAME_NOT_FOUND;
     if (!rp.device.empty()) {
         std::u16string d = upcase(rp.device);
         std::shared_ptr<File> f;
@@ -355,6 +362,12 @@ static NTSTATUS open_path(const std::u16string& path, bool console, u64 handle_o
         if (attributes & kKeptAttributes) set_attributes(rp.host, attributes | FILE_ATTRIBUTE_ARCHIVE);
         info = disposition == FILE_SUPERSEDE ? FILE_SUPERSEDED : FILE_OVERWRITTEN;
     }
+#ifdef POCKETNT_TEST_RESOURCES
+    if (ticket && (!resources::verified(fd, fallback) || win32k::display().gate.ticket() != ticket)) {
+        ::close(fd);
+        return st::OBJECT_NAME_NOT_FOUND;
+    }
+#endif
     auto f = make_fd_file(fd, true, Device::Disk);
     f->host_path = rp.host;
     f->nt_path = path;
@@ -379,8 +392,35 @@ static NTSTATUS open_file(u64 handle_out, u32 access, u64 attrs, u64 iosb, u32 d
                   ea, ea_len, attributes);
     if (display_probe_enabled() && disposition == FILE_OPEN) {
         const auto asset = shell_asset(upper);
-        if (asset.directory)
+        if (!asset.directory) return s;
+        if (asset.uix)
+            PN_DISPLAY_SAMPLE(16, "uixasset %u %u %u %u", asset.directory, asset.width, asset.height, static_cast<unsigned>(s));
+        else
             PN_DISPLAY_SAMPLE(16, "asset %u %u %u %u", asset.directory, asset.width, asset.height, static_cast<unsigned>(s));
+#ifdef POCKETNT_TEST_RESOURCES
+        auto enabled = [](const char* key) {
+            const char* value = std::getenv(key);
+            return value && std::string_view(value) == "1";
+        };
+        if (s != st::OBJECT_NAME_NOT_FOUND || ea || ea_len || attributes || !(share & 1) || (share & 2) ||
+            !enabled("POCKETNT_LIVE_MODE_NOTIFY") || !enabled("POCKETNT_RESOURCE_FALLBACK") ||
+            g_config.build != 15254 || !windows_mobile() || !dcomp::window_manager()) return s;
+        u64 ticket;
+        {
+            win32k::UserGuard guard;
+            auto& d = win32k::display();
+            ticket = d.gate.ticket();
+            if (d.ending || !d.notice.last || !d.gate.confirmed || ticket <= 1 ||
+                !resources::eligible(asset, d.w, d.h, access, options)) return s;
+        }
+        // Repeat the ordinary open on the real sibling, keeping its true path
+        // and all normal access, sharing and subsequent image validation.
+        const auto retry = open_path(resources::sibling(path, asset), false, handle_out, access, attrs, iosb,
+                                     disposition, options, share, ea, ea_len, attributes, asset, ticket);
+        PN_DISPLAY_SAMPLE(16, "resource %u %u %llu %u", asset.directory, unsigned(asset.uix),
+                          static_cast<unsigned long long>(ticket), static_cast<unsigned>(retry));
+        if (nt_success(retry)) return retry;
+#endif
     }
     return s;
 }

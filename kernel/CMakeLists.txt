@@ -22,6 +22,17 @@ target_link_options(pocketnt PRIVATE -static -Wl,-z,noexecstack)
 add_subdirectory(third_party/dynarmic)
 target_link_libraries(pocketnt PRIVATE dynarmic)
 
+option(POCKETNT_TEST_RESOURCES "Test pinned Mobile resource fallback on a disposable Linux guest" OFF)
+if(POCKETNT_TEST_RESOURCES)
+  if(ANDROID)
+    message(FATAL_ERROR "Resource experiment requires a separate Linux test host")
+  endif()
+  set(OPENSSL_USE_STATIC_LIBS TRUE)
+  find_package(OpenSSL REQUIRED COMPONENTS Crypto)
+  target_compile_definitions(pocketnt PRIVATE POCKETNT_TEST_RESOURCES)
+  target_link_libraries(pocketnt PRIVATE OpenSSL::Crypto)
+endif()
+
 # Makes the root filesystem from an image, in the app and on a computer.
 file(GLOB PNTSETUP_SOURCES CONFIGURE_DEPENDS setup/*.cpp)
 add_executable(pntsetup ${PNTSETUP_SOURCES})
