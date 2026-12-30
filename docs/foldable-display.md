@@ -2,6 +2,40 @@
 
 The goal is to reflow the actual Windows shell on both the cover and inner displays, with no distorted content, cropped controls or lost touch input when folding or unfolding.
 
+## One Lab installation from version 19
+
+Use only the protected, manually signed **WinDroid Lab** artifact for
+`io.github.janbures.windroid`. The disposable probes described below are
+historical. Their data stays in their own sandboxes. PR artifacts do not
+carry the persistent certificate. Never uninstall Lab to resolve a mismatch.
+
+1. Shut down Windows normally. Check the actual installed APK against the
+   candidate using [the preflight](building.md#signing) with
+   `--expected-cert 35820d4c0e6c8c0a74a67def3a92b8923545d3c99878a2dcb41f6199c0bd17ce`.
+   Verify the reviewed commit, artifact digest and increasing code separately.
+   Use Android's normal update. Do not clear storage.
+2. Check the same installed image and a previously recorded guest file or
+   setting. A completed Lab drive in `files/windows` does not need another
+   pack. If an existing guest unexpectedly asks for installation or repair,
+   stop and inspect the state before taking action. If Lab never had a guest,
+   only then use the normal authorized image and personal setup flow.
+3. Both switches start off. **Record display samples** alone observes the
+   default session. **Answer display scale range queries** also enables
+   sampling. Enable it before starting Windows for the trial. Neither switch
+   arms a change. Use Logs → Kernel or Previous → **Preview display report**
+   for filtered numbers. The ordinary Copy icon still copies raw logs and
+   can include personal data.
+4. Follow the [one-reboot trial](#one-reboot-scale-trial) steps below in Lab,
+   ignoring the old installation instructions and using the preview button
+   instead of Copy. Verify 400 → 350 → 400 before turning both switches off.
+   Disabling range queries cancels an outstanding arm. If abandoning an
+   active trial, save the report and shut down normally. The next start
+   defaults to 400%. Never reset the drive for a failed diagnostic.
+
+The host tests exercise the drive markers and one-shot launch policy.
+An Android in-place update, retained guest data and original shell layout
+still require separate device evidence.
+
 ## Why it is not just a SurfaceView resize
 
 The Android app currently boots the known working 1440×2560 guest mode. The upstream [graphics notes](research/07-graphics.md#11-the-real-mobileui-towards-m6) report missing resolution-specific UIX shell resources at 1080×2400, and later report the same failure at 1080×1920 and 720×1280. The supplied Windows image contains only the 1440×2560 shell resource set. A working `z width height` protocol and `resize_screen` in the kernel are not proof that the Mobile UI compositor can re-create its primary surface or resolve missing resources. See the later mode-reporting and primary-selection changes below.

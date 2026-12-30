@@ -51,10 +51,16 @@ class Windows(private val context: Context) {
         get() = choices.getBoolean("gpu", false)
         set(on) = choices.edit().putBoolean("gpu", on).apply()
 
-    // A disposable probe preference only. The running session keeps its starting value.
+    // Preferences apply to the next guest only. Arming and scale are never persisted.
+    var displaySamples: Boolean
+        get() = choices.getBoolean("displaySamples", false)
+        set(on) = choices.edit().putBoolean("displaySamples", on).apply()
+
     var readScaleRange: Boolean
-        get() = BuildConfig.DISPLAY_PROBE && choices.getBoolean("readScaleRange", false)
-        set(on) { if (BuildConfig.DISPLAY_PROBE) choices.edit().putBoolean("readScaleRange", on).apply() }
+        get() = choices.getBoolean("readScaleRange", false)
+        set(on) = choices.edit().putBoolean("readScaleRange", on).apply()
+
+    private val reserve: Long get() = if (displaySamples || readScaleRange) 1L shl 30 else 100L shl 20
 
     /** Whether there is a choice: the driver is a file of ours on Windows' drive, and not every image has it. */
     fun gpuDriver(): Boolean = File(drive, "Windows/System32/pntd3d.dll").isFile
@@ -168,12 +174,10 @@ class Windows(private val context: Context) {
     @Volatile private var started = 0L
 
     /** What a pack would be good for, as the drive is now. */
-    fun ask(): Ask = when {
-        // The unpacker writes it last.
-        !File(files, ".w10m-image").isFile -> Ask.INSTALL
-        // The second: an update was cut off while it put its files in place, and what is there is neither the old nor the new.
-        firstStart() == FirstStart.BEGUN || File(part, ".commit").isFile -> Ask.REPAIR
-        else -> Ask.UPDATE
+    fun ask(): Ask = when (GuestDrive.inspect(files, part, firstStart() == FirstStart.BEGUN)) {
+        GuestDrive.State.MISSING -> Ask.INSTALL
+        GuestDrive.State.INTERRUPTED -> Ask.REPAIR
+        GuestDrive.State.INSTALLED -> Ask.UPDATE
     }
 
     /** Whether Windows cannot start before a pack is downloaded or imported. */
@@ -197,8 +201,8 @@ class Windows(private val context: Context) {
     fun download(cancelled: () -> Boolean, progress: (DownloadProgress) -> Unit) {
         if (downloading.length() > RECOMMENDED_SIZE) downloading.delete()
         var offset = downloaded()
-        if (context.filesDir.usableSpace < RECOMMENDED_SIZE - offset + RESERVE) {
-            throw IOException(tooFull(context.filesDir.usableSpace, RECOMMENDED_SIZE - offset + RESERVE))
+        if (context.filesDir.usableSpace < RECOMMENDED_SIZE - offset + reserve) {
+            throw IOException(tooFull(context.filesDir.usableSpace, RECOMMENDED_SIZE - offset + reserve))
         }
         progress(DownloadProgress(null, offset, RECOMMENDED_SIZE, null, null))
         if (offset < RECOMMENDED_SIZE) {
@@ -221,8 +225,8 @@ class Windows(private val context: Context) {
                     downloading.delete()
                     throw IOException(context.getString(R.string.download_checksum))
                 }
-                if (context.filesDir.usableSpace < remaining + RESERVE) {
-                    throw IOException(tooFull(context.filesDir.usableSpace, remaining + RESERVE))
+                if (context.filesDir.usableSpace < remaining + reserve) {
+                    throw IOException(tooFull(context.filesDir.usableSpace, remaining + reserve))
                 }
                 RandomAccessFile(downloading, "rw").use { out ->
                     if (offset == 0L) out.setLength(0)
@@ -240,7 +244,7 @@ class Windows(private val context: Context) {
                                 out.setLength(0)
                                 throw IOException(context.getString(R.string.download_checksum))
                             }
-                            if (context.filesDir.usableSpace < n + RESERVE) throw IOException(tooFull(context.filesDir.usableSpace, n + RESERVE))
+                            if (context.filesDir.usableSpace < n + reserve) throw IOException(tooFull(context.filesDir.usableSpace, n + reserve))
                             out.write(buffer, 0, n)
                             done += n
                             val now = SystemClock.elapsedRealtime()
@@ -264,7 +268,7 @@ class Windows(private val context: Context) {
         }
         RandomAccessFile(downloading, "r").channel.use { ch -> endOf(ch, ch.size()) }
         val unpacked = look(downloading)
-        val need = RESERVE + if (ask() == Ask.INSTALL && !part.exists()) unpacked else 0L
+        val need = reserve + if (ask() == Ask.INSTALL && !part.exists()) unpacked else 0L
         if (context.filesDir.usableSpace < need) throw IOException(tooFull(context.filesDir.usableSpace, need))
         if (cancelled()) throw IOException("cancelled")
         Os.rename(downloading.path, chosen.path)
@@ -317,7 +321,7 @@ class Windows(private val context: Context) {
                         val unpacked = look(coming)
                         chosen.delete()
                         // How much an update needs only the unpacker can say, and the same goes for what was begun already.
-                        val need = end + RESERVE + if (ask() == Ask.INSTALL && !part.exists()) unpacked else 0
+                        val need = end + reserve + if (ask() == Ask.INSTALL && !part.exists()) unpacked else 0
                         if (context.filesDir.usableSpace < need) throw IOException(tooFull(context.filesDir.usableSpace, need))
                         from.position(0)
                         to.position(0)
@@ -386,9 +390,9 @@ class Windows(private val context: Context) {
     fun unfit(): String? {
         // Images and views of Windows are placed and protected in units of 4 KB.
         val page = Os.sysconf(OsConstants._SC_PAGESIZE)
-        if (BuildConfig.DISPLAY_PROBE) {
+        if (displaySamples || readScaleRange) {
             val need = when {
-                isImageInstalled() || part.exists() -> RESERVE
+                isImageInstalled() || part.exists() -> reserve
                 chosen.isFile -> 4L shl 30
                 else -> (5L shl 30) - downloaded()
             }
@@ -456,7 +460,7 @@ class Windows(private val context: Context) {
     }
 
     /** Boots the phone. The kernel serves its screen on the abstract socket `socket`; see [Link]. */
-    fun startKernel(socket: String, width: Int, height: Int, trial: Boolean): Process {
+    fun startKernel(socket: String, width: Int, height: Int, display: DisplaySession): Process {
         syncOverlay()
         kernelLog.renameTo(File(context.filesDir, "kernel.last.log")) // what a restart was for
         started = System.currentTimeMillis()
@@ -466,11 +470,7 @@ class Windows(private val context: Context) {
             File(libraries, "libpocketnt.so").path,
             "--root", drive.path, "--log", kernelLog.path, "-v", "--no-console", "--session", socket, "--boot",
         ).directory(context.filesDir).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.appendTo(kernelLog)).apply {
-            if (BuildConfig.DISPLAY_PROBE) environment()["POCKETNT_DISPLAY_PROBE"] = "1"
-            if (readScaleRange) environment()["POCKETNT_READ_SCALE_RANGE"] = "1"
-            else environment().remove("POCKETNT_READ_SCALE_RANGE")
-            if (trial && readScaleRange) environment()["POCKETNT_TRIAL_STEP"] = "-1"
-            else environment().remove("POCKETNT_TRIAL_STEP")
+            display.configure(environment())
             environment()["TMPDIR"] = context.cacheDir.path
             environment()["POCKETNT_SCREEN_SIZE"] = "${width}x$height"
             environment()["POCKETNT_LOG_LIMIT"] = "4000000"
@@ -625,9 +625,6 @@ class Windows(private val context: Context) {
         private const val OVERLAY_MANIFEST_SHA256 = "overlay-manifest.sha256"
 
         const val LOCAL_TAG_PREFIX = "local:"
-
-        /** What the unpacker leaves free, too. */
-        private val RESERVE = if (BuildConfig.DISPLAY_PROBE) 1L shl 30 else 100L shl 20
 
         /** From crates/w10m-pack: unpack.rs; index.rs, lzma.rs and cm.rs. */
         private val SPACE = Regex("not enough space: (\\d+) MB are free, (\\d+) MB are needed")

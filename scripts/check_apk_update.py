@@ -40,7 +40,10 @@ def parse_identity(badging, verified_certs):
     return Identity(package, version, certs[0].lower())
 
 
-def compatible(installed, candidate):
+def compatible(installed, candidate, expected_cert=None):
+    if expected_cert is not None and (not re.fullmatch("[0-9a-f]{64}", expected_cert)
+                                     or candidate.certificate != expected_cert):
+        raise ValueError("candidate does not match the pinned certificate")
     if installed.package != PACKAGE or candidate.package != PACKAGE:
         raise ValueError("package differs or is not WinDroid Lab")
     if installed.certificate != candidate.certificate:
@@ -77,6 +80,14 @@ class PreflightTests(unittest.TestCase):
     def test_same_signer_new_version(self):
         self.assertTrue(compatible(self.make(), self.make(17, "A" * 64)))
 
+    def test_persistent_lab(self):
+        pin = "a" * 64
+        self.assertTrue(compatible(self.make(18), self.make(19), pin))
+        with self.assertRaisesRegex(ValueError, "pinned"):
+            compatible(self.make(18), self.make(19), "b" * 64)
+        with self.assertRaisesRegex(ValueError, "package"):
+            compatible(self.make(18), Identity("io.github.janbures.scaletrial", 19, pin), pin)
+
     def test_different_signer(self):
         with self.assertRaisesRegex(ValueError, "signer differs"):
             compatible(self.make(), self.make(17, "b" * 64))
@@ -109,6 +120,7 @@ def main():
     parser.add_argument("--build-tools", type=Path)
     parser.add_argument("--installed", type=Path)
     parser.add_argument("--candidate", type=Path)
+    parser.add_argument("--expected-cert", help="Pinned lowercase certificate SHA-256")
     parser.add_argument("--self-test", action="store_true")
     args = parser.parse_args()
     if args.self_test:
@@ -119,7 +131,7 @@ def main():
     try:
         old = identity(args.build_tools, args.installed)
         new = identity(args.build_tools, args.candidate)
-        compatible(old, new)
+        compatible(old, new, args.expected_cert)
     except (ValueError, OSError, subprocess.SubprocessError) as error:
         print(f"REJECTED: {error}", file=sys.stderr)
         return 1

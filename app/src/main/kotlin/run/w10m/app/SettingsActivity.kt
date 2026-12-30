@@ -186,9 +186,15 @@ class SettingsActivity : Activity() {
         val body = look.column().apply {
             setPadding(dp(16), dp(6), dp(16), dp(28))
             addView(windowsCard())
-            if (BuildConfig.DISPLAY_PROBE) {
+            addView(look.switchRow(R.drawable.ic_log, R.string.display_samples,
+                R.string.display_samples_about, session.windows.displaySamples) { session.windows.displaySamples = it }.first)
+            addView(look.column().apply {
                 addView(look.switchRow(R.drawable.ic_shortcut_settings, R.string.scale_range,
-                    R.string.scale_range_about, session.windows.readScaleRange) { session.windows.readScaleRange = it }.first)
+                    R.string.scale_range_about, session.windows.readScaleRange) { on ->
+                    session.windows.readScaleRange = on
+                    if (!on) session.link?.armScale(false)
+                    showWindows()
+                }.first)
                 addView(look.text(14f).apply {
                     trialHelp = this
                     setText(R.string.scale_instructions)
@@ -218,7 +224,7 @@ class SettingsActivity : Activity() {
                         Toast.makeText(this@SettingsActivity, R.string.scale_sent, Toast.LENGTH_LONG).show()
                     }
                 }, full(10))
-            }
+            })
             heading(R.string.settings_section_image)
             addView(imageCard())
             heading(R.string.packages_title)
@@ -349,7 +355,7 @@ class SettingsActivity : Activity() {
         AlertDialog.Builder(this).setTitle(R.string.scale_arm).setMessage(R.string.scale_warning)
             .setNegativeButton(android.R.string.cancel, null)
             .setPositiveButton(R.string.scale_arm) { _, _ ->
-                if (current === session.link && session.state == Session.State.Running &&
+                if (current === session.link && current.display.canArm() && session.state == Session.State.Running &&
                     session.windows.readScaleRange && !session.settingUp && session.windows.setupComplete()) {
                     current.armScale(true)
                     Toast.makeText(this, R.string.scale_sent, Toast.LENGTH_LONG).show()
@@ -359,11 +365,14 @@ class SettingsActivity : Activity() {
 
     private fun showWindows() {
         val s = session.state
+        val display = session.link?.display
+        checkpoint?.visibility = if (display?.samples == true) View.VISIBLE else View.GONE
         checkpoint?.isEnabled = s == Session.State.Running && !session.settingUp
         val w = session.windows
-        val trial = session.link?.trial == true
+        val trial = display?.trial == true
+        trialHelp?.visibility = if (trial || w.readScaleRange) View.VISIBLE else View.GONE
         trialHelp?.setText(if (trial) R.string.scale_active else R.string.scale_instructions)
-        trialControls?.visibility = if (!trial && s == Session.State.Running && !session.settingUp &&
+        trialControls?.visibility = if (display?.canArm() == true && s == Session.State.Running && !session.settingUp &&
             w.readScaleRange && w.setupComplete()) View.VISIBLE else View.GONE
         val (says, dot) = when (s) {
             Session.State.Running -> (if (session.settingUp) R.string.setting_up else R.string.running) to R.color.accent_mint
@@ -677,6 +686,10 @@ class SettingsActivity : Activity() {
             marginStart = dp(16)
             marginEnd = dp(16)
         })
+        addView(look.button(Look.Kind.TONAL).apply {
+            setText(R.string.display_report)
+            setOnClickListener { previewDisplayReport() }
+        }, full(6))
         logText = look.text(10.5f).apply {
             typeface = Typeface.MONOSPACE
             setTextIsSelectable(true)
@@ -730,18 +743,18 @@ class SettingsActivity : Activity() {
     }
 
     private fun copyLog() {
+        copied(getString(R.string.log), Windows.tail(logFile(logSource), 200_000))
+    }
+
+    private fun previewDisplayReport() {
         val file = logFile(logSource)
-        if (!BuildConfig.DISPLAY_PROBE) {
-            copied(getString(R.string.log), Windows.tail(file, 200_000))
-            return
-        }
         // The regular log can contain user information. Preview only the numerical
         // display samples before allowing any of the diagnostic report to be copied.
         Thread({
             val report = DisplayReport.samples(Windows.tail(file, 4_000_000))
             main.post {
                 if (isFinishing || isDestroyed) return@post
-                val dialog = AlertDialog.Builder(this).setTitle(R.string.app_name)
+                val dialog = AlertDialog.Builder(this).setTitle(R.string.display_report)
                     .setMessage(report.ifEmpty { getString(R.string.settings_logs_empty) })
                     .setNegativeButton(android.R.string.cancel, null)
                 if (report.isNotEmpty()) dialog.setPositiveButton(R.string.copy) { _, _ ->

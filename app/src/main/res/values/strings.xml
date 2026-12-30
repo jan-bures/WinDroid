@@ -192,13 +192,16 @@
     <string name="review_newer">The declared Mobile or Universal minimum is newer than Windows 10 Mobile build 15254.</string>
     <string name="review_family">The manifest lists neither Windows.Mobile nor Windows.Universal as a target.</string>
     <string name="review_bundle">Bundle preview only. Individual package requirements have not been checked.</string>
+    <string name="display_samples">Record display samples</string>
+    <string name="display_samples_about">Collect numerical display events on next Windows start. Scale range queries also enable sampling.</string>
+    <string name="display_report">Preview display report</string>
     <string name="scale_mark">Record display checkpoint</string>
     <string name="scale_range">Answer display scale range queries</string>
     <string name="scale_range_about">Off by default. Takes effect on the next Windows start. Reports available steps without changing scale.</string>
-    <string name="scale_instructions" formatted="false">Enable range queries before boot. After setup, save your work and record a checkpoint. Arm only on the default panel. Confirm arm 1 1 in Logs → Kernel → Copy before using Windows Display settings.</string>
+    <string name="scale_instructions" formatted="false">Enable range queries before boot. After setup, save your work and record a checkpoint. Arm only on the default panel. Confirm arm 1 1 in Logs → Kernel → Preview display report before using Windows Display settings.</string>
     <string name="scale_arm" formatted="false">Arm one scale change</string>
     <string name="scale_disarm" formatted="false">Disarm scale change</string>
-    <string name="scale_warning" formatted="false">For three minutes, allow the Windows Settings broker to request one step down from 400%. Move left one step and use Apply only in this disposable guest. Windows may restart even on failure. The scale lasts one boot. Stop and start Windows normally to return to 400%.</string>
-    <string name="scale_active" formatted="false">One-boot trial requested. Check the actual scale in Logs → Kernel → Copy. Shut down Windows normally and start it again to restore 400%.</string>
-    <string name="scale_sent" formatted="false">Request sent. Check Logs → Kernel → Copy for confirmation.</string>
+    <string name="scale_warning" formatted="false">For three minutes, allow the Windows Settings broker to request one step down from 400%. Save work in Lab before moving left one step and selecting Apply. Windows may restart even on failure. The scale lasts one boot. Stop and start Windows normally to return to 400%.</string>
+    <string name="scale_active" formatted="false">One-boot trial requested. Check the actual scale in Logs → Kernel → Preview display report. Shut down Windows normally and start it again to restore 400%.</string>
+    <string name="scale_sent" formatted="false">Request sent. Check Logs → Kernel → Preview display report for confirmation.</string>
 </resources>

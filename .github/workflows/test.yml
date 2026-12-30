@@ -79,6 +79,8 @@ jobs:
           java -cp "$RUNNER_TEMP/display-geometry" run.w10m.app.DisplayReportTest
           c++ -std=c++17 -Wall -Wextra -Werror -pthread kernel/tests/display_probe_host.cpp -o "$RUNNER_TEMP/display-probe"
           "$RUNNER_TEMP/display-probe"
+          javac -d "$RUNNER_TEMP/display-geometry" app/src/main/java/run/w10m/app/{DisplaySession,GuestDrive}.java app/tests/LabUpgradeTest.java
+          java -cp "$RUNNER_TEMP/display-geometry" run.w10m.app.LabUpgradeTest
       - name: APK update compatibility preflight
         run: python3 scripts/check_apk_update.py --self-test
       - name: Virtual panel mode serialization

@@ -309,20 +309,21 @@ class Session private constructor(private val context: Context) : Link.Listener 
     }
 
     private fun startKernel(trialRestart: Boolean) {
-        val trial = trialRestart && windows.readScaleRange && !settingUp && windows.setupComplete()
+        val display = DisplaySession(windows.displaySamples, windows.readScaleRange,
+            trialRestart, !settingUp && windows.setupComplete())
         val mine = round
         kernelStartedMs = SystemClock.elapsedRealtime()
         become(State.Starting)
-        val prefix = if (BuildConfig.DISPLAY_PROBE) context.packageName else "w10m"
+        val prefix = "w10m"
         val socket = "$prefix.${android.os.Process.myPid()}.${System.nanoTime()}"
         val p = try {
-            windows.startKernel(socket, WIDTH, HEIGHT, trial)
+            windows.startKernel(socket, WIDTH, HEIGHT, display)
         } catch (e: java.io.IOException) {
             return fail("$e")
         }
         process = p
         val sound = Sound(context) { h -> visible.also { if (it) onSoundHint(h) } }.also { this.sound = it }
-        link = Link(socket, WIDTH, HEIGHT, this, sound, trial).also { l ->
+        link = Link(socket, WIDTH, HEIGHT, this, sound, display).also { l ->
             device = Device(context, main, l::tell).apply { seen(visible); start() }
             camera.begin(l::tell)
             wifi.begin(l::tell)

@@ -1,4 +1,0 @@
-<resources>
-    <string name="settings_title">缩放试验设置</string>
-    <string name="settings_version">一次性缩放试验 %1$s · 仅限一次 Windows 重启</string>
-</resources>

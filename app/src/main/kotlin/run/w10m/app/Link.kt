@@ -24,7 +24,7 @@ class Frame(val width: Int, val height: Int, val stride: Int, val memory: ByteBu
  * The app's end of the kernel's session socket. The protocol is in kernel/src/win32k/host.cpp: lines of text; the
  * frame's memory comes as a descriptor with the line that describes it, and input goes the other way.
  */
-class Link(private val name: String, private var width: Int, private var height: Int, private val listener: Listener, private val sound: Sound, val trial: Boolean) {
+class Link(private val name: String, private var width: Int, private var height: Int, private val listener: Listener, private val sound: Sound, val display: DisplaySession) {
     /** Called on a thread of the link. */
     interface Listener {
         /** The frame is there, or this part of it has changed. */
@@ -90,14 +90,14 @@ class Link(private val name: String, private var width: Int, private var height:
     fun turnOff() = send("X")
 
     // Bind trial permission to this link. Never replay it on another session.
-    private val scaleRestart = ScaleRestart(BuildConfig.DISPLAY_PROBE && !trial)
+    private val scaleRestart = ScaleRestart(display.canArm())
 
     fun armScale(requested: Boolean) {
         if (scaleRestart.arm(requested)) send(if (requested) "?scale-arm" else "?scale-cancel")
     }
 
     fun checkpoint() {
-        if (BuildConfig.DISPLAY_PROBE) send("?panel")
+        if (display.samples) send("?panel")
     }
 
     @Synchronized

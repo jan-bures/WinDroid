@@ -1,5 +1,0 @@
-<resources>
-    <string name="app_name" translatable="false">WinDroid Scale Trial</string>
-    <string name="settings_title">Scale Trial settings</string>
-    <string name="settings_version">Disposable scale trial %1$s · One Windows restart only</string>
-</resources>
