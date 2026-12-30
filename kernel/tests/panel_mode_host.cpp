@@ -1,5 +1,7 @@
 #include "../src/win32k/panel_metrics.hpp"
+#include "../src/win32k/scale_query.hpp"
 #include <cassert>
+#include <cstring>
 
 using pn::win32k::PanelMode;
 
@@ -24,7 +26,49 @@ static_assert(consistent({1968, 2184}));
 static_assert(consistent({2560, 1440}));
 static_assert(consistent({1440, 2560}));
 static_assert(PanelMode{1440, 2560}.pixel_rate() == 221184000);
+static void scale_query() {
+    using namespace pn::win32k::panel_detail;
+    constexpr PanelMode startup{1440, 2560};
+    const SourceScaleQuery request{-3, 32, 0x9A5E, 0, 0, {55, 66, 77}};
+    auto q = request;
+    assert(read_source_scale(q, true, 0x9A5E, 0, startup) == ScaleRead::Ok);
+    // Preserve the 20-byte caller header. Signed steps, not DPI or percentages.
+    assert(std::memcmp(&q, &request, 20) == 0);
+    assert(q.result.minimum == -9 && q.result.current == 0 && q.result.maximum == 1);
+    assert(kScales[-q.result.minimum + q.result.current] == 400);
+    assert(kScales[-q.result.minimum + q.result.maximum] == 450);
+    assert(read_source_scale(q, true, 0x9A5E, 0, {1080, 2520}) == ScaleRead::Ok);
+    assert(q.result.minimum == -7 && q.result.maximum == 0);
+    assert(read_source_scale(q, true, 0x9A5E, 0, startup) == ScaleRead::Ok && q.result.minimum == -9);
+    auto reject = [](SourceScaleQuery packet, bool enabled, PanelMode mode, ScaleRead expected) {
+        const auto before = packet;
+        assert(read_source_scale(packet, enabled, 0x9A5E, 0, mode) == expected);
+        assert(std::memcmp(&packet, &before, sizeof packet) == 0);
+    };
+    reject(request, false, startup, ScaleRead::Disabled);
+    reject(request, true, {0, 0}, ScaleRead::NoPanel);
+    for (unsigned n : {20u, 31u, 33u, 4096u}) {
+        q = request;
+        q.size = n;
+        reject(q, true, startup, ScaleRead::WrongSize);
+    }
+    q = request;
+    q.type = -4;
+    reject(q, true, startup, ScaleRead::WrongSize);
+    q = request;
+    q.source = 1;
+    reject(q, true, startup, ScaleRead::WrongSource);
+    q = request;
+    q.high = 1;
+    reject(q, true, startup, ScaleRead::WrongAdapter);
+    q = request;
+    q.low = 0x9A5F;
+    reject(q, true, startup, ScaleRead::WrongAdapter);
+    assert(read_source_scale(q, true, 0x9A5F, 0, startup) == ScaleRead::Ok);
+}
+
 int main() {
+    scale_query();
     using pn::win32k::panel_detail::metrics;
     const auto initial = metrics({1440, 2560});
     assert(initial.scale == 400 && initial.width_mm == 65 && initial.height_mm == 115);

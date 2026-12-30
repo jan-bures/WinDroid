@@ -14,6 +14,13 @@ public class DisplayReportTest {
             + "   5.123 [panel] 5123 78 0 copies 2 77 1 17 98\n"
             + "   5.124 [panel] 5124 80 4 lookup 1 1\n"
             + "   5.125 [panel] 5125 81 5 setdevice 3221225474\n";
+        String scale = "   5.126 [panel] 5126 80 4 range 32 -9 0 1\n"
+            + "   5.127 [panel] 5127 81 5 rangefail 32 1\n";
+        String result = DisplayReport.samples(line.repeat(1500) + scale);
+        if (!result.contains("4 range 32 -9 0 1") || !result.contains("5 rangefail 32 1"))
+            throw new AssertionError();
+        if (!DisplayReport.samples(prefix + "range 32 -9 0\n" + prefix + "rangefail 32 1 private\n").isEmpty())
+            throw new AssertionError();
         String report = DisplayReport.samples(line.repeat(1500) + events);
         if (!report.contains("copies 2 77 1 17 98") || !report.contains("4 lookup 1 1")
                 || !report.contains("5 setdevice 3221225474") || report.indexOf("mark ") > report.indexOf("full "))

@@ -18,15 +18,16 @@ final class DisplayReport {
             int fields;
             switch (match.group(3)) {
                 case "setdevice": case "setconfig": case "manager": fields = 1; break;
-                case "lookup": case "store": case "unknowninfo": case "config": fields = 2; break;
-                case "panel": case "dpi": case "bound": case "enum": fields = 4; break;
+                case "rangefail": case "lookup": case "store": case "unknowninfo": case "config": fields = 2; break;
+                case "range": case "panel": case "dpi": case "bound": case "enum": fields = 4; break;
                 case "mark": case "copies": case "client": case "allocation": case "full": case "partial": fields = 5; break;
                 default: continue;
             }
             if (match.group(4).trim().split(" ").length != fields) continue;
             // Keep late checks visible on the phone even when boot produced many lines.
             String event = match.group(3);
-            boolean relevant = event.equals("mark") || event.equals("copies") || event.equals("lookup")
+            boolean relevant = event.equals("range") || event.equals("rangefail")
+                    || event.equals("mark") || event.equals("copies") || event.equals("lookup")
                     || event.equals("store") || event.equals("setdevice") || event.equals("setconfig")
                     || event.equals("unknowninfo") || match.group(2).charAt(0) >= '4';
             if (relevant) {

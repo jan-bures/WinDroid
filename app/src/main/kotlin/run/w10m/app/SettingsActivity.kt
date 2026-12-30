@@ -185,6 +185,8 @@ class SettingsActivity : Activity() {
             setPadding(dp(16), dp(6), dp(16), dp(28))
             addView(windowsCard())
             if (BuildConfig.DISPLAY_PROBE) {
+                addView(look.switchRow(R.drawable.ic_shortcut_settings, R.string.scale_range,
+                    R.string.scale_range_about, session.windows.readScaleRange) { session.windows.readScaleRange = it }.first)
                 addView(look.text(14f).apply { setText(R.string.scale_instructions) }, full(12))
                 addView(look.button(Look.Kind.TONAL).apply {
                     checkpoint = this

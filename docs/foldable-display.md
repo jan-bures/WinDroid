@@ -264,28 +264,55 @@ the kernel reports the calculated scale as current, and unimplemented
 display configuration setters return STATUS_NOT_IMPLEMENTED. Never write
 a preference directly or call a private shell export to force an outcome.
 
-**Next test, only with fresh device authorization.** Start with the
-existing disposable Display Probe if still installed. Open the original
-Windows Settings → System → Display. Record whether internal display scale,
-400%, a 350% option, separate Apply/Cancel and restart instructions appear.
-Leave the selector untouched if staging and cancellation are unclear.
-An accessibility text-size control or external display control is a
-different experiment. If the phone explicitly stages changes, select
-350%, observe the pending value, Cancel, leave and reopen the page to
-check 400%. Stop on any prompt to restart. Never confirm Apply or reboot
-during this trial. An illustrated choice or a cancelled edit establishes
-only UI behavior.
+The follow-up with the original Display Probe reached the native slider
+via Action Center → All settings → System → Display. The thumb stayed at
+the left edge. Neither drag nor tap established a pending change. Cancel
+left the page unchanged. There were no visible percentages or ticks. The
+42 additional numerical samples included configuration and panel reads
+and unrelated allocations. No scale range was recorded by that build.
 
-**Instrumented variant.** The previous one-use signing key cannot update
-that installation. WinDroid Scale Probe (`io.github.janbures.scaleprobe`)
-uses a separate sandbox, separate shortcut and fresh setup. Leave both Lab
-and Display Probe untouched. Allow at least 5.5 GiB usable internal storage
-before installing and 5 GiB afterward. Use Download image only with rights
-to the image. Leave every setup decision to the user. Use the probe's
-Android settings to record a checkpoint before entering the Windows page,
-again after the observation and once after reopening. Check Logs → Kernel
-→ Copy and preview the filtered report. The button requests a sample and
-does not acknowledge delivery. Require matching mark and copies rows.
+### Read-only scale range experiment
+
+Static inspection of the pinned image's DisplaySettingsHandlers caller
+identified a source query via DisplayConfigGetDeviceInfo with signed type
+−3 and size 32. It copies the adapter LUID and source ID from the display
+path. On success it reads signed minimum, current and maximum offsets at
+bytes 20, 24 and 28. It filters the available steps before picking the
+slider position. Its 12 scale factors match the virtual panel table.
+Failure skips this range calculation. This is a build-specific ABI
+observation, not a public Windows guarantee. WinDroid previously rejected
+this query. The physical session has yet to confirm that this was the
+slider's blocker.
+
+Only the disposable Scale Probe can opt in. It answers for the active
+adapter and source 0 using the same relative range as GetCurrentDpiInfo.
+The guest still owns the UI and any further filtering. All setters and
+the fixed startup mode are unchanged.
+
+**One read-only test after separate device authorization.** Use the new
+WinDroid Scale Probe APK only. Skip the earlier Scale Probe build. Its
+one-time signer cannot update this one or vice versa. Leave both Lab and
+Display Probe untouched. Scale Probe needs its own fresh setup, 5.5 GiB
+usable internal storage before installation and 5 GiB afterward. Use
+Download image only with rights to the image. Leave all setup decisions
+to the user.
+
+1. In Scale Probe's Android settings enable **Answer display scale range
+   queries** before starting Windows, or turn Windows off normally after
+   setup, enable it and start Windows again. The switch affects the next
+   session only. Turning it off and starting again restores the old refusal.
+2. After setup record a checkpoint. Visit Windows Settings → System →
+   Display once. Record the initial thumb location, available labels
+   and whether Apply/Cancel appear. Do not move the thumb or press Apply.
+3. Record another checkpoint. In Scale Probe's Logs → Kernel → Copy preview,
+   correlate the two mark/copies pairs with Settings process events. Look
+   for `range 32 -9 0 1` at 1440×2560, ideally from role 4 or 5. This
+   describes 100% through 450%, with the suggested 400% selected before
+   UI filtering. It does not predict a particular slider width or tick count.
+   A non-left initial thumb plus this response supports the missing-read
+   explanation. A successful reply with an unchanged slider calls for
+   investigation of downstream filtering and UI binding. No range row is
+   inconclusive. A checkpoint request does not acknowledge delivery.
 
 Rows begin with monotonic milliseconds, Android PID and image role. Roles
 4 and 5 denote SystemSettings.Phone and SystemSettingsBroker. Host
@@ -295,6 +322,8 @@ checkpoints use role 0. Compare rows within one kernel session only.
 | --- | --- |
 | mark | checkpoint, raw width, raw height, calculated panel percent, requested generation |
 | copies | checkpoint, last registered presenter PID, allocation generation, full count, partial count |
+| range | packet size and signed minimum, current and maximum step offsets |
+| rangefail | packet size and reason (1 disabled, 2 wrong size, 3 adapter, 4 source, 5 no panel, 6 buffer access) |
 | lookup | preference category, value present during lookup (0 or 1) |
 | store | preference category, guest set-value operation status as unsigned NTSTATUS |
 | unknowninfo | unrecognized display information type and size |

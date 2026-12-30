@@ -5,6 +5,7 @@
 // real phone, not of the window the app has: 5.2 inches across, as the Lumia 950 with the same 1440x2560, gives the 400
 // percent that phone had. The image itself states neither a size nor a scale.
 #include "panel.hpp"
+#include "scale_query.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -54,8 +55,10 @@ NTSYS(NtGdiGetCurrentDpiInfo) {
     std::memcpy(i.preferred_dpi, d.dpi, sizeof i.dpi);
     std::memcpy(i.wanted, d.wanted, sizeof i.wanted);
     i.distance = panel_detail::kDistance;
-    i.smallest = -static_cast<i32>(d.step);
-    i.largest = static_cast<i32>(d.last - d.step);
+    const auto range = panel_detail::offsets(d);
+    i.smallest = range.minimum;
+    i.step = range.current;
+    i.largest = range.maximum;
     i.flags = kInternal | kPrimary;
     std::memcpy(gp<void>(c.arg(1)), &i, sizeof i);
     PN_DISPLAY_SAMPLE(8, "panel %u %u %u %u", mode.width, mode.height, i.scale, i.suggested);

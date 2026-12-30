@@ -28,6 +28,7 @@
 #include "draw.hpp"
 #include "internal.hpp"
 #include "panel.hpp"
+#include "scale_query.hpp"
 #include "panel_mode.hpp"
 #include "win32k.hpp"
 #include "window.hpp"
@@ -354,6 +355,27 @@ NTSYS(NtUserDisplayConfigGetDeviceInfo) {
     i32 type = *gp<i32>(p);
     u32 size = *gp<u32>(p + 4);
     if (size < 0x14) return st::INVALID_PARAMETER;
+    if (type == panel_detail::kGetSourceScale && display_probe_enabled() && windows_mobile()) {
+        using namespace panel_detail;
+        static const bool enabled = std::getenv("POCKETNT_READ_SCALE_RANGE") != nullptr;
+        SourceScaleQuery q{};
+        ScaleRead status = ScaleRead::WrongSize;
+        if (size == sizeof(q)) {
+            if (AddressSpace::get().readable(p, size) && AddressSpace::get().writable(p, size)) {
+                std::memcpy(&q, gp<void>(p), offsetof(SourceScaleQuery, result));
+                status = read_source_scale(q, enabled, display_luid(), kLuidHigh, current_panel_mode());
+            } else {
+                status = ScaleRead::BadBuffer;
+            }
+        }
+        if (status != ScaleRead::Ok) {
+            PN_DISPLAY_SAMPLE(16, "rangefail %u %u", size, static_cast<unsigned>(status));
+            return status == ScaleRead::BadBuffer ? st::ACCESS_VIOLATION : st::INVALID_PARAMETER;
+        }
+        std::memcpy(gp<void>(p + offsetof(SourceScaleQuery, result)), &q.result, sizeof(q.result));
+        PN_DISPLAY_SAMPLE(16, "range %u %d %d %d", q.size, q.result.minimum, q.result.current, q.result.maximum);
+        return st::SUCCESS;
+    }
     if (type != 1 && !is_luid(gp<u32>(p + 8))) return st::INVALID_PARAMETER;
     bool gpu = *gp<u32>(p + 8) == kGpuLuidLow;
     switch (type) {

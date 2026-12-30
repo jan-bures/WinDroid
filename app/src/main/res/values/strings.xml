@@ -193,6 +193,8 @@
     <string name="review_family">The manifest lists neither Windows.Mobile nor Windows.Universal as a target.</string>
     <string name="review_bundle">Bundle preview only. Individual package requirements have not been checked.</string>
     <string name="scale_mark">Record display checkpoint</string>
-    <string name="scale_instructions" formatted="false">After setup, record a baseline. In Windows, open Settings → System → Display. If 400% is selected and 350% is offered with Cancel, select 350%, then Cancel. Do not apply or restart. Record another checkpoint here.</string>
+    <string name="scale_range">Answer display scale range queries</string>
+    <string name="scale_range_about">Off by default. Takes effect on the next Windows start. Reports available steps without changing scale.</string>
+    <string name="scale_instructions">Record a checkpoint, then open Windows Settings → System → Display. Observe the slider without moving it. Do not apply changes. Record another checkpoint and check Logs → Kernel → Copy for range or rangefail.</string>
     <string name="scale_sent">Checkpoint requested. Verify mark and copies in Logs → Kernel → Copy.</string>
 </resources>

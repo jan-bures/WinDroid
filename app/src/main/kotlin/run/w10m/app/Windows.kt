@@ -51,6 +51,11 @@ class Windows(private val context: Context) {
         get() = choices.getBoolean("gpu", false)
         set(on) = choices.edit().putBoolean("gpu", on).apply()
 
+    // A disposable probe preference only. The running session keeps its starting value.
+    var readScaleRange: Boolean
+        get() = BuildConfig.DISPLAY_PROBE && choices.getBoolean("readScaleRange", false)
+        set(on) { if (BuildConfig.DISPLAY_PROBE) choices.edit().putBoolean("readScaleRange", on).apply() }
+
     /** Whether there is a choice: the driver is a file of ours on Windows' drive, and not every image has it. */
     fun gpuDriver(): Boolean = File(drive, "Windows/System32/pntd3d.dll").isFile
 
@@ -460,6 +465,8 @@ class Windows(private val context: Context) {
             "--root", drive.path, "--log", kernelLog.path, "-v", "--no-console", "--session", socket, "--boot",
         ).directory(context.filesDir).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.appendTo(kernelLog)).apply {
             if (BuildConfig.DISPLAY_PROBE) environment()["POCKETNT_DISPLAY_PROBE"] = "1"
+            if (readScaleRange) environment()["POCKETNT_READ_SCALE_RANGE"] = "1"
+            else environment().remove("POCKETNT_READ_SCALE_RANGE")
             environment()["TMPDIR"] = context.cacheDir.path
             environment()["POCKETNT_SCREEN_SIZE"] = "${width}x$height"
             environment()["POCKETNT_LOG_LIMIT"] = "4000000"
