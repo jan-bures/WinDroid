@@ -46,12 +46,46 @@ inline unsigned scale_preference(std::u16string_view path, std::u16string_view n
         return true;
     };
     auto named = [&](std::u16string_view key) { return name.size() == key.size() && ends(name, key); };
-    if (named(u"resolution") && ends(path, u"\\software\\microsoft\\shell\\logicalresolution")) return 3;
+    if ((named(u"resolution") || named(u"width") || named(u"height")) &&
+        ends(path, u"\\software\\microsoft\\shell\\logicalresolution"))
+        return named(u"width") ? 4u : named(u"height") ? 5u : 3u;
     if (named(u"mobilescalesetting") || named(u"legacyappscalefactor")) {
         if (ends(path, u"\\software\\microsoft\\windows\\currentversion\\explorer\\scaling"))
             return named(u"mobilescalesetting") ? 1u : 2u;
     }
     return 0;
+}
+
+// Only a system resource DLL with two bounded decimal dimensions. The caller
+// already uppercases NT paths for console routing. No user paths in reports.
+struct ShellAsset {
+    unsigned directory = 0, width = 0, height = 0;
+};
+inline ShellAsset shell_asset(std::u16string_view path) {
+    auto consume = [&](std::u16string_view token) {
+        if (path.substr(0, token.size()) != token) return false;
+        path.remove_prefix(token.size());
+        return true;
+    };
+    if (!consume(u"\\SYSTEMROOT\\") && !consume(u"\\??\\C:\\WINDOWS\\") &&
+        !consume(u"C:\\WINDOWS\\") && !consume(u"\\DEVICE\\HARDDISKVOLUME3\\WINDOWS\\")) return {};
+    const unsigned dir = consume(u"SYSTEM32\\") ? 1 : consume(u"SYSARM32\\") ? 2 : 0;
+    if (!dir || !consume(u"SHELLCHROMEASSETS")) return {};
+    auto dimension = [&]() -> unsigned {
+        unsigned n = 0;
+        if (path.empty() || path.front() == u'0') return 0;
+        while (!path.empty() && path.front() >= u'0' && path.front() <= u'9') {
+            n = n * 10 + (path.front() - u'0');
+            if (n > 3840) return 0;
+            path.remove_prefix(1);
+        }
+        return n >= 200 ? n : 0;
+    };
+    const unsigned w = dimension();
+    if (!w || !consume(u"X")) return {};
+    const unsigned h = dimension();
+    if (!h || path != u".DLL") return {};
+    return {dir, w, h};
 }
 
 // Under UserGuard. Checkpoints never change the guest, generation or frame counts.

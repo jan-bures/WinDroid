@@ -1,6 +1,7 @@
 #include "../src/display_probe.hpp"
 #include <cassert>
 #include <thread>
+#include <string>
 #include <vector>
 int main() {
     assert(pn::display_role(u"C:\\Windows\\System32\\DWM.EXE") == 1);
@@ -14,6 +15,17 @@ int main() {
     assert(pn::scale_preference(u"\\SOFTWARE\\Microsoft\\Shell\\LogicalResolution", u"RESOLUTION") == 3);
     assert(!pn::scale_preference(key, u"OtherMobileScaleSetting"));
     assert(!pn::scale_preference(u"\\Other", u"MobileScaleSetting"));
+    constexpr auto logical = u"\\REGISTRY\\MACHINE\\Software\\Microsoft\\Shell\\LogicalResolution";
+    assert(pn::scale_preference(logical, u"WIDTH") == 4 && pn::scale_preference(logical, u"Height") == 5);
+    assert(!pn::scale_preference(key, u"Width") && !pn::scale_preference(logical, u"MaxHeight"));
+    auto family = pn::shell_asset(u"\\??\\C:\\WINDOWS\\SYSTEM32\\SHELLCHROMEASSETS1440X2560.DLL");
+    assert(family.directory == 1 && family.width == 1440 && family.height == 2560);
+    assert(pn::shell_asset(u"\\SYSTEMROOT\\SYSARM32\\SHELLCHROMEASSETS1968X2184.DLL").directory == 2);
+    assert(!pn::shell_asset(u"C:\\PRIVATE\\SYSTEM32\\SHELLCHROMEASSETS1440X2560.DLL").directory);
+    assert(pn::shell_asset(u"\\DEVICE\\HARDDISKVOLUME3\\WINDOWS\\SYSTEM32\\SHELLCHROMEASSETS1080X2520.DLL").directory == 1);
+    assert(!pn::shell_asset(u"\\DEVICE\\HARDDISKVOLUME1\\WINDOWS\\SYSTEM32\\SHELLCHROMEASSETS1080X2520.DLL").directory);
+    for (auto tail : {u"01440X2560.DLL", u"1440X2560.DLL.BAK", u"1440X9999999999.DLL", u"12X456.DLL", u"1440.DLL"})
+        assert(!pn::shell_asset(std::u16string(u"\\SYSTEMROOT\\SYSTEM32\\SHELLCHROMEASSETS") + tail).directory);
     pn::ProbeFrames probe;
     assert(probe.mark() && !probe.pid && !probe.whole);
     for (int i = 0; i < 100; ++i) probe.copied(77, 1, false);

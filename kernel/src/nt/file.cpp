@@ -15,6 +15,7 @@
 #include <algorithm>
 
 #include "../debug.hpp"
+#include "../display_probe.hpp"
 #include "../boot.hpp"
 #include "../console.hpp"
 #include "../file.hpp"
@@ -201,12 +202,10 @@ static bool only_appends(u32 access) { return (access & 6) == 4 && !(access & 0x
 
 std::shared_ptr<File> wfp_open(const std::u16string& device);
 
-static NTSTATUS open_file(Call& c, u64 handle_out, u32 access, u64 attrs, u64 iosb, u32 disposition,
-                          u32 options, u32 share, u64 ea = 0, u32 ea_len = 0, u32 attributes = 0) {
-    std::u16string path;
-    NTSTATUS s = object_path(attrs, path);
-    if (!nt_success(s)) return s;
-    if (is_console_path(upcase(path))) {
+static NTSTATUS open_path(const std::u16string& path, bool console, u64 handle_out, u32 access, u64 attrs, u64 iosb,
+                          u32 disposition, u32 options, u32 share, u64 ea, u32 ea_len, u32 attributes) {
+    NTSTATUS s;
+    if (console) {
         std::shared_ptr<File> f;
         s = console_enabled() || !g_config.console_windows || console_broker() ? console_open(path, access, options, ea, ea_len, f)
                                                                                : condrv_open(path, attrs, access, options, ea, ea_len, f);
@@ -367,16 +366,31 @@ static NTSTATUS open_file(Call& c, u64 handle_out, u32 access, u64 attrs, u64 io
     f->delete_on_close = options & FILE_DELETE_ON_CLOSE;
     *gp<u64>(handle_out) = handles().insert(f, access, attrs ? gp<ObjectAttributes>(attrs)->Attributes : 0);
     put_iosb(iosb, opened, info);
-    (void)c;
     return opened;
 }
 
+static NTSTATUS open_file(u64 handle_out, u32 access, u64 attrs, u64 iosb, u32 disposition,
+                          u32 options, u32 share, u64 ea = 0, u32 ea_len = 0, u32 attributes = 0) {
+    std::u16string path;
+    NTSTATUS s = object_path(attrs, path);
+    if (!nt_success(s)) return s;
+    const auto upper = upcase(path);
+    s = open_path(path, is_console_path(upper), handle_out, access, attrs, iosb, disposition, options, share,
+                  ea, ea_len, attributes);
+    if (display_probe_enabled() && disposition == FILE_OPEN) {
+        const auto asset = shell_asset(upper);
+        if (asset.directory)
+            PN_DISPLAY_SAMPLE(16, "asset %u %u %u %u", asset.directory, asset.width, asset.height, static_cast<unsigned>(s));
+    }
+    return s;
+}
+
 NTSYS(NtCreateFile) {
-    return open_file(c, c.arg(0), c.arg32(1), c.arg(2), c.arg(3), c.arg32(7), c.arg32(8), c.arg32(6), c.arg(9),
+    return open_file(c.arg(0), c.arg32(1), c.arg(2), c.arg(3), c.arg32(7), c.arg32(8), c.arg32(6), c.arg(9),
                      c.arg32(10), c.arg32(5));
 }
 
-NTSYS(NtOpenFile) { return open_file(c, c.arg(0), c.arg32(1), c.arg(2), c.arg(3), FILE_OPEN, c.arg32(5), c.arg32(4)); }
+NTSYS(NtOpenFile) { return open_file(c.arg(0), c.arg32(1), c.arg(2), c.arg(3), FILE_OPEN, c.arg32(5), c.arg32(4)); }
 
 static std::shared_ptr<File> file_of(u64 h, NTSTATUS& s) { return ref_as<File>(h, ObjType::File, s); }
 

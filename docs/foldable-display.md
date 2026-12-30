@@ -281,8 +281,16 @@ them, and no guest code ran during inspection.
 * ShellChrome references `ShellChromeAssets%dx%d.dll` and imports both
   UIXMobile resolution queries and ShellChromeAPI application-resolution
   queries. UIXMobile also references `ScreenResolution` in asset paths.
-  The format string leaves open which dimensions are used, whether a
-  portrait key is normalized, and whether any fallback gets tried.
+  On one traced initialization path, ShellChrome gets application
+  resolution width and height, stores both and formats that exact pair
+  into the library name. ShellChromeAPI first queries the Width and Height
+  values under `Software\Microsoft\Shell\LogicalResolution` and falls
+  back individually to GetDeviceCaps HORZRES and VERTRES. ShellChrome also
+  contains a writer for those values. The traced LoadLibraryExW failure
+  returns an error without trying another family in that loader. This
+  does not establish whether the initial pair is cached across a live
+  change or refreshed by another caller. Keep the original selection
+  mechanism and observe attempted opens before relying on a fallback.
 * Both copies of `ShellChromeAssets1440x2560.dll` have 195 RCDATA names
   each. In each copy 150 have scale qualifiers, 15 apiece at 100, 125,
   150, 175, 200, 225, 250, 300, 350 and 400 percent. Their `CONSTANTS.UIX`
@@ -434,13 +442,18 @@ checkpoints use role 0. Compare rows within one kernel session only.
 | copies | checkpoint, last registered presenter PID, allocation generation, full count, partial count |
 | range | packet size and signed minimum, current and maximum step offsets |
 | rangefail | packet size and reason (1 disabled, 2 wrong size, 3 adapter, 4 source, 5 no panel, 6 buffer access) |
+| asset | ShellChromeAssets file open, directory (1 System32, 2 SysArm32), width, height, unsigned NTSTATUS |
 | lookup | preference category, value present during lookup (0 or 1) |
 | store | preference category, guest set-value operation status as unsigned NTSTATUS |
 | unknowninfo | unrecognized display information type and size |
 | setdevice / setconfig | refusal status for the corresponding unimplemented setter |
 
 Preference categories are mobile scale (1), legacy app scale (2) and
-logical resolution (3). No value contents or registry paths are copied.
+logical resolution (3), logical width (4) and logical height (5). No
+value contents or registry paths are copied. The asset sample only matches
+exact system resource names with bounded dimensions. A successful file
+open does not prove a UIX resource loaded. A missing sample may mean a
+cached module or a different lookup path.
 A store status alone proves neither persistence nor adoption. Sample limits
 apply. Checkpoints are limited to 16. A PID or allocation generation change
 starts new copy counts. With the same identity and generation, a higher full
