@@ -199,6 +199,7 @@
     <string name="scale_range">Answer display scale range queries</string>
     <string name="scale_range_about">Off by default. Takes effect on the next Windows start. Reports available steps without changing scale.</string>
     <string name="scale_instructions" formatted="false">Enable range queries before boot. After setup, save your work and record a checkpoint. Arm only on the default panel. Confirm arm 1 1 in Logs → Kernel → Preview display report before using Windows Display settings.</string>
+    <string name="panel_ended">Fold test ended. Save the Kernel report, then use Start Windows for the standard display. Your drive is unchanged by recovery.</string>
     <string name="panel_boot">Start Windows at Fold size once</string>
     <string name="panel_refused">Turn Windows off, use a full portrait Fold screen and keep it still. Enable display samples only.</string>
     <string name="panel_warning">Start the Windows shell at %1$d × %2$d for this boot? The shell may freeze or exit. Keep the screen open in this position. If needed, turn Windows off from Lab and use normal Start for 1440 × 2560. Keep the installed drive.</string>

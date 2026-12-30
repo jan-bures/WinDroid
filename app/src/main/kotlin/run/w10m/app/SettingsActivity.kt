@@ -802,7 +802,10 @@ class SettingsActivity : Activity() {
 
     private fun previewDisplayReport() {
         val file = logFile(logSource)
-        val geometry = if (logSource == LogSource.KERNEL) session.link?.viewports?.report().orEmpty() else ""
+        val geometry = if (logSource == LogSource.KERNEL) session.link?.takeIf { it.display.samples }?.let { link ->
+            val posts = session.frame?.let { "android ${it.boot} ${it.width} ${it.height} ${it.generation} ${it.posts.get()}\n" }
+            posts.orEmpty() + link.viewports.report()
+        }.orEmpty() else ""
         // The regular log can contain user information. Preview only the numerical
         // display samples before allowing any of the diagnostic report to be copied.
         Thread({

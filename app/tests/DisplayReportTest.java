@@ -19,7 +19,7 @@ public class DisplayReportTest {
         String changes = DisplayReport.samples(prefix + "arm 1 1\n" + prefix + "request -4 24 -1 0 0\n");
         if (!changes.contains("arm 1 1") || !changes.contains("request -4 24 -1 0 0")) throw new AssertionError();
         if (!DisplayReport.samples(prefix + "request -4 24 -1 0\n").isEmpty()) throw new AssertionError();
-        String[] transition = {"shellmode 1968 2184 3", "assetstat 1 1 480 800", "viewport 1440 2560 1968 2184 2", "retained 1440 2560 1 2",
+        String[] transition = {"termination 5 800 3763685720", "selector 4 1", "shellmode 1968 2184 4", "shellmode 1968 2184 3", "assetstat 1 1 480 800", "viewport 1440 2560 1968 2184 2", "retained 1440 2560 1 2",
                 "other 32 32 87 1 2", "opened 1440 2560 87 1 2", "release 1440 2560 87 1 2",
                 "candidate 1 0 1 1 2", "source 1440 2560 1 1 3", "retreat 1440 2560 1 3", "resumed 1440 2560 1 3",
                 "attach 1968 2184 2 1", "choice 1440 2560 87 1024 2", "choices 2 0 4 1",

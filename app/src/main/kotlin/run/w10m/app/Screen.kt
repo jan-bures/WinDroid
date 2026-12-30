@@ -37,6 +37,7 @@ class Screen(context: Context) : SurfaceView(context), SurfaceHolder.Callback {
     @Volatile private var frame: Frame? = null
     /** What has changed since it was drawn last; empty: nothing, and nobody is about to draw. Its own lock. */
     private val changed = Rect()
+    private var released = false
     private val stats = Stats()
 
     init {
@@ -49,6 +50,7 @@ class Screen(context: Context) : SurfaceView(context), SurfaceHolder.Callback {
     /** The frame is new, or this part of it has changed. From any thread; changes that come faster than the display are drawn once. */
     fun show(f: Frame, part: Rect? = null) {
         val resized = synchronized(changed) {
+            if (released) return
             val previous = frame
             val newSize = previous == null || previous.width != f.width || previous.height != f.height || previous.generation != f.generation
             frame = f
@@ -100,7 +102,8 @@ class Screen(context: Context) : SurfaceView(context), SurfaceHolder.Callback {
             if (copying >= 0) {
                 val first = drawn !== f
                 drawn = f
-                if (first) post { onFirstDraw() }
+                f.posts.incrementAndGet()
+                if (first) post { if (drawnFrame() === f) onFirstDraw() }
                 stats.add(copying, System.nanoTime() - began)
             }
         }
@@ -171,6 +174,13 @@ class Screen(context: Context) : SurfaceView(context), SurfaceHolder.Callback {
 
     fun release() {
         cancelTouches()
+        synchronized(changed) {
+            released = true
+            frame = null
+            changed.setEmpty()
+        }
+        synchronized(holder) { drawn = null }
+        handler.removeCallbacksAndMessages(null)
         thread.quitSafely()
     }
 }

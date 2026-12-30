@@ -282,21 +282,29 @@ Mobile MinUser keeps windows and queues in the client process
 (kernel/src/win32k/minuser.cpp). The desktop Fit queue cannot be assumed
 to reach these windows. Preserving the stock chain alone was insufficient.
 
-**Lab24 starts a different guest mode before shell creation.** The
-normal boot and automatic retries still request 1440×2560. An explicit
-one-time start passes the measured portrait window size to the kernel,
-connection and reconnect path. There is no stored boot preference. This
-is a restart experiment. Do not arm the live or Calculator+ trial.
+**Lab24 on the unfolded Fold.** At 2242726903 the profile applied
+1968×2184 to the session registry (shellmode result 3). Windows asked to
+restart within seconds. No target bound or full row was captured. Even
+after manual stock start, the screen still showed Goodbye at 90 seconds.
+Presenter 26706 reported 1133 full and 6 partial stock copies by 2243032425.
+That establishes neither visible recovery nor the cause of the exit.
 
-The build 15254 ShellChromeAPI reader opens the machine LogicalResolution
-key before falling back to GDI. On the first registry mount the one-boot
-profile updates only an existing DWORD Width/Height pair of 1440×2560.
-Both writes use a single registry transaction. Only changes to Width,
-Height and Resolution on that exact machine key are marked session-only
-in the existing journal. Normal session replay excludes them on next
-boot. No key is created by the profile. The shell may write its own
-values. Other guest changes persist normally. The host index test uses
-synthetic journal records and the production index builder.
+**Lab25 separates the installed resource family from the panel.** Lab24
+overrode the existing 1440×2560 Width and Height in the machine
+LogicalResolution key. On build 15254 ShellChromeAPI queries this key
+before its GDI fallback, and the image lacks Fold-named libraries.
+Leave both values alone at mount. Only the panel, connection and reconnect
+path request the measured portrait mode. Windows can write its own values.
+Width, Height and Resolution writes on that exact key during the trial
+remain session-only. Other guest changes persist normally. No key or
+library is installed. UIXMobile may still choose a different qualifier.
+An unchanged selector could also constrain layout. Check both on device.
+
+Each kernel start gets a new Android drawing surface, native window and
+reader identity. A retired reader cannot publish to the new surface.
+If the one-shot panel asks for a restart, Lab stops for inspection before
+the next ordinary stock start. Never use the live or Calculator+ trial
+during this test.
 
 At generation 1 the registered compositor may look up a missing data
 asset through the verified sibling rule, including a metadata probe.
@@ -307,7 +315,13 @@ constants fit the panel.
 
 1. Confirm the existing drive, completed setup and stock Start after
    updating Lab in place. Enable **Record display samples** only.
-   Turn Windows off normally. Stay on the open full portrait Fold.
+   First prove two ordinary stock boots separated by normal Turn off.
+   Require distinct android boot IDs, fresh presenters, increasing posts
+   and copies with interaction, visible Start and correct Calculator+
+   input on each. The current Kernel preview adds android followed by
+   boot ID, frame width, height, generation and successful native buffer
+   posts for that descriptor. Posts do not prove the content is Start.
+   Stop on any failed recovery. Turn off and keep the Fold open in portrait.
 2. Select **Start Windows at Fold size once** in Lab settings. Check
    1968×2184 in the confirmation. Keep posture fixed. A failed or frozen
    shell is possible. Save Kernel or Previous before restarting. Use Turn
@@ -319,10 +333,14 @@ constants fit the panel.
    panel at 400% still loses space to shell insets. Do not require an
    exact app height. A large Android surface alone fails.
 4. In the filtered report, shellmode gives width, height and cache result
-   (0 absent/unavailable, 1 not stock, 2 transaction failure, 3 applied).
+   (0 absent/unavailable, 1 not stock, 4 stock pair observed unchanged).
+   selector shows Width (4) or Height (5) followed by stock match
+   (1 yes, 0 other, −1 missing). termination gives cause, guest PID
+   and status. Causes 1/2 are critical process/thread, 3 a lock death
+   (last field is a lock mask), 4 a driver failure without PID/status,
+   5 a compositor exit. Missing events cannot exclude a failure.
    assetstat records a verified metadata fallback. Check actual asset,
-   uixasset and resource open results separately. Stock output after an
-   automatic restart is recovery only.
+   uixasset and resource open results separately. Stock output is recovery only.
 5. Turn off and use normal Start to verify stock recovery and retained
    data. Only after an inner pass try the same sequence on the cover
    at 1080×2520. Check the actual panel percent, touch edges and vertical

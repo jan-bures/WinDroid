@@ -1919,27 +1919,19 @@ static void count_triggers(const std::u16string& service) {
     }
 }
 
-// ShellChromeAPI consults this machine cache before the GDI dimensions.
-// Update only an existing stock pair, atomically, at first mount. If absent
-// leave GDI fallback alone. Each journal record is session-only above.
-static unsigned configure_boot_panel() {
-    RegTransaction pair;
-    {
-        RegTransaction::Scope scope(pair);
-        std::shared_ptr<RegNode> key;
-        if (!nt_success(reg_open(boot_panel::selector, true, key))) return 0;
-        if (!key->link.empty() || !boot_panel::temporary(reg_path(*key), u"Width")) return 1;
-        const auto is_stock = [&](const char16_t* name, unsigned expected) {
-            const auto* v = reg_value(*key, name);
-            return v && boot_panel::stock(v->type, v->data.data(), v->data.size(), expected);
-        };
-        if (!is_stock(u"Width", 1440) || !is_stock(u"Height", 2560)) return 1;
-        const auto set = [&](const char16_t* name, u32 value) {
-            return nt_success(reg_set_value(*key, name, reg::REG_DWORD, reinterpret_cast<const u8*>(&value), 4));
-        };
-        if (!set(u"Width", g_config.screen_w) || !set(u"Height", g_config.screen_h)) return 2;
-    }
-    return nt_success(pair.commit()) ? 3 : 2;
+// LogicalResolution selects the named ShellChrome library on build 15254.
+// Leave the installed pair intact even though GDI and scanout start at Fold
+// dimensions. Observe the initial values without staging a guest write.
+static unsigned inspect_boot_panel() {
+    RegistryLock lock;
+    std::shared_ptr<RegNode> key;
+    if (!nt_success(reg_open(boot_panel::selector, true, key))) return 0;
+    if (!key->link.empty() || !boot_panel::temporary(reg_path(*key), u"Width")) return 1;
+    const auto is_stock = [&](const char16_t* name, unsigned expected) {
+        const auto* v = reg_value(*key, name);
+        return v && boot_panel::stock(v->type, v->data.data(), v->data.size(), expected);
+    };
+    return is_stock(u"Width", 1440) && is_stock(u"Height", 2560) ? 4 : 1;
 }
 
 void registry_init(const std::string& root) {
@@ -1983,7 +1975,7 @@ void registry_init(const std::string& root) {
     }
     sh.lock.unlock();
     if (first && boot_panel::active(g_config.build, g_config.screen_w, g_config.screen_h)) {
-        const auto result = configure_boot_panel();
+        const auto result = inspect_boot_panel();
         PN_INFO("[panel] %lld %d 0 shellmode %d %d %u", display_probe_ms(), int(getpid()),
                 g_config.screen_w, g_config.screen_h, result);
     }

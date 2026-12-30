@@ -96,16 +96,22 @@ class MainActivity : Activity() {
             }
         }
         root.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> queueViewport() }
-        screen.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> placeMenu(); queueViewport() }
-        screen.onFirstDraw = ::queueViewport
         setContentView(root)
         pages()
         window.insetsController?.systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
 
-        screen.onSeen = session::seen
-        screen.onTouch = { ms, fingers, generation -> session.link?.touch(ms, fingers, generation) }
-        session.onNewFrame = screen::show
-        session.frame?.let { screen.show(it) }
+        bindScreen()
+        session.onScreenStart = {
+            // SurfaceView may retain the last posted buffer across a guest shutdown.
+            // Replace its queue, dirty state, touch stream and native window together.
+            root.removeCallbacks(tryViewport)
+            screen.onSeen = {}
+            screen.release()
+            root.removeView(screen)
+            screen = Screen(this)
+            bindScreen()
+            root.addView(screen, 0, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.CENTER))
+        }
         session.onState = ::show
         volumeControlStream = android.media.AudioManager.STREAM_MUSIC
         session.onSoundHint = { h ->
@@ -125,6 +131,14 @@ class MainActivity : Activity() {
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
         }
+    }
+
+    private fun bindScreen() {
+        screen.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> placeMenu(); queueViewport() }
+        screen.onFirstDraw = ::queueViewport
+        screen.onSeen = session::seen
+        screen.onTouch = { ms, fingers, generation -> session.link?.touch(ms, fingers, generation) }
+        session.subscribeScreen(screen::show)
     }
 
     /** The app's own pages, in the colours of the day or the night. */
@@ -295,7 +309,8 @@ class MainActivity : Activity() {
         session.onSoundHint = {}
         session.camera.onAsk = {}
         session.wifi.onAsk = {}
-        session.onNewFrame = { _, _ -> }
+        session.onScreenStart = {}
+        session.subscribeScreen { _, _ -> }
         screen.release()
     }
 

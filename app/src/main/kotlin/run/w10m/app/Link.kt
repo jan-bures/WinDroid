@@ -14,7 +14,8 @@ import java.util.concurrent.Executors
 import java.util.concurrent.RejectedExecutionException
 
 /** The kernel's screen: memory it shares, with 4 bytes for a pixel, blue first, and lines that are `stride` bytes apart. */
-class Frame(val width: Int, val height: Int, val stride: Int, val memory: ByteBuffer, val generation: Long) {
+class Frame(val width: Int, val height: Int, val stride: Int, val memory: ByteBuffer, val generation: Long, val boot: Long) {
+    val posts = java.util.concurrent.atomic.AtomicLong()
     init {
         require(width > 0 && height > 0 && stride >= width * 4 && memory.isDirect && memory.capacity() >= stride.toLong() * height) { "a frame of $width x $height" }
     }
@@ -28,7 +29,7 @@ class Link(private val name: String, private var width: Int, private var height:
     /** Called on a thread of the link. */
     interface Listener {
         /** The frame is there, or this part of it has changed. */
-        fun onFrame(frame: Frame, part: Rect?)
+        fun onFrame(sender: Link, frame: Frame, part: Rect?)
 
         /** What Windows wants of the phone's cameras; see [Camera.take]. The descriptor is the listener's from now on. */
         fun onCamera(line: String, memory: FileDescriptor?)
@@ -48,7 +49,9 @@ class Link(private val name: String, private var width: Int, private var height:
     @Volatile private var open = true
     @Volatile private var socket: LocalSocket? = null
 
-    init {
+    private val boot = android.os.SystemClock.elapsedRealtimeNanos()
+
+    fun connect() {
         Thread(::run, "link").start()
     }
 
@@ -136,6 +139,7 @@ class Link(private val name: String, private var width: Int, private var height:
                     s.outputStream.write((listOf(hello()) + told.values).joinToString("") { "$it\n" }.toByteArray())
                     socket = s
                 }
+                frame = null
                 read(s)
             } catch (_: IOException) {
                 // The kernel is still starting, or has ended; Session knows which.
@@ -196,9 +200,9 @@ class Link(private val name: String, private var width: Int, private var height:
         try {
             val all = FileInputStream(descriptor).channel.map(FileChannel.MapMode.READ_ONLY, 0, start + stride.toLong() * height)
             all.position(start)
-            Frame(width, height, stride, all.slice(), generation).let {
+            Frame(width, height, stride, all.slice(), generation, boot).let {
                 frame = it
-                listener.onFrame(it, null)
+                listener.onFrame(this, it, null)
             }
         } finally {
             Os.close(descriptor)
@@ -209,7 +213,7 @@ class Link(private val name: String, private var width: Int, private var height:
         when {
             line.startsWith("d ") -> frame?.let { f ->
                 val (x, y, w, h) = line.split(" ").drop(1).map { it.toInt() }
-                listener.onFrame(f, Rect(x, y, x + w, y + h).apply { if (!intersect(0, 0, f.width, f.height)) setEmpty() })
+                listener.onFrame(this, f, Rect(x, y, x + w, y + h).apply { if (!intersect(0, 0, f.width, f.height)) setEmpty() })
             }
             line.startsWith("x ") -> listener.onEnded(this, line != "x 0", scaleRestart.end(line))
             line.startsWith("W ") -> listener.onWifi(line)

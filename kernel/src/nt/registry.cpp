@@ -5,7 +5,7 @@
 
 #include "../fs.hpp"
 #include "../file.hpp"
-#include "../display_probe.hpp"
+#include "../boot_panel.hpp"
 #include "../log.hpp"
 #include "../registry.hpp"
 #include "../syscall.hpp"
@@ -443,8 +443,13 @@ NTSYS(NtQueryValueKey) {
     RegistryLock lk;
     const RegValue* v = reg_value(*k->node, name);
     if (display_probe_enabled()) {
-        if (auto pref = scale_preference(k->name, name))
+        if (auto pref = scale_preference(k->name, name)) {
             PN_DISPLAY_SAMPLE(24, "lookup %u %d", pref, int(v != nullptr));
+            if ((pref == 4 || pref == 5) && boot_panel::temporary(k->name, name)) {
+                const bool stock = v && boot_panel::stock(v->type, v->data.data(), v->data.size(), pref == 4 ? 1440 : 2560);
+                PN_DISPLAY_SAMPLE(8, "selector %u %d", pref, v ? int(stock) : -1);
+            }
+        }
     }
     PN_TRACE("    value %s\\%s%s", narrow(k->name).c_str(), narrow(name).c_str(), v ? "" : " (none)");
     if (!v) return st::OBJECT_NAME_NOT_FOUND;

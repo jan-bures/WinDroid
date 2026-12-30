@@ -116,6 +116,12 @@ inline long long display_probe_ms() {
     using namespace std::chrono;
     return duration_cast<milliseconds>(steady_clock::now().time_since_epoch()).count();
 }
+// Host burial threads do not necessarily have a current guest process.
+// Only report numeric termination evidence, never the command line.
+inline void display_exit(unsigned cause, unsigned pid, unsigned status) {
+    if (display_probe_enabled())
+        logf("[panel] %lld %d 0 termination %u %u %u", display_probe_ms(), int(getpid()), cause, pid, status);
+}
 }  // namespace pn
 
 #define PN_DISPLAY_SAMPLE(limit, event, ...) do { \

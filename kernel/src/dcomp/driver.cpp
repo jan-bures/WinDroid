@@ -204,7 +204,7 @@ static void leave(ProcessRecord* r) {
     dereference(reinterpret_cast<u64>(c));  // and with the last reference the record goes
 }
 
-static void give_up(const std::string& why);
+static void give_up(const std::string& why, u32 pid = 0, u32 status = 0);
 void process_exit() {
     ProcessRecord* r = g_image && process().cell ? record_of(process().cell) : nullptr;
     if (!r) return;
@@ -228,9 +228,10 @@ void process_exit() {
 // window manager ends, in whatever way: LaunchApplicationSvc, which starts dwm.exe, does not start it again (seen: dwm.exe
 // killed in a running phone, nothing in the next 40 s), and without it there is no picture.
 
-static void give_up(const std::string& why) {
+static void give_up(const std::string& why, u32 pid, u32 status) {
     u32 none = 0;
     if (!state().torn.compare_exchange_strong(none, 1)) return;
+    display_exit(pid ? 5 : 4, pid, status);
     logf("[dcomp] WINDOWS HAS TO START AGAIN: %s", why.c_str());
     win32k::end_session(true);
 }
@@ -307,7 +308,7 @@ static void process_died(const Death& d) {
     if (constexpr u32 kSessionEnds = 0x40010004; host_pid == state().composer && d.status != kSessionEnds) {
         char why[80];
         std::snprintf(why, sizeof why, "the window manager, process %u, has ended with 0x%x", d.pid, d.status);
-        give_up(why);
+        give_up(why, d.pid, d.status);
     }
 }
 

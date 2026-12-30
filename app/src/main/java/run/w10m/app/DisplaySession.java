@@ -27,6 +27,32 @@ public final class DisplaySession {
         this.trial = requested && range && setupComplete;
     }
 
+    boolean stopAfterExit() { return panel(width, height); }
+
+    // A generation is local to one kernel. Serialize detachment with delivery,
+    // including the callback, so an old reader cannot reach the next surface.
+    static final class Frames<L,F> {
+        private volatile L owner;
+        private volatile F latest;
+        L owner() { return owner; }
+        F latest() { return latest; }
+        synchronized void attach(L link) {
+            if (owner != null || link == null) throw new IllegalStateException();
+            owner = link;
+        }
+        synchronized void detach() {
+            owner = null;
+            latest = null;
+        }
+        synchronized boolean deliver(L sender, F frame, Runnable show) {
+            if (sender == null || owner != sender) return false;
+            boolean first = latest == null;
+            latest = frame;
+            show.run();
+            return first;
+        }
+    }
+
     boolean canArm() { return range && !trial; }
 
     // UI thread only. No stored preference, delayed retry or replay after reconnection.

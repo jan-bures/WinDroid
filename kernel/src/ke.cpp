@@ -1,4 +1,5 @@
 #include "ke.hpp"
+#include "display_probe.hpp"
 
 #include <errno.h>
 #include <fcntl.h>
@@ -573,6 +574,7 @@ static void critical_end(const Cell& p, u64 tid, u32 status) {
     if (status == 0x40010004) return;  // DBG_TERMINATE_PROCESS: the session ends already (end_all)
     // Without a display there is no host yet that could end anything.
     if (session_has(SLOT_DISPLAY) && !end_session(true)) return;
+    display_exit(tid ? 2 : 1, static_cast<u32>(p.pid), status);
     logf("[process] WINDOWS HAS TO START AGAIN: the critical %s %llu has ended with 0x%x (process %llu: %s)", tid ? "thread" : "process",
          (unsigned long long)(tid ? tid : p.pid), status, (unsigned long long)p.pid, narrow(str(p.command_line)).c_str());
 }

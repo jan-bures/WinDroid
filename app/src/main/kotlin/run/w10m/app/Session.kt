@@ -38,11 +38,17 @@ class Session private constructor(private val context: Context) : Link.Listener 
     /** Others who want to know of it: the settings, while they are to be seen. */
     private val watchers = LinkedHashSet<(State) -> Unit>()
     /** On a thread of the link. */
-    @Volatile var onNewFrame: (Frame, Rect?) -> Unit = { _, _ -> }
-    @Volatile var frame: Frame? = null
-        private set
-    var link: Link? = null
-        private set
+    private var onNewFrame: (Frame, Rect?) -> Unit = { _, _ -> }
+
+    fun subscribeScreen(show: (Frame, Rect?) -> Unit) = synchronized(frames) {
+        onNewFrame = show
+        frame?.let { show(it, null) }
+        Unit
+    }
+    var onScreenStart: () -> Unit = {}
+    private val frames = DisplaySession.Frames<Link, Frame>()
+    val frame: Frame? get() = frames.latest()
+    val link: Link? get() = frames.owner()
 
     private val main = Handler(Looper.getMainLooper())
     private var device: Device? = null
@@ -323,6 +329,7 @@ class Session private constructor(private val context: Context) : Link.Listener 
         val mine = round
         kernelStartedMs = SystemClock.elapsedRealtime()
         become(State.Starting)
+        onScreenStart()
         val prefix = "w10m"
         val socket = "$prefix.${android.os.Process.myPid()}.${System.nanoTime()}"
         val p = try {
@@ -332,11 +339,13 @@ class Session private constructor(private val context: Context) : Link.Listener 
         }
         process = p
         val sound = Sound(context) { h -> visible.also { if (it) onSoundHint(h) } }.also { this.sound = it }
-        link = Link(socket, display.width, display.height, this, sound, display).also { l ->
+        val reader = Link(socket, display.width, display.height, this, sound, display).also { l ->
             device = Device(context, main, l::tell).apply { seen(visible); start() }
             camera.begin(l::tell)
             wifi.begin(l::tell)
         }
+        frames.attach(reader)
+        reader.connect()
         watchSetup(mine)
         Thread({
             val code = p.waitFor()
@@ -422,23 +431,20 @@ class Session private constructor(private val context: Context) : Link.Listener 
         device = null
         camera.end()
         wifi.end()
-        link?.close()
-        link = null
+        val old = link
+        frames.detach()
+        old?.close()
         sound?.stop()
         sound = null
-        frame = null
         settingUp = false
         awake.release()
         process?.let { ending = Thread { windows.end(it, byItself) }.apply { start() } }
         process = null
     }
 
-    override fun onFrame(frame: Frame, part: Rect?) {
-        val first = this.frame == null
-        this.frame = frame
-        onNewFrame(frame, part)
-        if (first) main.post {
-            if (state != State.Starting) return@post
+    override fun onFrame(sender: Link, frame: Frame, part: Rect?) {
+        if (frames.deliver(sender, frame) { onNewFrame(frame, part) }) main.post {
+            if (sender !== link || state != State.Starting) return@post
             val frameMs = SystemClock.elapsedRealtime()
             if (bootStartedMs > 0 && kernelStartedMs >= bootStartedMs) {
                 Log.i("W10M.performance", "first_frame_ms=${frameMs - bootStartedMs} prepare_ms=${kernelStartedMs - bootStartedMs} kernel_ms=${frameMs - kernelStartedMs} setup=$bootWasSettingUp")
@@ -461,6 +467,12 @@ class Session private constructor(private val context: Context) : Link.Listener 
             if (round != mine || sender !== link) return@post
             // Whatever the reason: who turns it off does not want it again.
             if (!restart || state == State.Closing) return@post stop(true)
+            if (sender.display.stopAfterExit()) {
+                stayOff = true
+                stop(true)
+                Toast.makeText(context, R.string.panel_ended, Toast.LENGTH_LONG).show()
+                return@post
+            }
             // As a phone does when a process ends that Windows cannot do without. The service stays: while the app is
             // not in front, it could not be started again.
             val now = SystemClock.elapsedRealtime()

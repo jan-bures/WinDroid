@@ -9,12 +9,31 @@ public final class LabUpgradeTest {
     static void check(boolean ok) { if (!ok) throw new AssertionError(); }
 
     public static void main(String[] args) throws Exception {
+        // All boots start at generation 1. Neither the generation nor the
+        // dimensions can distinguish a queued Goodbye from a new stock frame.
+        DisplaySession.Frames<Object,String> frames = new DisplaySession.Frames<>();
+        Runnable stale = () -> { throw new AssertionError("old reader published"); };
+        Object stock = new Object(), fold = new Object(), recovery = new Object();
+        frames.attach(stock);
+        check(frames.deliver(stock, "1440x2560/1", () -> {}));
+        check(!frames.deliver(stock, "Goodbye", () -> {}));
+        frames.detach();
+        check(frames.latest() == null && !frames.deliver(stock, "late", stale));
+        frames.attach(fold);
+        check(frames.deliver(fold, "1968x2184/1", () -> {}));
+        frames.detach();
+        frames.attach(recovery);
+        check(!frames.deliver(fold, "late", stale) && frames.latest() == null);
+        check(frames.deliver(recovery, "1440x2560/1", () -> {}));
+        check(!frames.deliver(stock, "Goodbye", stale) && frames.owner() == recovery);
+        check(frames.latest().equals("1440x2560/1"));
+
         Map<String, String> env = new HashMap<>();
         for (int[] panel : new int[][]{{1968,2184},{1080,2520}}) {
             int w = panel[0], h = panel[1];
             DisplaySession armed = new DisplaySession(true,false,false,true,w,h);
             armed.configure(env);
-            check(armed.width == w && armed.height == h && !armed.armViewport(1));
+            check(armed.stopAfterExit() && armed.width == w && armed.height == h && !armed.armViewport(1));
             check((w + "x" + h).equals(env.get("POCKETNT_LAB_BOOT_PANEL")) && env.size() == 2);
             for (DisplaySession reset : new DisplaySession[]{
                     new DisplaySession(true,false,false,true),
@@ -26,7 +45,7 @@ public final class LabUpgradeTest {
                     new DisplaySession(true,false,false,true,h,w)}) {
                 armed.configure(env);
                 reset.configure(env);
-                check(!env.containsKey("POCKETNT_LAB_BOOT_PANEL") && reset.width == 1440 && reset.height == 2560);
+                check(!reset.stopAfterExit() && !env.containsKey("POCKETNT_LAB_BOOT_PANEL") && reset.width == 1440 && reset.height == 2560);
             }
         }
         DisplaySession allowed = new DisplaySession(false, true, false, true);
