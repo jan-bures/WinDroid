@@ -18,6 +18,10 @@ final class DisplayReport {
             int fields;
             switch (match.group(3)) {
                 case "setdevice": case "setconfig": case "manager": fields = 1; break;
+                case "watch": case "received": case "requery": fields = 2; break;
+                case "modes": fields = 3; break;
+                case "invalidate": case "rebind": fields = 4; break;
+                case "commit": fields = 5; break;
                 case "arm": case "rangefail": case "lookup": case "store": case "unknowninfo": case "config": fields = 2; break;
                 case "range": case "panel": case "dpi": case "bound": case "enum": fields = 4; break;
                 case "request": case "mark": case "copies": case "client": case "allocation": case "full": case "partial": fields = 5; break;
@@ -26,7 +30,9 @@ final class DisplayReport {
             if (match.group(4).trim().split(" ").length != fields) continue;
             // Keep late checks visible on the phone even when boot produced many lines.
             String event = match.group(3);
-            boolean relevant = event.equals("arm") || event.equals("request") || event.equals("range") || event.equals("rangefail")
+            boolean relevant = event.equals("watch") || event.equals("received") || event.equals("requery")
+                    || event.equals("modes") || event.equals("invalidate") || event.equals("rebind")
+                    || event.equals("commit") || event.equals("arm") || event.equals("request") || event.equals("range") || event.equals("rangefail")
                     || event.equals("mark") || event.equals("copies") || event.equals("lookup")
                     || event.equals("store") || event.equals("setdevice") || event.equals("setconfig")
                     || event.equals("unknowninfo") || match.group(2).charAt(0) >= '4';

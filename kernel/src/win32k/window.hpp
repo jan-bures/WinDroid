@@ -5,6 +5,7 @@
 
 #include "gdi.hpp"
 #include "present_gate.hpp"
+#include "mode_notice.hpp"
 #include "scale_trial.hpp"
 #include "../display_probe.hpp"
 #include "internal.hpp"
@@ -433,6 +434,7 @@ void write_msg(u64 p, const Msg& m);
 constexpr u32 kAccountsMaking = 1, kAccountsReady = 2;  // lsass makes its databases; the user is logged on
 struct Display {
     PresentGate gate;
+    ModeNotice notice;
     ProbeFrames probe;
     panel_detail::ScaleTrial scale_trial;
     i32 w = 0, h = 0;  // the screen

@@ -19,6 +19,13 @@ public class DisplayReportTest {
         String changes = DisplayReport.samples(prefix + "arm 1 1\n" + prefix + "request -4 24 -1 0 0\n");
         if (!changes.contains("arm 1 1") || !changes.contains("request -4 24 -1 0 0")) throw new AssertionError();
         if (!DisplayReport.samples(prefix + "request -4 24 -1 0\n").isEmpty()) throw new AssertionError();
+        String[] transition = {"watch 0 1", "received 1 0", "invalidate 1968 2184 2 1",
+                "requery 1 2", "modes 1968 2184 2", "rebind 1968 2184 7872 2", "commit 1968 2184 2 2 2"};
+        for (String event : transition) {
+            if (!DisplayReport.samples(prefix + event + "\n").contains(event)) throw new AssertionError(event);
+            if (!DisplayReport.samples(prefix + event + " 1\n" + prefix + event + " private\n").isEmpty())
+                throw new AssertionError(event);
+        }
         String sample = "full 1440 2560 5760 1 1";
         String line = prefix + sample + "\n";
         String bad = "private file\n" + prefix + "full 1 2 3 4\n" + prefix + "unknown 123\n"

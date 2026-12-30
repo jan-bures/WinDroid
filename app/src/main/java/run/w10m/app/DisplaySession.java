@@ -15,6 +15,8 @@ public final class DisplaySession {
     boolean canArm() { return range && !trial; }
 
     void configure(Map<String, String> env) {
+        // The raw-mode experiment belongs only to the explicit kernel test host.
+        env.remove("POCKETNT_LIVE_MODE_NOTIFY");
         env.remove("POCKETNT_DISPLAY_PROBE");
         env.remove("POCKETNT_READ_SCALE_RANGE");
         env.remove("POCKETNT_TRIAL_STEP");

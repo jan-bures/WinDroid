@@ -32,9 +32,39 @@ carry the persistent certificate. Never uninstall Lab to resolve a mismatch.
    active trial, save the report and shut down normally. The next start
    defaults to 400%. Never reset the drive for a failed diagnostic.
 
-The host tests exercise the drive markers and one-shot launch policy.
-An Android in-place update, retained guest data and original shell layout
-still require separate device evidence.
+### Physical evidence on the Fold
+
+The following observations were reported from the authorized native ARM64
+Fold test, independent of the cloud host tests. No screenshots or guest
+files are in the repository.
+
+* **Update and retention passed.** The installed version 18 APK matched
+  the archived persistent artifact (SHA-256 starting `beb1a5fa90b7`).
+  Android updated Lab in place to [version 19](https://github.com/jan-bures/WinDroid/actions/runs/52791227737/artifacts/18258001969)
+  from `686c88b`. The installed bytes matched SHA-256
+  `1ad8be5e8e1af0e26dfc978b97e405b33840bec9d99f80eb0a0e24e6b2717cc1`.
+  Windows reached Start directly without a download, repair or setup.
+  Both switches were off. Image download and package review remained
+  visible. Only Lab remained after the obsolete probes were retired.
+* **Original Windows density change and rollback passed** in the earlier
+  Scale Trial build `12e0881` on the 1080×2520 cover. After `arm 1 1`,
+  the original Display page accepted one detent left. Apply and Restart
+  now produced the broker result `request -4 24 -1 0 0`. The following
+  measurements use identical screenshot canvas sizes. No effective DPI
+  query was captured. The Calculator result 6 × 7 = 42 was entered and
+  checked after the restart.
+
+| Guest session | Compositor PID | Panel scale | Photos+ icon width | Quick actions per row |
+| --- | ---: | ---: | ---: | ---: |
+| Initial | 24549 | 400% | 120 px | 4 |
+| Windows restart | 9349 | 350% | 105 px | 5 |
+| Normal shutdown and start | 14075 | 400% | 120 px | 4 |
+
+Each session recorded a full 1440×2560 submission at generation 1.
+The range offset changed from 0 to −1 and back to 0. The icon ratio
+105/120 = 350/400 and the changed column count corroborate the shell
+layout change. The Android process survived, but the compositor restarted.
+No same-session raw resolution change has been observed.
 
 ## Why it is not just a SurfaceView resize
 
@@ -160,6 +190,52 @@ through sent messages. Superseded work is discarded, including a queued
 notification if the mode changed again while the window was being fitted.
 This does not deliver a Mobile CoreWindow size event.
 
+### Live display notification on the kernel test host
+
+Static interoperability inspection of the authorized build 15254 image
+identified a second path alongside the optional DWM call. The phone
+win32kbase mode path updates session WNF state `0x41c61629a3bc5835` with
+zero bytes even when that optional call is unavailable. DisplayManager
+queries and subscribes to this state. Its callback enters the same refresh
+routine as monitor arrival with a different reason. DisplaySettingsHandlers
+also subscribes. The inspected DXGI subscription used a **different**
+state. No DXGI signal or device arrival is inferred or synthesized.
+UIXRender imports render-target creation, destruction and monitor handle
+update from dwmmobile. Those imports do not establish a live rebind.
+
+The standalone kernel test host requires both `POCKETNT_DISPLAY_PROBE=1`
+and `POCKETNT_LIVE_MODE_NOTIFY=1`. Android explicitly removes the latter.
+Only after a registered build 15254 compositor supplies a complete picture
+can a real change through the existing `z` protocol publish the empty
+invalidation. The host checks the latest generation after arranging the
+display and releases the user lock before publishing. A timeout restores
+the old geometry with a new generation and another invalidation. Startup,
+repeated identical dimensions and a superseded queued notification do not
+publish. There is no new Android mode request or automatic Fold switch.
+
+For the isolated compositor control below, capture these numerical
+`[panel]` records. Publication alone is insufficient. Compare the subscriber
+and presenter PIDs with the initial compositor and check timestamps across
+the same session. The WNF stamp is **not** a mode generation.
+
+| Event | Fields after the event name |
+| --- | --- |
+| watch | last seen WNF stamp, subscribed event mask |
+| invalidate | raw width, height, generation, publication success |
+| received | WNF stamp, payload bytes delivered to the process |
+| requery | old allocation generation, pending generation returned as mode changed |
+| modes | width, height, generation returned to the manager |
+| rebind | width, height, pitch, newly bound allocation generation |
+| commit | full width, height, allocation generation, full-frame marker, current ticket |
+
+An idle compositor may receive a notification without trying an old
+present. `requery` is expected only if it tries one. `received` shows a
+guest subscription read, not completion of its callback. Require the
+actual new-sized primary and full copy, unchanged process identity, live
+app state, new bounds and edge hits. The synthetic tests check message
+shape, cancellation, timeout and frame gating. Real WNF delivery, DXGI
+re-enumeration and MobileUI resource selection remain unverified.
+
 ### Read-only resource check
 
 With an authorized local pack, run from the repository root.
@@ -254,8 +330,8 @@ installation untouched. Run the following controls separately.
    scale and actual app bounds at each step. A guest-supported rotation
    at fixed scale would separately reveal whether the family changes
    across orientation. Swapping the raw dimensions with `z` is a different
-   experiment. Currently `NtGdiGetCurrentDpiInfo` reports the suggested
-   scale as current. No working live setter and notification sequence
+   experiment. The one-boot trial now reports current and suggested
+   scales independently. No working live scale setter sequence
    has been established. Stop if a restart is required.
 4. **Compositor.** Before changing the phone shell's mode, isolate DWM
    with a continuously updating test surface in a disposable session.

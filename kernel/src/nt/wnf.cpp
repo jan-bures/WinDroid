@@ -14,6 +14,8 @@
 #include <algorithm>
 
 #include "../ke.hpp"
+#include "../display_probe.hpp"
+#include "../win32k/mode_notice.hpp"
 #include "../log.hpp"
 #include "../registry.hpp"
 #include "../syscall.hpp"
@@ -277,6 +279,8 @@ NTSYS(NtSubscribeWnfStateChange) {
         now = pending(sh, *it);
         PN_TRACE("    subscribes to %llx after change %u, events 0x%x", (unsigned long long)name, it->seen, it->events);
     }
+    if (name == ModeNotice::name)
+        PN_DISPLAY_SAMPLE(4, "watch %u %u", c.arg32(1), c.arg32(2));
     if (now) notify_self();
     return st::SUCCESS;
 }
@@ -310,6 +314,8 @@ NTSYS(NtGetCompleteWnfStateSubscription) {
         *d = {s.id, s.name, state.stamp, size, kDataAvailable, {}, sizeof(DeliveryDescriptor)};
         if (size) std::memcpy(d + 1, state.data.data(), size);
         s.seen = state.stamp;
+        if (s.name == ModeNotice::name)
+            PN_DISPLAY_SAMPLE(16, "received %u %u", state.stamp, size);
         return st::SUCCESS;
     }
     return kNoMoreEntries;

@@ -178,6 +178,8 @@ NTSTATUS flip(const dxgk::Object* allocation, u64 binding, u64 submitted, u64 ge
             case Transition::Requery:
                 if (gate.reported != gate.ticket()) {
                     gate.reported = gate.ticket();
+                    PN_DISPLAY_SAMPLE(16, "requery %llu %llu", static_cast<unsigned long long>(generation),
+                                      static_cast<unsigned long long>(gate.ticket()));
                     PN_INFO("[display] present mode changed generation %llu", static_cast<unsigned long long>(gate.reported));
                 }
                 return kPresentModeChanged;
@@ -211,8 +213,14 @@ NTSTATUS flip(const dxgk::Object* allocation, u64 binding, u64 submitted, u64 ge
         })) return st::INVALID_PARAMETER;
         display().dirty = unite(display().dirty, all);
         ++display().flips;
-        if (display_probe_enabled() && dcomp::window_manager())
-            display().probe.copied(getpid(), generation, full);
+        if (display_probe_enabled() && dcomp::window_manager()) {
+            auto& d = display();
+            d.probe.copied(getpid(), generation, full);
+            if (full && !d.notice.last) d.notice.establish(g_config.build, true, gate.ticket());
+            if (full && previous && previous != gate.marker)
+                PN_DISPLAY_SAMPLE(16, "commit %d %d %llu %llu %llu", w, h, static_cast<unsigned long long>(generation),
+                                  static_cast<unsigned long long>(gate.marker), static_cast<unsigned long long>(gate.ticket()));
+        }
         if (full)
             PN_DISPLAY_SAMPLE(3, "full %d %d %u %llu %d", w, h, pitch, static_cast<unsigned long long>(generation),
                               int(dcomp::window_manager()));
@@ -309,6 +317,9 @@ NTSYS(NtGdiDdDDISetDisplayMode) {
         const PrimaryMode mode{primary->generation, primary->size, primary->device,
                                a.width, a.height, a.pitch, a.format};
         if (primary_binding.bind(primary, mode, gate.ticket(), device, screen_w(), screen_h())) {
+            if (switching)
+                PN_DISPLAY_SAMPLE(16, "rebind %u %u %u %llu", a.width, a.height, a.pitch,
+                                  static_cast<unsigned long long>(primary->generation));
             PN_DISPLAY_SAMPLE(8, "bound %u %u %llu %d", a.width, a.height,
                               static_cast<unsigned long long>(primary->generation), int(dcomp::window_manager()));
             PN_INFO("[display] primary %ux%u generation %llu", a.width, a.height,
@@ -359,13 +370,16 @@ NTSYS(NtGdiDdDDIGetDisplayModeList) {
     u32* m = gp<u32>(list);
     UserGuard guard;
     const auto mode = PanelMode{static_cast<u32>(screen_w()), static_cast<u32>(screen_h())}.enumeration();
-    if (display().gate.pending() && dcomp::window_manager())
+    std::copy(mode.begin(), mode.end(), m);
+    count = kModes;
+    if (display().gate.pending() && dcomp::window_manager()) {
+        PN_DISPLAY_SAMPLE(16, "modes %u %u %llu", mode[0], mode[1],
+                          static_cast<unsigned long long>(display().gate.ticket()));
         PN_INFO("[display] compositor enumerated %ux%u generation %llu", mode[0], mode[1],
                 static_cast<unsigned long long>(display().gate.ticket()));
-    std::copy(mode.begin(), mode.end(), m);
+    }
     PN_DISPLAY_SAMPLE(8, "enum %u %u %llu %d", mode[0], mode[1],
                       static_cast<unsigned long long>(display().gate.ticket()), int(dcomp::window_manager()));
-    count = kModes;
     return st::SUCCESS;
 }
 

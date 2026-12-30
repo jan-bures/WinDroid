@@ -57,6 +57,7 @@
 #include "../nt/sound.hpp"
 #include "../nt/trace.hpp"
 #include "../phone.hpp"
+#include "../syscall.hpp"
 #include "draw.hpp"
 #include "rim.hpp"
 #include "panel.hpp"
@@ -560,6 +561,9 @@ bool signalled(const char16_t* event) {
 [[noreturn]] void compose_loop(bool write_file) {
     const char* path = write_file ? std::getenv("POCKETNT_SCREEN") : nullptr;
     auto* h = reinterpret_cast<FrameHeader*>(g_frame);
+    // Explicit test-host option. Sampling alone must never change guest behavior.
+    const char* opt = std::getenv("POCKETNT_LIVE_MODE_NOTIFY");
+    const bool notify_mode = opt && !std::strcmp(opt, "1") && display_probe_enabled();
     u64 written = 0, last_drawn = 0;
     pid_t loader = -1, lsass = -1, logon = -1;
     bool unwritten = false;
@@ -580,9 +584,17 @@ bool signalled(const char16_t* event) {
         std::vector<std::shared_ptr<Client>> all = clients();
         std::map<Client*, std::vector<std::string>> own;
         bool seen_by_nobody = false;
+        u64 notice = 0;
+        int notice_w = 0, notice_h = 0;
         {
             UserGuard g;
             arrange(all);
+            auto& d = display();
+            if (notify_mode && d.notice.last && d.notice.last != d.gate.ticket()) {
+                notice = d.notice.take(d.gate.ticket(), ready() && session_has(SLOT_WNF), d.ending != 0);
+                notice_w = d.w;
+                notice_h = d.h;
+            }
             std::swap(dirty, display().dirty);
             dirty = intersect(dirty, Rect{0, 0, g_w, g_h});
             // Views first, then the screen: it is not composed while nobody looks.
@@ -624,6 +636,14 @@ bool signalled(const char16_t* event) {
             g_to = {reinterpret_cast<u32*>(g_frame + kFrameHeader), g_w, g_h, 0};
             if (display().gate.pending()) dirty = {};
             if (!dirty.empty() && !display().flips) compose(dirty);
+        }
+        // WNF takes the session lock. Release UserGuard first, including on rollback.
+        if (notice) {
+            const bool sent = ModeNotice::send(notice, display().gate.ticket(), [](u64 name, const void* data, u32 size) {
+                return nt_success(publish_wnf(name, data, size));
+            });
+            PN_INFO("[panel] %lld %d 0 invalidate %d %d %llu %d", display_probe_ms(), int(getpid()),
+                    notice_w, notice_h, static_cast<unsigned long long>(notice), int(sent));
         }
         for (auto& c : all)
             for (auto& l : own[c.get()]) say(*c, l);
