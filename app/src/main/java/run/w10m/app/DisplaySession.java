@@ -4,7 +4,7 @@ import java.util.Map;
 
 /** Immutable launch permissions and one foreground-only request for this connection. */
 public final class DisplaySession {
-    public final boolean samples, range, trial, viewport;
+    public final boolean samples, range, trial, viewport, nativeViewport;
     final int width, height;
     private long until;
     private boolean spent;
@@ -28,6 +28,7 @@ public final class DisplaySession {
         this.samples = record || range;
         this.range = range;
         this.viewport = !boot && record && !range && !requested && setupComplete;
+        this.nativeViewport = boot && panel(w, h);
         this.trial = requested && range && setupComplete;
     }
 
@@ -39,7 +40,7 @@ public final class DisplaySession {
 
     interface KeySink { void key(int code, boolean down); }
     public enum GuestShortcut {
-        START(0x5B), SEARCH(0xAA), ACTION_CENTER(0x5B, 0x41);
+        START(0x5B);
         private final int[] keys;
         GuestShortcut(int... keys) { this.keys = keys; }
         void send(KeySink sink) {
@@ -102,7 +103,7 @@ public final class DisplaySession {
 
     // UI thread only. No stored preference, delayed retry or replay after reconnection.
     boolean armViewport(long now) {
-        if (!viewport || spent || now < 0 || now >= Long.MAX_VALUE - 10000) return false;
+        if (!(viewport || nativeViewport) || spent || now < 0 || now >= Long.MAX_VALUE - 10000) return false;
         until = now + 10000;
         return true;
     }
@@ -114,9 +115,11 @@ public final class DisplaySession {
     String consumeViewport(long now, int w, int h, int drawnW, int drawnH, long generation) {
         long end = until;
         until = 0;
-        if (!viewport || spent || end == 0 || now >= end || now < end - 10000 ||
-                drawnW != 1440 || drawnH != 2560 || generation <= 0 ||
-                !((w == 1080 && h >= 2320 && h <= 2520) || (w == 1968 && h >= 1984 && h <= 2184))) return null;
+        boolean pair = nativeViewport
+                ? drawnW == width && drawnH == height && panel(w,h) && (w != width || h != height)
+                : viewport && drawnW == 1440 && drawnH == 2560 &&
+                    ((w == 1080 && h >= 2320 && h <= 2520) || (w == 1968 && h >= 1984 && h <= 2184));
+        if (!pair || spent || end == 0 || now >= end || now < end - 10000 || generation <= 0) return null;
         spent = true;
         return "?live " + w + " " + h + " " + generation;
     }
@@ -127,6 +130,8 @@ public final class DisplaySession {
         if (bootPanel(width, height)) env.put("POCKETNT_LAB_BOOT_PANEL", width + "x" + height);
         env.remove("POCKETNT_LAB_VIEWPORT");
         if (viewport) env.put("POCKETNT_LAB_VIEWPORT", "1");
+        env.remove("POCKETNT_LAB_NATIVE_VIEWPORT");
+        if (nativeViewport) env.put("POCKETNT_LAB_NATIVE_VIEWPORT", "1");
         env.remove("POCKETNT_LIVE_MODE_NOTIFY");
         env.remove("POCKETNT_RESOURCE_FALLBACK");
         env.remove("POCKETNT_DISPLAY_PROBE");

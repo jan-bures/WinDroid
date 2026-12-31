@@ -364,7 +364,7 @@ NTSYS(NtGdiDdDDISetDisplayMode) {
                               static_cast<unsigned long long>(gate.ticket()));
             if (d.live.retreat(gate, getpid(), mode, device)) {
                 // Same UserGuard transaction as the host timeout. The host
-                // publishes the stock invalidation on the next compose pass.
+                // publishes the source-mode invalidation on the next compose pass.
                 resize_screen(gate.good_w, gate.good_h);
                 gate.restore(d.live.width, d.live.height, true);
                 d.ev.notify_all();

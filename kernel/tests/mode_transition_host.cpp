@@ -183,7 +183,55 @@ static void stock_controls() {
     std::puts("Lab20 allocation replay and fresh stock return passed");
 }
 
+static void native_controls(int w, int h, int target_w, int target_h) {
+    auto copy = [](bool full) { return full; };
+    for (bool committed : {false,true}) {
+        PresentGate gate;
+        LiveTrial trial;
+        assert(gate.present(1,1,w,h,w,h,true,copy));
+        assert(!trial.begin(target_w,target_h,1,gate,77,0));
+        assert(!trial.begin(w,h,1,gate,77,0,true));
+        assert(!trial.begin(target_w,target_h-1,1,gate,77,0,true));
+        assert(!trial.begin(target_w,target_h,2,gate,77,0,true));
+        assert(!trial.begin(target_w,target_h,1,gate,0,0,true));
+        assert(trial.begin(target_w,target_h,1,gate,77,0,true));
+        assert(trial.source_width == w && trial.source_height == h);
+        gate.change(0);
+        assert(trial.follows(2,u"Windows.UI.Core.CoreWindow",w,h));
+        assert(!trial.follows(2,u"Windows.UI.Core.CoreWindow",1440,2560));
+        assert(!trial.follows(2,u"Dialog",w,h));
+        assert(trial.allocation(2,77,w,h) && trial.stock == 1);
+        assert(trial.allocation(2,77,target_w,target_h) && trial.wanted == 1);
+        assert(!trial.allocation(2,77,1440,2560));
+        assert(trial.retain(gate,77,2,1,w,h,100));
+        assert(!gate.present(2,2,target_w,target_h,target_w,target_h,false,copy));
+        if (committed) {
+            assert(gate.present(2,2,target_w,target_h,target_w,target_h,true,copy));
+            assert(gate.accepts_input(2));
+            trial.tick(gate,77,30000);
+        } else {
+            auto mode = PrimaryMode{1,std::uint64_t(w)*h*4,7,unsigned(w),unsigned(h),unsigned(w*4),87};
+            assert(!trial.retreat(gate,78,mode,7));
+            assert(trial.retreat(gate,77,mode,7));
+        }
+        assert(trial.phase == LiveTrial::Returning);
+        gate.change(30000);
+        if (!committed) gate.restore(target_w,target_h,true);
+        assert(trial.follows(3,u"Windows.UI.Core.CoreWindow",target_w,target_h));
+        assert(!trial.follows(3,u"Windows.UI.Core.CoreWindow",w,h));
+        assert(!gate.present(3,3,1440,2560,w,h,true,copy));
+        assert(!gate.present(3,committed ? 3 : 1,w,h,w,h,false,copy));
+        assert(gate.present(3,committed ? 3 : 1,w,h,w,h,true,copy));
+        trial.tick(gate,77,30001);
+        assert(trial.phase == (committed ? LiveTrial::Done : LiveTrial::Restored));
+        assert(gate.good_w == w && gate.good_h == h && gate.accepts_input(3));
+        assert(!trial.begin(target_w,target_h,3,gate,77,30002,true));
+    }
+}
+
 int main() {
+    native_controls(1968,2184,1080,2520);
+    native_controls(1080,2520,1968,2184);
     stock_controls();
     retreat_controls();
     for (unsigned w : {1080u, 1968u}) {

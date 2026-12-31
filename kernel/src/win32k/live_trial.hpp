@@ -5,17 +5,21 @@
 
 namespace pn::win32k {
 // Session-local. All calls under UserGuard. The Android client's ordinary
-// size remains stock, even while hidden, reconnecting or changing surfaces.
+// size remains its launch size, even while hidden or reconnecting.
 inline bool fold_size(unsigned w, unsigned h) {
     // Measured portrait Fold width, allowing up to 200 px of vertical insets.
     return (w == 1080 && h >= 2320 && h <= 2520) || (w == 1968 && h >= 1984 && h <= 2184);
+}
+
+inline bool native_panel(int w, int h) {
+    return (w == 1968 && h == 2184) || (w == 1080 && h == 2520);
 }
 
 struct LiveTrial {
     using Id = PresentGate::Id;
     enum Phase : unsigned { Idle, Target, Returning, Done, Failed, Restored };
     Phase phase = Idle;
-    int width = 0, height = 0;
+    int width = 0, height = 0, source_width = 0, source_height = 0;
     Id until = 0, target = 0;
     int manager = 0;
     unsigned wanted = 0, stock = 0, refused = 0;
@@ -33,15 +37,15 @@ struct LiveTrial {
     // partially covered work areas or windows that chose another size.
     bool follows(Id ticket, std::u16string_view name, int w, int h) const {
         if (!target || name != u"Windows.UI.Core.CoreWindow") return false;
-        if (ticket == target && phase == Target) return w == 1440 && h == 2560;
+        if (ticket == target && phase == Target) return w == source_width && h == source_height;
         return ticket == target + 1 && phase != Target && w == width && h == height;
     }
 
-    // Only a stock primary from the last confirmed generation can cancel
+    // Only the source primary from the last confirmed generation can cancel
     // an uncommitted switch. Never bind it to the requested geometry.
     bool retreat(const PresentGate& gate, int pid, const PrimaryMode& mode, unsigned device) {
         if (phase != Target || manager != pid || target != gate.ticket() || !gate.pending() ||
-            gate.good_w != 1440 || gate.good_h != 2560 ||
+            gate.good_w != source_width || gate.good_h != source_height ||
             !mode.fits(gate.confirmed, device, gate.good_w, gate.good_h)) return false;
         phase = Returning;
         return true;
@@ -52,15 +56,21 @@ struct LiveTrial {
     bool allocation(Id generation, int pid, int w, int h) {
         if (phase != Target || generation != target || pid != manager) return false;
         if (w == width && h == height) ++wanted;
-        else if (w == 1440 && h == 2560) ++stock;
+        else if (w == source_width && h == source_height) ++stock;
         else return false;
         return true;
     }
 
-    bool begin(int w, int h, Id source, const PresentGate& gate, int producer, Id now) {
+    bool begin(int w, int h, Id source, const PresentGate& gate, int producer, Id now,
+               bool native = false) {
+        const bool pair = native
+            ? native_panel(gate.good_w, gate.good_h) && native_panel(w, h) &&
+              (w != gate.good_w || h != gate.good_h)
+            : gate.good_w == 1440 && gate.good_h == 2560 && fold_size(w, h);
         if (phase != Idle || !source || source != gate.confirmed || source != gate.ticket() ||
-            gate.good_w != 1440 || gate.good_h != 2560 || producer <= 0 ||
-            !fold_size(w, h)) return false;
+            gate.blocked() || producer <= 0 || !pair) return false;
+        source_width = gate.good_w;
+        source_height = gate.good_h;
         width = w;
         height = h;
         manager = producer;

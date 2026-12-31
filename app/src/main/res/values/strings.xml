@@ -202,9 +202,6 @@
     <string name="panel_ended">Fold test ended. Save the Kernel report, then use Start Windows for the standard display. Your drive is unchanged by recovery.</string>
     <string name="panel_boot">Start Windows at Fold size once</string>
     <string name="guest_start_test">Go to Windows Start (temporary shortcut)</string>
-    <string name="guest_shortcut_tests">Test other Windows shortcuts</string>
-    <string name="guest_search_test">Windows Search key (test)</string>
-    <string name="guest_action_center_test">Windows+A (Action Center test)</string>
     <string name="panel_control">Boot 1080 × 1920 diagnostic once</string>
     <string name="panel_restart">Restart Windows to fit this screen</string>
     <string name="panel_restart_warning">Save your work. Windows will shut down normally, then start once at %1$d × %2$d. Keep the screen in this position. This is experimental: Windows system bars may be missing. If shutdown fails, Lab will not restart automatically. Your installed drive is retained.</string>
@@ -212,6 +209,8 @@
     <string name="panel_refused">Turn Windows off, use a full portrait Fold screen and keep it still. Enable display samples only.</string>
     <string name="panel_warning">Start the Windows shell at %1$d × %2$d for this boot? The shell may freeze or exit. Keep the screen open in this position. If needed, turn Windows off from Lab and use normal Start for 1440 × 2560. Keep the installed drive.</string>
     <string name="live_arm">Try Fold resize once</string>
+    <string name="live_native_arm">Try native live resize once</string>
+    <string name="live_native_warning">Request %1$d × %2$d without restarting? Save your work. This experimental mode may freeze Windows. Lab will request the original boot size again within 30 seconds; if recovery fails, shut down normally in Lab. Keep the installed drive.</string>
     <string name="live_warning">Save your work first. This may stop the Windows compositor. Keep the phone still. Lab will request the visible size on the current Windows monitor for up to 30 seconds and request the original size again. If Windows freezes, use Android settings in Lab to turn Windows off and start it again. Keep the installed drive.</string>
     <string name="live_restore">Request original size</string>
     <string name="live_recover">If the screen stays frozen, turn Windows off and start it again. Do not clear app storage.</string>

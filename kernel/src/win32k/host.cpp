@@ -45,6 +45,7 @@
 #include <thread>
 
 #include "../boot.hpp"
+#include "../boot_panel.hpp"
 #include "../budget.hpp"
 #include "../dcomp/driver.hpp"
 #include "../deaths.hpp"
@@ -486,7 +487,7 @@ void arrange(std::vector<std::shared_ptr<Client>>& all) {
         live.tick(gate, d.probe.pid, now_ms());
         if (live.phase == LiveTrial::Returning && gate.ticket() == live.target) {
             const bool uncommitted = gate.pending();
-            resize_screen(1440, 2560);
+            resize_screen(live.source_width, live.source_height);
             if (uncommitted) gate.restore(live.width, live.height, true);
         }
         if (live.phase != was) log_live(d);
@@ -794,7 +795,12 @@ void take_line(const std::string& line, Client* from = nullptr) {
     if (line.starts_with("?live ") || line == "?stock") {
 #ifdef POCKETNT_TEST_RESOURCES
         const char* opt = std::getenv("POCKETNT_LAB_VIEWPORT");
-        if (!from || !opt || std::string_view(opt) != "1" || !display_probe_enabled() ||
+        const char* native_opt = std::getenv("POCKETNT_LAB_NATIVE_VIEWPORT");
+        const bool stock = opt && std::string_view(opt) == "1" && !native_opt;
+        const bool native = !opt && native_opt && std::string_view(native_opt) == "1" &&
+            boot_panel::active(g_config.build, g_config.screen_w, g_config.screen_h) &&
+            native_panel(g_config.screen_w, g_config.screen_h);
+        if (!from || !(stock || native) || !display_probe_enabled() ||
             scale_range_enabled() || scale_trial_active()) return;
         UserGuard guard;
         auto& d = display();
@@ -809,9 +815,10 @@ void take_line(const std::string& line, Client* from = nullptr) {
         if (std::sscanf(line.c_str(), "?live %4d %4d", &w, &h) == 2 &&
             line == "?live " + std::to_string(w) + " " + std::to_string(h) + " " + std::to_string(ticket) &&
             ready() && session_has(SLOT_WNF) && !d.ending &&
-            d.w == 1440 && d.h == 2560 && d.notice.last == ticket && d.probe.checkpoints &&
+            (native ? d.w == g_config.screen_w && d.h == g_config.screen_h : d.w == 1440 && d.h == 2560) &&
+            d.notice.last == ticket && d.probe.checkpoints &&
             d.probe.whole && d.probe.generation == ticket &&
-            live.begin(w, h, ticket, d.gate, d.probe.pid, now_ms())) {
+            live.begin(w, h, ticket, d.gate, d.probe.pid, now_ms(), native)) {
             resize_screen(live.width, live.height);
             d.ev.notify_all();
         }

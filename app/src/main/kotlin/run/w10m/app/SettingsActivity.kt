@@ -84,7 +84,6 @@ class SettingsActivity : Activity() {
     private var liveButton: Button? = null
     private var checkpoint: Button? = null
     private var guestStartButton: Button? = null
-    private var guestShortcutTests: Button? = null
     private var trialControls: View? = null
     private var trialHelp: TextView? = null
 
@@ -238,12 +237,6 @@ class SettingsActivity : Activity() {
                     visibility = View.GONE
                     setText(R.string.guest_start_test)
                     setOnClickListener { if (session.sendGuestShortcut(DisplaySession.GuestShortcut.START)) openWindows() }
-                }, full(10))
-                addView(look.button(Look.Kind.TONAL).apply {
-                    guestShortcutTests = this
-                    visibility = View.GONE
-                    setText(R.string.guest_shortcut_tests)
-                    setOnClickListener { chooseGuestShortcut() }
                 }, full(10))
                 addView(look.button(Look.Kind.TONAL).apply {
                     checkpoint = this
@@ -412,11 +405,20 @@ class SettingsActivity : Activity() {
             Toast.makeText(this, R.string.live_recover, Toast.LENGTH_LONG).show()
             return
         }
-        AlertDialog.Builder(this).setTitle(R.string.live_arm).setMessage(R.string.live_warning)
+        val native = current.display.nativeViewport
+        val bounds = windowManager.currentWindowMetrics.bounds
+        val w = bounds.width()
+        val h = bounds.height()
+        if (native && (isInMultiWindowMode || !session.canRestartPanel(w, h))) return
+        val label = if (native) R.string.live_native_arm else R.string.live_arm
+        val warning = if (native) getString(R.string.live_native_warning, w, h) else getString(R.string.live_warning)
+        AlertDialog.Builder(this).setTitle(label).setMessage(warning)
             .setNegativeButton(android.R.string.cancel, null)
-            .setPositiveButton(R.string.live_arm) { _, _ ->
+            .setPositiveButton(label) { _, _ ->
                 if (current === session.link && session.state == Session.State.Running && !session.settingUp &&
                     session.windows.displaySamples && !session.windows.readScaleRange && session.windows.setupComplete() &&
+                    (!native || (!isInMultiWindowMode && windowManager.currentWindowMetrics.bounds == bounds &&
+                        session.canRestartPanel(w, h))) &&
                     current.display.armViewport(android.os.SystemClock.elapsedRealtime())) finish()
             }.show()
     }
@@ -434,17 +436,6 @@ class SettingsActivity : Activity() {
             }.show()
     }
 
-    private fun chooseGuestShortcut() {
-        if (!session.canSendGuestShortcut()) return
-        val current = session.link ?: return
-        val actions = arrayOf(DisplaySession.GuestShortcut.SEARCH, DisplaySession.GuestShortcut.ACTION_CENTER)
-        val labels = arrayOf(getText(R.string.guest_search_test), getText(R.string.guest_action_center_test))
-        AlertDialog.Builder(this).setTitle(R.string.guest_shortcut_tests)
-            .setItems(labels) { _, choice ->
-                if (session.link === current && session.sendGuestShortcut(actions[choice])) openWindows()
-            }.setNegativeButton(android.R.string.cancel, null).show()
-    }
-
     private fun updatePanelAction() {
         val bounds = windowManager.currentWindowMetrics.bounds
         val w = bounds.width()
@@ -457,6 +448,20 @@ class SettingsActivity : Activity() {
             val label = getText(if (restart) R.string.panel_restart else if (DisplaySession.controlPanel(w, h)) R.string.panel_control else R.string.panel_boot)
             if (button.text != label) button.text = label
         }
+        val display = session.link?.display
+        val used = display?.usedViewport() == true
+        val info = session.windows
+        val live = display != null && session.state == Session.State.Running && !session.settingUp &&
+            (display.viewport || display.nativeViewport) &&
+            (used || (info.displaySamples && !info.readScaleRange && info.setupComplete() &&
+                (!display.nativeViewport || restart)))
+        liveButton?.let { button ->
+            val desired = if (live) View.VISIBLE else View.GONE
+            if (button.visibility != desired) button.visibility = desired
+            val label = getText(if (used) R.string.live_restore else if (display?.nativeViewport == true)
+                R.string.live_native_arm else R.string.live_arm)
+            if (button.text != label) button.text = label
+        }
     }
 
     private fun showWindows() {
@@ -466,13 +471,8 @@ class SettingsActivity : Activity() {
         checkpoint?.isEnabled = s == Session.State.Running && !session.settingUp
         val guestShortcutVisibility = if (session.canSendGuestShortcut()) View.VISIBLE else View.GONE
         guestStartButton?.visibility = guestShortcutVisibility
-        guestShortcutTests?.visibility = guestShortcutVisibility
         val w = session.windows
-        val used = display?.usedViewport() == true
         updatePanelAction()
-        liveButton?.visibility = if (display?.viewport == true && s == Session.State.Running && !session.settingUp &&
-            (used || (w.displaySamples && !w.readScaleRange && w.setupComplete()))) View.VISIBLE else View.GONE
-        liveButton?.setText(if (used) R.string.live_restore else R.string.live_arm)
         val trial = display?.trial == true
         trialHelp?.visibility = if (trial || w.readScaleRange) View.VISIBLE else View.GONE
         trialHelp?.setText(if (trial) R.string.scale_active else R.string.scale_instructions)

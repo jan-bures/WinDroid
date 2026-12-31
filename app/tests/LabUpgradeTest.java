@@ -55,21 +55,18 @@ public final class LabUpgradeTest {
         DisplaySession.KeySink sink = (code, down) -> sent.add(down ? code : -code);
         DisplaySession.GuestShortcut.START.send(sink);
         check(sent.equals(java.util.Arrays.asList(0x5B, -0x5B)));
-        sent.clear();
-        DisplaySession.GuestShortcut.SEARCH.send(sink);
-        check(sent.equals(java.util.Arrays.asList(0xAA, -0xAA)));
-        sent.clear();
-        DisplaySession.GuestShortcut.ACTION_CENTER.send(sink);
-        check(sent.equals(java.util.Arrays.asList(0x5B, 0x41, -0x41, -0x5B)));
-
         Map<String, String> env = new HashMap<>();
         for (int[] panel : new int[][]{{1968,2184},{1080,2520},{1080,1920}}) {
             int w = panel[0], h = panel[1];
             DisplaySession armed = new DisplaySession(true,false,false,true,w,h);
             armed.configure(env);
-            check(armed.stopAfterExit() && armed.width == w && armed.height == h && !armed.armViewport(1));
+            check(armed.stopAfterExit() && armed.width == w && armed.height == h);
+            boolean nativePanel = DisplaySession.panel(w,h);
+            check(armed.nativeViewport == nativePanel && !armed.viewport && armed.armViewport(1) == nativePanel);
+            armed.cancelViewport();
             check(armed.guestNavigation() == DisplaySession.panel(w,h));
-            check((w + "x" + h).equals(env.get("POCKETNT_LAB_BOOT_PANEL")) && env.size() == 2);
+            check((w + "x" + h).equals(env.get("POCKETNT_LAB_BOOT_PANEL")) && env.size() == (nativePanel ? 3 : 2));
+            check(env.containsKey("POCKETNT_LAB_NATIVE_VIEWPORT") == nativePanel);
             for (DisplaySession reset : new DisplaySession[]{
                     new DisplaySession(true,false,false,true),
                     new DisplaySession(false,false,false,true,w,h),
@@ -81,7 +78,7 @@ public final class LabUpgradeTest {
                 armed.configure(env);
                 reset.configure(env);
                 check(!reset.stopAfterExit() && !env.containsKey("POCKETNT_LAB_BOOT_PANEL") && reset.width == 1440 && reset.height == 2560);
-                check(!reset.guestNavigation());
+                check(!reset.guestNavigation() && !reset.nativeViewport && !env.containsKey("POCKETNT_LAB_NATIVE_VIEWPORT"));
             }
         }
         DisplaySession allowed = new DisplaySession(false, true, false, true);
@@ -94,6 +91,7 @@ public final class LabUpgradeTest {
         env.put("POCKETNT_LIVE_MODE_NOTIFY", "1");
         env.put("POCKETNT_RESOURCE_FALLBACK", "1");
         env.put("POCKETNT_LAB_VIEWPORT", "1");
+        env.put("POCKETNT_LAB_NATIVE_VIEWPORT", "1");
         off.configure(env);
         check(env.isEmpty() && !off.canArm() && !off.trial);
         DisplaySession trace = new DisplaySession(true, false, false, true);
@@ -115,6 +113,18 @@ public final class LabUpgradeTest {
         DisplaySession cold = new DisplaySession(true, false, false, true);
         check(!cold.usedViewport() && !cold.pendingViewport());
         check(cold.armViewport(100) && "?live 1080 2520 1".equals(cold.consumeViewport(110,1080,2520,1440,2560,1)));
+        for (int[] pair : new int[][]{{1968,2184,1080,2520},{1080,2520,1968,2184}}) {
+            int w = pair[0], h = pair[1], tw = pair[2], th = pair[3];
+            DisplaySession nativeView = new DisplaySession(true,false,false,true,w,h);
+            check(nativeView.consumeViewport(101,tw,th,w,h,1) == null);
+            check(nativeView.armViewport(100) && nativeView.consumeViewport(101,w,h,w,h,1) == null);
+            check(nativeView.armViewport(100) && nativeView.consumeViewport(101,tw,th-1,w,h,1) == null);
+            check(nativeView.armViewport(100) && nativeView.consumeViewport(101,tw,th,1440,2560,1) == null);
+            check(nativeView.armViewport(100) && nativeView.consumeViewport(101,tw,th,w,h,0) == null);
+            check(nativeView.armViewport(100) && nativeView.consumeViewport(10100,tw,th,w,h,1) == null);
+            check(nativeView.armViewport(100) && ("?live "+tw+" "+th+" 1").equals(nativeView.consumeViewport(110,tw,th,w,h,1)));
+            check(!nativeView.armViewport(120) && nativeView.usedViewport());
+        }
         once.configure(env);
         allowed.configure(env);
         check(!env.containsKey("POCKETNT_TRIAL_STEP") && env.size() == 2);

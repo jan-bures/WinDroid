@@ -1250,3 +1250,22 @@ Windows+A is a desktop shortcut, *not* verified for this guest. Each action
 uses a fixed key sequence with reversed release order. No new input protocol,
 automatic replay, fake bars, or guest configuration changes. Require visible
 original guest response before retaining either test as a useful fallback.
+
+[Measured, Lab41] On the native inner panel, Search and Windows+A each left
+the original Start screen visible; no visible Search or Action Center
+appeared. The guest continued presenting full native 1968×2184 frames and
+shut down normally. Remove both unsuccessful test actions; retain the
+verified temporary Start shortcut and ordinary Back. This is not a fix
+for the original shell chrome.
+
+[Proposed Lab42] Test an explicitly armed, one-shot live transition between
+the two exact native Fold boot panels on the existing configured emulator.
+The new distinct native-session flag does not enable the stock viewport
+trial and does not change initial asset selection or file-access policy.
+The requested target must differ from the confirmed full source, and both
+must be exact supported panels. The existing generation, owner, mode
+notice, whole-frame and timeout guards remain; the return targets the
+original captured native source, not 1440×2560. No automatic modes or
+persistent preference changes. A full new-generation guest frame, actual
+app layout and input/retained state followed by a confirmed return are
+necessary evidence; host tests alone cannot establish native reflow.
