@@ -51,6 +51,18 @@ inline int bootstrap_cap(bool active, unsigned role, std::uint64_t ticket,
         (index != 8 && index != 10) || !direct_uix_caller(frames)) return 0;
     return index == 8 ? 1440 : 2560;
 }
+// Lab33 tests whether DWM's later direct UIX requests select a missing
+// internal layout qualifier even after the verified data file is open.
+// Keep the installed UIX family stable for this one boot, only in DWM's
+// own directly identified UIX calls. This is not a real panel metric;
+// other DWM code and all apps continue to see the actual dimensions.
+inline int chrome_qualifier_cap(bool active, unsigned role, std::uint64_t ticket,
+                                std::uint64_t confirmed, bool ending, unsigned index,
+                                std::string_view frames) {
+    if (!active || role != 1 || ticket != 1 || confirmed != 1 || ending ||
+        (index != 8 && index != 10) || !direct_uix_caller(frames)) return 0;
+    return index == 8 ? 1440 : 2560;
+}
 // PocketNT starts a separate host process for each guest executable. The
 // StartHost qualifier allowance is local to that process and ends when the
 // original UIX asset actually opens, not merely when attributes are queried.

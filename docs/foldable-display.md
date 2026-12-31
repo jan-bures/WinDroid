@@ -420,6 +420,20 @@ remains unchanged; opens lacking read-sharing or with write-sharing,
 write/execute/delete access or other unsupported options still fail.
 This is a candidate, not evidence that the bars are restored.
 
+**Lab32 Mac result, measured.** The expected exact verified sibling
+read now succeeds (`resource 1 0 1 0`). However the full native Start
+screen continues without status/navigation chrome. Real target scanout
+and normal stock boot are intact. An ordinary file open is not enough:
+UIX may still choose a missing internal layout qualifier. DWM performed
+several more direct UIX HORZRES/VERTRES queries after its first confirmed
+present. In Lab33, test a stable installed UIX qualifier for just those
+post-present direct DWM calls during the one-shot generation. Other callers,
+StartHost after its bootstrap, actual display configuration and scanout
+remain unchanged. Numeric `chromequalifier` rows prove this branch was
+used. This is a bounded compatibility experiment; reject it if the actual
+layout is distorted or the bars remain absent. No Windows asset is edited
+and no access, image, or signature checks are changed.
+
 Each kernel start gets a new Android drawing surface, native window and
 reader identity. A retired reader cannot publish to the new surface.
 If the one-shot panel asks for a restart, Lab stops for inspection before

@@ -391,14 +391,17 @@ NTSYS(NtGdiGetDeviceCaps) {
         const auto frames = callers_of(*c.uc);
         const auto value = uix_boot::bootstrap_cap(true, role, d.gate.ticket(), d.gate.confirmed, d.ending != 0,
                                                    index, frames, uix_boot::start_assets_loaded.load(std::memory_order_relaxed));
+        const auto chrome = uix_boot::chrome_qualifier_cap(true, role, d.gate.ticket(), d.gate.confirmed,
+                                                           d.ending != 0, index, frames);
+        if (chrome) PN_DISPLAY_SAMPLE(24, "chromequalifier %u %u %u %u", index, unsigned(chrome), unsigned(d.w), unsigned(d.h));
         // Measure denied as well as accepted bootstrap queries without logging stack addresses.
         PN_DISPLAY_SAMPLE(24, "uixquery %u %u %u %llu %llu", index, unsigned(value),
                           unsigned(uix_boot::direct_uix_caller(frames)),
                           static_cast<unsigned long long>(d.gate.ticket()),
                           static_cast<unsigned long long>(d.gate.confirmed));
-        if (value) {
-            PN_DISPLAY_SAMPLE(12, "uixcaps %u %u %u %u", index, unsigned(value), unsigned(d.w), unsigned(d.h));
-            return static_cast<u64>(value);
+        if (value || chrome) {
+            PN_DISPLAY_SAMPLE(12, "uixcaps %u %u %u %u", index, unsigned(value ? value : chrome), unsigned(d.w), unsigned(d.h));
+            return static_cast<u64>(value ? value : chrome);
         }
     }
     switch (index) {

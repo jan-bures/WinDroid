@@ -34,6 +34,16 @@ int main() {
     assert(!bootstrap_cap(true, 3, 1, 1, true, 8, uix));
     assert(!bootstrap_cap(true, 3, 1, 1, false, 8, " gdi32.dll+1 App.dll+2 UIXMobile.dll+3"));
     assert(!bootstrap_cap(true, 0, 1, 1, false, 8, uix));
+    using pn::uix_boot::chrome_qualifier_cap;
+    assert(chrome_qualifier_cap(true, 1, 1, 1, false, 8, uix) == 1440);
+    assert(chrome_qualifier_cap(true, 1, 1, 1, false, 10, uix) == 2560);
+    assert(!chrome_qualifier_cap(false, 1, 1, 1, false, 8, uix));
+    assert(!chrome_qualifier_cap(true, 3, 1, 1, false, 8, uix));
+    assert(!chrome_qualifier_cap(true, 1, 2, 1, false, 8, uix));
+    assert(!chrome_qualifier_cap(true, 1, 1, 0, false, 8, uix));
+    assert(!chrome_qualifier_cap(true, 1, 1, 1, true, 8, uix));
+    assert(!chrome_qualifier_cap(true, 1, 1, 1, false, 117, uix));
+    assert(!chrome_qualifier_cap(true, 1, 1, 1, false, 8, " gdi32.dll+1 App.dll+2 UIXMobile.dll+3"));
     assert(pn::uix_boot::start_asset(3, 1, true, 1440, 2560, true));
     assert(!pn::uix_boot::start_asset(1, 1, true, 1440, 2560, true));
     assert(!pn::uix_boot::start_asset(3, 1, false, 1440, 2560, true));
