@@ -1175,3 +1175,18 @@ control for the missing bars: compare it with stock and the two native
 Fold dimensions. No live resize or restart target is added; the original
 read-only resource access, sharing, file verification and generation
 checks remain in force. Results are not yet measured.
+
+[Measured, Lab37] The canonical control reached Start and Calculator+ at
+exactly 1080×1920, 300% (360×640 effective pixels). The guest bound and
+presented 1080×1920, stride 4320; Android reported identical dimensions and
+no letterbox. Calculator+ retained 77. The original status/navigation bars
+were still absent; ordinary stock recovery restored both bars. The initial
+DWM direct UIX calls had returned 1440×2560 while the panel reported 300%;
+the actual 1080×1920 Chrome selector and verified ordinary sibling load
+succeeded. This excludes unfamiliar aspect ratio alone as the explanation.
+
+[Proposed Lab38 control] On only the canonical boot, DWM's direct initial
+UIX queries use the actual 1080×1920 instead of the bootstrap family. This
+isolates the possible early DWM geometry mismatch. StartHost bootstrap and
+both Fold boot modes remain unchanged; ordinary resource checks remain intact.
+No alternate boot or live mode was added. Results are not yet measured.

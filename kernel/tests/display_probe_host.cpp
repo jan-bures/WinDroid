@@ -19,6 +19,13 @@ int main() {
     const std::uint32_t backwards[] = {pmccntr | 3, 0xD503201F, 0x58FFFFC0, 0xD503201F, pmccntr | 4};
     assert((sites(backwards, std::size(backwards)) == std::vector<std::size_t>{4}));
 
+    using pn::uix_boot::bootstrap_family;
+    assert(!bootstrap_family(1, 1080, 1920));
+    assert(bootstrap_family(3, 1080, 1920));
+    assert(bootstrap_family(1, 1080, 2520));
+    assert(bootstrap_family(1, 1968, 2184));
+    assert(bootstrap_family(1, 1440, 2560));
+    assert(bootstrap_family(1, 1080, 1921));
     using pn::uix_boot::bootstrap_cap;
     constexpr auto uix = " win32u.dll+44 GDI32.dll+12 UIXMobile.dll+abcd MobileUI.dll+23";
     const auto direct = pn::uix_boot::cap_callers(uix);

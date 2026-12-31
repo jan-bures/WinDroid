@@ -395,7 +395,8 @@ NTSYS(NtGdiGetDeviceCaps) {
         // for its direct initial query, never for a real app or scanout.
         const auto& d = display();
         const auto frames = callers_of(*c.uc);
-        const auto value = uix_boot::bootstrap_cap(true, role, d.gate.ticket(), d.gate.confirmed, d.ending != 0,
+        const bool family = uix_boot::bootstrap_family(role, g_config.screen_w, g_config.screen_h);
+        const auto value = uix_boot::bootstrap_cap(family, role, d.gate.ticket(), d.gate.confirmed, d.ending != 0,
                                                    index, frames, uix_boot::start_assets_loaded.load(std::memory_order_relaxed));
         // Measure denied as well as accepted bootstrap queries without logging stack addresses.
         PN_DISPLAY_SAMPLE(24, "uixquery %u %u %u %llu %llu", index, unsigned(value),
