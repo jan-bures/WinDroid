@@ -203,7 +203,14 @@ static void native_controls(int w, int h, int target_w, int target_h) {
         assert(trial.allocation(2,77,w,h) && trial.stock == 1);
         assert(trial.allocation(2,77,target_w,target_h) && trial.wanted == 1);
         assert(!trial.allocation(2,77,1440,2560));
-        assert(trial.retain(gate,77,2,1,w,h,100));
+        assert(!trial.retain(gate,77,2,1,w,h,18));
+        assert(!trial.retain(gate,77,2,1,w,h,100));
+        struct OldFront { unsigned generation = 1, device = 7; };
+        PrimaryBinding<OldFront> binding;
+        auto old = std::make_shared<OldFront>();
+        const PrimaryMode source{1,std::uint64_t(w)*h*4,7,unsigned(w),unsigned(h),unsigned(w*4),87};
+        assert(binding.bind(old,source,1,7,w,h));
+        assert(binding.check(true,false,gate.confirmed,gate.ticket(),1,1,old.get()) == Transition::Requery);
         assert(!gate.present(2,2,target_w,target_h,target_w,target_h,false,copy));
         if (committed) {
             assert(gate.present(2,2,target_w,target_h,target_w,target_h,true,copy));

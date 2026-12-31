@@ -1289,3 +1289,20 @@ all exact panel, ready, WNF, checkpoint, generation and presenter checks
 remain. Bounded numeric livegate reports show which condition refused a
 request, without process paths or user input. No file-access or resource
 policy changed. Actual reflow remains to be tested.
+
+[Measured, Lab43] The corrected native trial was accepted with
+`livegate 0 2 15254 2 1`. The real target invalidation was published and
+the registered compositor made one retained source flip 19 ms later.
+No new target/source allocations or requery were observed. After 3.05 s
+the original native source was requested and freshly presented on return
+generation 3, phase Restored. Calculator+ responded to its original menu,
+still showing 77 and 492×522 DIP, without guest restart. Safe rollback
+is now proven on the native-source trial, but target reflow is not.
+
+[Proposed Lab44] Change only the exact native-source trial: return the
+existing mode-changed status immediately on the first stale source
+present instead of keeping the 750 ms stock grace window. Lab43's single
+retained frame yielded no subsequent requery or allocations, so this is
+a controlled test of that one handoff. Preserve the historical stock
+grace window, actual primary selection, file and resource validations,
+full-frame gate, target dimensions, source return and no auto replay.

@@ -23,11 +23,14 @@ struct LiveTrial {
     Id until = 0, target = 0;
     int manager = 0;
     unsigned wanted = 0, stock = 0, refused = 0;
-    // Let the current scanout finish flips while the owner's layout queue
-    // responds to the mode notice. Stop on requery or replacement binding.
+    // Keep the historical stock-source grace period. A native-source trial
+    // instead returns the existing mode-changed status on the first old
+    // present: Lab43 made only one retained flip and never queried or allocated
+    // the target. Neither path publishes source pixels as a target frame.
     bool retain(const PresentGate& gate, int pid, Id submitted, Id generation,
                 int w, int h, Id now) const {
-        return phase == Target && manager == pid && target == gate.ticket() &&
+        return !native_panel(source_width, source_height) &&
+               phase == Target && manager == pid && target == gate.ticket() &&
                submitted == target && gate.pending() && gate.reported != target &&
                generation == gate.confirmed && gate.good_w == w && gate.good_h == h &&
                now < until && now - gate.started < 750;
