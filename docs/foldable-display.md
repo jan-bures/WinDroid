@@ -1489,3 +1489,28 @@ Do not treat input occlusion or successful app rendering as proof that
 original overlay visuals are drawn. A documented, app-scoped status-bar
 visibility request could later distinguish visibility state from visual
 output; it requires a lawful build and the actual guest response.
+
+[Proposed Lab49 diagnostic] Sample actual copied display geometry after an
+explicit checkpoint only, after the registered DWM producer's successful
+copy. A 32-bit mask describes intersection with four column centers and
+eight rows at 1, 12, 37, 50, 62, 75, 87 and 99 percent of height, rather
+than an inaccurate bounding box of disjoint dirty regions. The `damage`
+row is checkpoint, frame width/height, current-copy mask, union since
+checkpoint. Bit `row*4+column` is set only for a point included by a real
+clipped copy rectangle. No pixel values, window titles, memory addresses,
+input or resource paths are read or recorded. This is coverage at sample
+points, not a proof of every pixel or of visible content. The first four
+copies and later newly covered points are sampled up to 16 per checkpoint;
+geometry resets on producer/allocation/build change, budget does not.
+No sampling on the normal non-probe path, and no effect on copy behavior,
+allocation validation, resource or access controls.
+
+For matched Notes+ comparisons, open blank Unsaved/Untitled editor, record
+checkpoint just before touch focus (don't enter or save text), capture it
+once reflowed, compare masks in the keyboard region and the actual image.
+If bottom points are copied yet the screenshot remains blank, focus on
+how original guest visuals are produced or composed, not a missing whole
+frame copy. If only the upper content is copied, investigate guest dirty
+regions and presentation invalidation. Stock positive control must render
+and respond through real guest keys, native aliasing must not be interpreted
+as a fix. Preserve stock recovery and orderly guest shutdown.

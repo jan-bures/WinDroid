@@ -222,6 +222,11 @@ NTSTATUS flip(const dxgk::Object* allocation, u64 binding, u64 submitted, u64 ge
         const Rect bounds{0, 0, w, h};
         const bool full = parts.empty() || (parts.size() == 1 && parts[0].left == 0 && parts[0].top == 0 &&
                                            parts[0].right == w && parts[0].bottom == h);
+        // A matched checkpoint samples actual copy geometry, not content.
+        // No work on the ordinary path, stale source, or rejected copy.
+        const bool damage_probe = display_probe_enabled() && dcomp::window_manager() &&
+                                  display().probe.checkpoints && display().probe.damage.samples < 16 && !retained;
+        std::uint32_t damage = 0;
         auto transfer = [&](bool whole) {
             u32* to = frame_buffer();
             started = flip_stats().on ? interrupt_time_100ns() : 0;
@@ -229,6 +234,7 @@ NTSTATUS flip(const dxgk::Object* allocation, u64 binding, u64 submitted, u64 ge
                 r = intersect(r, Rect{0, 0, w, h});
                 if (r.empty()) return;
                 all = unite(all, r);
+                if (damage_probe) damage |= damage_grid(w, h, r.left, r.top, r.right, r.bottom);
                 changed += u64(r.right - r.left) * u64(r.bottom - r.top);
                 for (i32 y = r.top; y < r.bottom; ++y) {
                     const u32* in = reinterpret_cast<const u32*>(pixels + u64(y) * pitch);
@@ -256,6 +262,9 @@ NTSTATUS flip(const dxgk::Object* allocation, u64 binding, u64 submitted, u64 ge
         if (display_probe_enabled() && dcomp::window_manager()) {
             auto& d = display();
             d.probe.copied(getpid(), generation, full, g_config.build);
+            if (damage_probe && d.probe.damage.observe(w, h, damage))
+                PN_INFO("[panel] %lld %d 1 damage %u %d %d %u %u", display_probe_ms(), int(getpid()),
+                        d.probe.checkpoints, w, h, damage, d.probe.damage.covered);
             if (recovering)
                 PN_DISPLAY_SAMPLE(2, "resumed %d %d %llu %llu", w, h, static_cast<unsigned long long>(generation),
                                   static_cast<unsigned long long>(gate.ticket()));

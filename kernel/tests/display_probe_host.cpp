@@ -117,10 +117,30 @@ int main() {
     assert(!pn::shell_asset(u"\\DEVICE\\HARDDISKVOLUME1\\WINDOWS\\SYSTEM32\\SHELLCHROMEASSETS1080X2520.DLL").directory);
     for (auto tail : {u"01440X2560.DLL", u"1440X2560.DLL.BAK", u"1440X9999999999.DLL", u"12X456.DLL", u"1440.DLL"})
         assert(!pn::shell_asset(std::u16string(u"\\SYSTEMROOT\\SYSTEM32\\SHELLCHROMEASSETS") + tail).directory);
+    assert(pn::damage_grid(1080, 2520, 0, 0, 1080, 2520) == UINT32_MAX);
+    assert(pn::damage_grid(1968, 2184, 0, 1092, 1968, 2184) == 0xfffff000u);
+    assert(pn::damage_grid(1440, 2560, 0, 0, 360, 2560) == 0x11111111u);
+    assert(pn::damage_grid(1440, 2560, 1080, 0, 1440, 2560) == 0x88888888u);
+    assert((pn::damage_grid(1440, 2560, 0, 0, 360, 2560) |
+            pn::damage_grid(1440, 2560, 1080, 0, 1440, 2560)) == 0x99999999u);
+    assert(!pn::damage_grid(0, 2520, 0, 0, 1080, 2520));
+    assert(!pn::damage_grid(1080, 2520, 0, 200, 190, 100));
+    assert(!pn::damage_grid(1080, 2520, 1080, 0, 1200, 2520));
+    pn::DamageProbe damage;
+    for (int i = 0; i < 4; ++i) assert(damage.observe(1080, 2520, 0x0000000fu));
+    assert(!damage.observe(1080, 2520, 0x0000000fu));
+    assert(damage.observe(1080, 2520, 0xffff0000u) && damage.covered == 0xffff000fu);
+    assert(damage.observe(1968, 2184, 0xffu) && damage.covered == 0xffu);
+    for (unsigned i = damage.samples; i < 16; ++i) assert(damage.observe(1968, 2184, std::uint32_t(1) << (i + 8)));
+    assert(!damage.observe(1968, 2184, UINT32_MAX));
+    damage.reset_geometry();
+    assert(damage.samples == 16 && !damage.covered && !damage.observe(1080, 2520, UINT32_MAX));
+    damage.reset(); assert(!damage.samples && !damage.covered && !damage.w);
     pn::ProbeFrames probe;
     assert(probe.mark() && !probe.pid && !probe.whole);
+    assert(probe.damage.observe(1440, 2560, 1));
     for (int i = 0; i < 100; ++i) probe.copied(77, 1, false, 15254);
-    assert(probe.mark() && !probe.whole && probe.partial == 100);
+    assert(probe.mark() && !probe.whole && probe.partial == 100 && !probe.damage.samples);
     for (int i = 0; i < 35; ++i) probe.copied(77, 1, true, 15254);
     assert(probe.mark() && probe.whole == 35 && probe.partial == 100);
     assert(probe.mark() && probe.whole == 35);  // producer withheld

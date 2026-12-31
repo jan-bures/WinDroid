@@ -110,6 +110,44 @@ inline unsigned chrome_module(std::u16string_view path) {
     return 0;
 }
 
+// Geometric coverage only: four column centers and eight representative rows
+// (including the top and bottom chrome). Never inspect or report pixel values.
+// A point is counted only if an actual clipped copy rectangle includes it;
+// disjoint dirty rectangles do not falsely count the gap in their union.
+inline std::uint32_t damage_grid(int w, int h, int left, int top, int right, int bottom) {
+    if (w <= 0 || h <= 0 || w > 3840 || h > 3840 || left >= right || top >= bottom) return 0;
+    constexpr int ys[] = {1, 12, 37, 50, 62, 75, 87, 99};
+    std::uint32_t mask = 0;
+    for (unsigned row = 0; row < 8; ++row) {
+        const int y = h * ys[row] / 100;
+        if (y < top || y >= bottom) continue;
+        for (unsigned col = 0; col < 4; ++col) {
+            const int x = w * int(2 * col + 1) / 8;
+            if (x >= left && x < right) mask |= std::uint32_t(1) << (row * 4 + col);
+        }
+    }
+    return mask;
+}
+
+struct DamageProbe {
+    unsigned samples = 0;
+    int w = 0, h = 0;
+    std::uint32_t covered = 0;
+    void reset_geometry() { w = h = 0; covered = 0; }
+    void reset() { samples = 0; reset_geometry(); }
+    bool observe(int width, int height, std::uint32_t mask) {
+        if (width <= 0 || height <= 0 || width > 3840 || height > 3840 || samples >= 16) return false;
+        if (w != width || h != height) { w = width; h = height; covered = 0; }
+        const auto old = covered;
+        covered |= mask;
+        // Sample the first four copies even if they reuse the same points;
+        // retain late, newly covered regions until the bounded budget ends.
+        if (samples >= 4 && covered == old) return false;
+        ++samples;
+        return true;
+    }
+};
+
 // Under UserGuard. Checkpoints never change the guest, generation or frame counts.
 // Only count successful copies from the registered compositor, including after
 // the per-process startup log budgets are exhausted.
@@ -118,18 +156,21 @@ struct ProbeFrames {
     int pid = 0;
     unsigned build = 0;
     std::uint64_t generation = 0;
+    DamageProbe damage;
     void copied(int producer, std::uint64_t allocation, bool full, unsigned actual_build) {
         if (producer != pid || allocation != generation || actual_build != build) {
             pid = producer;
             build = actual_build;
             generation = allocation;
             whole = partial = 0;
+            damage.reset_geometry();
         }
         ++(full ? whole : partial);
     }
     bool mark() {
         if (checkpoints >= 16) return false;
         ++checkpoints;
+        damage.reset();
         return true;
     }
 };

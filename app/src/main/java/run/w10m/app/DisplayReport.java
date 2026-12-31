@@ -89,13 +89,22 @@ final class DisplayReport {
                     case "modecaller": case "modeargs": case "modescan": case "livegate": case "live": case "commit": fields = 5; break;
                     case "arm": case "rangefail": case "lookup": case "store": case "unknowninfo": case "config": fields = 2; break;
                     case "range": case "panel": case "dpi": case "bound": case "enum": fields = 4; break;
-                    case "request": case "mark": case "copies": case "client": case "allocation": case "full": case "partial": fields = 5; break;
+                    case "damage": case "request": case "mark": case "copies": case "client": case "allocation": case "full": case "partial": fields = 5; break;
                     default: continue;
                 }
-                if (match.group(4).trim().split(" ").length != fields) continue;
+                String[] numbers = match.group(4).trim().split(" ");
+                if (numbers.length != fields) continue;
+                if (match.group(3).equals("damage")) {
+                    try {
+                        long checkpoint = Long.parseLong(numbers[0]), w = Long.parseLong(numbers[1]), h = Long.parseLong(numbers[2]);
+                        long mask = Long.parseLong(numbers[3]), covered = Long.parseLong(numbers[4]);
+                        if (checkpoint < 1 || checkpoint > 16 || w < 1 || w > 3840 || h < 1 || h > 3840 ||
+                                mask < 0 || covered < 0 || mask > 0xffffffffL || covered > 0xffffffffL || (mask & covered) != mask) continue;
+                    } catch (NumberFormatException invalid) { continue; }
+                }
                 // Keep late checks visible on the phone even when boot produced many lines.
                 String event = match.group(3);
-                boolean relevant = event.equals("shellcap") || event.equals("chromereg") || event.equals("chromemodule") || event.equals("modecaller") || event.equals("modeargs") || event.equals("modescan") || event.equals("devicequery") || event.equals("viewport") || event.equals("retained")
+                boolean relevant = event.equals("damage") || event.equals("shellcap") || event.equals("chromereg") || event.equals("chromemodule") || event.equals("modecaller") || event.equals("modeargs") || event.equals("modescan") || event.equals("devicequery") || event.equals("viewport") || event.equals("retained")
                         || event.equals("retreat") || event.equals("resumed") || event.equals("candidate")
                         || event.equals("source") || event.equals("other") || event.equals("opened") || event.equals("release")
                         || event.equals("path") || event.equals("choice") || event.equals("output") || event.equals("bindmiss")
