@@ -1190,3 +1190,27 @@ UIX queries use the actual 1080×1920 instead of the bootstrap family. This
 isolates the possible early DWM geometry mismatch. StartHost bootstrap and
 both Fold boot modes remain unchanged; ordinary resource checks remain intact.
 No alternate boot or live mode was added. Results are not yet measured.
+
+[Measured, Lab38] Canonical DWM bootstrap saw the actual 1080×1920 panel,
+then requested the missing ShellChromeAssets1080x1920 through the ordinary
+loader. The metadata probe succeeded but the open asked for execute access,
+which the verified data-only fallback rejected. DWM terminated before a
+first frame. Stock recovery passed; the unaffected native inner mode still
+booted. This diagnostic is reverted, not broadened. Neither access nor
+image verification is changed. The historically missing resource family
+remains a real limitation, even at standard 9:16.
+
+[Measured comparison] Native inner top-edge gestures did not open Action
+Center, but the same gesture on stock did. Both displayed the original
+Navigation bar settings page with the same two options (vibration and
+double-tap to turn screen off), both Off; stock had the original bars and
+its Start button worked. No guest settings were changed. This suggests
+missing shell behavior rather than a user-visible toggle or mere host fit.
+
+[Proposed Lab39 diagnostic] Report only the bounded rectangular successful
+work-area queries and changes requested by the three known shell/Settings
+process roles. These are ordinary existing results, not a new layout
+policy; absence of samples does not prove anything about CoreUI visible
+bounds. Also refresh the explicit panel action label/availability when the
+Android settings-window dimensions settle, preserving its confirmation and
+single-use restart semantics. No new mode or guest image changes.

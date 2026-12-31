@@ -122,6 +122,12 @@ class SettingsActivity : Activity() {
                 insets
             }
         }
+        // Window metrics can settle after onResume when Android changes the
+        // display size. Refresh just the panel action, not the whole settings UI.
+        root.addOnLayoutChangeListener { _, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom ->
+            if (right - left != oldRight - oldLeft || bottom - top != oldBottom - oldTop)
+                root.post { if (!isDestroyed) updatePanelAction() }
+        }
         setContentView(root)
         Look.bars(this)
         if (Build.VERSION.SDK_INT >= 33) onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, ::back)
@@ -414,6 +420,20 @@ class SettingsActivity : Activity() {
             }.show()
     }
 
+    private fun updatePanelAction() {
+        val bounds = windowManager.currentWindowMetrics.bounds
+        val w = bounds.width()
+        val h = bounds.height()
+        val restart = !isInMultiWindowMode && session.canRestartPanel(w, h)
+        val boot = !isInMultiWindowMode && session.canBootPanel() && DisplaySession.bootPanel(w, h)
+        panelButton?.let { button ->
+            val desired = if (restart || boot) View.VISIBLE else View.GONE
+            if (button.visibility != desired) button.visibility = desired
+            val label = getText(if (restart) R.string.panel_restart else if (DisplaySession.controlPanel(w, h)) R.string.panel_control else R.string.panel_boot)
+            if (button.text != label) button.text = label
+        }
+    }
+
     private fun showWindows() {
         val s = session.state
         val display = session.link?.display
@@ -421,10 +441,7 @@ class SettingsActivity : Activity() {
         checkpoint?.isEnabled = s == Session.State.Running && !session.settingUp
         val w = session.windows
         val used = display?.usedViewport() == true
-        val bounds = windowManager.currentWindowMetrics.bounds
-        val restartPanel = !isInMultiWindowMode && session.canRestartPanel(bounds.width(), bounds.height())
-        panelButton?.visibility = if (session.canBootPanel() || restartPanel) View.VISIBLE else View.GONE
-        panelButton?.setText(if (restartPanel) R.string.panel_restart else if (DisplaySession.controlPanel(bounds.width(), bounds.height())) R.string.panel_control else R.string.panel_boot)
+        updatePanelAction()
         liveButton?.visibility = if (display?.viewport == true && s == Session.State.Running && !session.settingUp &&
             (used || (w.displaySamples && !w.readScaleRange && w.setupComplete()))) View.VISIBLE else View.GONE
         liveButton?.setText(if (used) R.string.live_restore else R.string.live_arm)

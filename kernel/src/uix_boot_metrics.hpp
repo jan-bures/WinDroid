@@ -69,13 +69,6 @@ inline CapCallers cap_callers(std::string_view frames) {
     return result;
 }
 
-// Lab37 measured that the canonical 1080x1920, 300% boot still lacks
-// system bars. Let DWM's initial UIX calls see the true standard mode in
-// this control. StartHost and both Fold modes retain the measured path.
-inline bool bootstrap_family(unsigned role, unsigned width, unsigned height) {
-    return !(role == 1 && width == 1080 && height == 1920);
-}
-
 inline int bootstrap_cap(bool active, unsigned role, std::uint64_t ticket,
                          std::uint64_t confirmed, bool ending, unsigned index,
                          std::string_view frames, bool start_assets_loaded = false) {
