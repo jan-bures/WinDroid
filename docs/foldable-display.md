@@ -1620,3 +1620,52 @@ settings or access controls change, no fabricated guest visual. These
 are app-level observations, not a claim of whole-shell repair. Public API
 references: https://learn.microsoft.com/uwp/api/windows.ui.viewmanagement.statusbar
 and https://learn.microsoft.com/uwp/api/windows.ui.viewmanagement.applicationview.tryenterfullscreenmode .
+
+[Measured, Lab51 Surface] All three profiles started and actual Calculator+
+1.0.15 rendered at their genuine bounds. Show, Hide, Show each returned
+0/0 (start/completion). Stock status bar genuinely disappeared and returned.
+Both native profiles reflowed the app's header and controls identically
+when the bar's occlusion was removed or restored, but the bar never drew.
+
+| Profile | Status rect shown / hidden (origin, size in DIP) | Visible bounds shown / hidden |
+| --- | --- | --- |
+| Stock | 0,0 360x24 / 0,0 0x0 | 0,24 360x568 / 0,0 360x592 |
+| Inner | 0,0 492x24 / 0,0 0x0 | 0,24 492x522 / 0,0 492x546 |
+| Cover | 0,0 360x24 / 0,0 0x0 | 0,24 360x816 / 0,0 360x840 |
+
+All accepted Enter FS (S_OK, true, FS1), resulting in full visible bounds
+360x640, 492x546, and 360x840 at 0,0 respectively. Stock displayed its
+genuine nav-bar tutorial, with the persistence checkbox untouched, while
+native modes did not. ShowStandardSystemOverlays returned 0 while FS1
+and had no visual effect at either recorded time in all three modes.
+Stock bottom-edge swipe visibly revealed actual nav controls but also
+activated the disposable calculator zero key. The matching inner swipe
+activated zero without nav; the proportional cover swipe left 77 and
+revealed no nav. The test calculation 69+8=77 was restored on stock and
+inner via genuine touch. All exited fullscreen with HRESULT0 and FS0;
+stock restored the real status/navigation bars after settling, native
+apps reflowed but still had neither. These are geometry/state controls,
+not evidence of a shell fix. No persistent app or shell preferences set.
+Guest power-off was orderly after restoring the inner Android viewport.
+
+[Proposed Lab52, compositor evidence] Move the comparison below the
+WinRT app API. In the opt-in display report, the registered DWM's normal
+batch processing, channel commits, begin-frame, and frame-surface-update
+operations record cumulative successful/failed returned call counts
+without inspecting any input data or changing the call result. The host
+emits chromework (checkpoint, batch-ok, batch-fail, commit-ok, commit-fail)
+and chromeframe (checkpoint, frame-ok, frame-fail, update-ok, update-fail)
+at the existing explicit checkpoint only. The counters may be sampled
+while calls are in flight; use deltas over matched intervals, not a
+claim that an individual call produced a particular visual. In addition
+record at most 16 numeric chrometex shapes (checkpoint, width, height,
+format, kind) from wholly successful allocation calls by registered DWM
+within each checkpoint. No handles, addresses, payload, filenames, pixels
+or user data. No change to driver logic, quota, authorization, file or
+image handling. Absence of new textures is not absence of composition
+(cached visuals may update in place). The goal is to distinguish failure
+to submit/update from successful transport with absent shell visuals.
+For matched stock/native controls use the explicit checkpoint before
+a hide/show transition and again after the actual screenshot; repeat
+with blank Notes+ focus. Check exact returned counts and shapes against
+the same idle interval. Keep the unmodified stock and recovery boot.

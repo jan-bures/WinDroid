@@ -490,7 +490,6 @@ PASS_ON(NtDCompositionGetConnectionBatch)
 PASS_ON(NtDCompositionGetDeletedResources)
 PASS_ON(NtDCompositionGetFrameLegacyTokens)
 PASS_ON(NtDCompositionGetFrameStatistics)
-PASS_ON(NtDCompositionGetFrameSurfaceUpdates)
 PASS_ON(NtDCompositionReferenceSharedResourceOnDwmChannel)
 PASS_ON(NtDCompositionRegisterThumbnailVisual)
 PASS_ON(NtDCompositionReleaseAllResources)
@@ -558,22 +557,45 @@ static SyscallRegistration reg_capture("NtDesktopCaptureBits", capture_desktop, 
 
 constexpr NTSTATUS kQuotaExceeded = 0xC0000044;
 
+std::array<std::uint64_t, 8> display_work_snapshot() {
+    if (!display_probe_enabled() || !win32k::session_has(win32k::SLOT_COMPOSITION)) return {};
+    return state().display_work.snapshot();
+}
+
+static void record_display_work(CompositionOp op, u64 result) {
+    if (display_probe_enabled() && display_role(process().image_path) == 1 && window_manager())
+        state().display_work.record(op, nt_success(static_cast<NTSTATUS>(result)));
+}
+
+static u64 surface_updates(Call& c) {
+    static u64 function = 0;
+    const auto r = pass_on(c, "NtDCompositionGetFrameSurfaceUpdates", function);
+    record_display_work(CompositionOp::Updates, r);
+    return r;
+}
+static SyscallRegistration reg_updates("NtDCompositionGetFrameSurfaceUpdates", surface_updates, SyscallRegistration::OwnLocks);
+
 // What a program sends stays in the driver's pool until the window manager takes it. One that sends without waiting,
 // while the window manager is slow or stopped, waits here, and then gets STATUS_QUOTA_EXCEEDED (state.hpp).
 static u64 commit(Call& c) {
     static u64 function = 0;
     if (!wait_for_quota()) return kQuotaExceeded;
-    return pass_on(c, "NtDCompositionCommitChannel", function);
+    const auto r = pass_on(c, "NtDCompositionCommitChannel", function);
+    record_display_work(CompositionOp::Commit, r);
+    return r;
 }
 static u64 process_batch(Call& c) {
     static u64 function = 0;
     if (!wait_for_quota()) return kQuotaExceeded;
-    return pass_on(c, "NtDCompositionProcessChannelBatchBuffer", function);
+    const auto r = pass_on(c, "NtDCompositionProcessChannelBatchBuffer", function);
+    record_display_work(CompositionOp::Batch, r);
+    return r;
 }
 static u64 begin_frame(Call& c) {
     static u64 function = 0;
     const u64 r = pass_on(c, "NtDCompositionBeginFrame", function);
     state().frames.fetch_add(1, std::memory_order_release);
+    record_display_work(CompositionOp::Frame, r);
     return r;
 }
 static SyscallRegistration reg_frame("NtDCompositionBeginFrame", begin_frame, SyscallRegistration::OwnLocks);

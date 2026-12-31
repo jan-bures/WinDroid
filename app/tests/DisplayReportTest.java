@@ -35,6 +35,16 @@ public class DisplayReportTest {
                 "damage 1 1080 0 0 0", "damage 1 1080 2520 -1 0", "damage 1 1080 2520 4294967296 4294967296",
                 "damage 1 1080 2520 3 2", "damage 1 1080 2520 2 99999999999999999999"})
             if (!DisplayReport.samples(prefix + invalid + "\n").isEmpty()) throw new AssertionError(invalid);
+        String host = "   5.123 [panel] 5123 78 0 ";
+        String work = host + "chromework 1 10 0 8 0\n" + host + "chromeframe 1 17 0 17 0\n" + prefix + "chrometex 1 1440 96 87 2\n";
+        String workReport = DisplayReport.samples(work);
+        if (!workReport.contains("chromework 1 10 0 8 0") || !workReport.contains("chromeframe 1 17 0 17 0")
+                || !workReport.contains("chrometex 1 1440 96 87 2")) throw new AssertionError(workReport);
+        for (String invalid : new String[]{prefix + "chromework 1 1 0 1 0", host + "chrometex 1 10 10 87 2",
+                host + "chromework 0 1 0 1 0", host + "chromeframe 17 1 0 1 0", host + "chromework 1 -1 0 1 0",
+                prefix + "chrometex 1 0 10 87 2", prefix + "chrometex 1 3841 10 87 2", prefix + "chrometex 1 10 10 -1 2",
+                host + "chromeframe 1 99999999999999999999 0 1 0", host + "chromework 1 1 0 1 0 private"})
+            if (!DisplayReport.samples(invalid + "\n").isEmpty()) throw new AssertionError(invalid);
         String sample = "full 1440 2560 5760 1 1";
         String line = prefix + sample + "\n";
         String bad = "private file\n" + prefix + "full 1 2 3 4\n" + prefix + "unknown 123\n"

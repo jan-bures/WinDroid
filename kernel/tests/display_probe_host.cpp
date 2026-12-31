@@ -136,11 +136,25 @@ int main() {
     damage.reset_geometry();
     assert(damage.samples == 16 && !damage.covered && !damage.observe(1080, 2520, UINT32_MAX));
     damage.reset(); assert(!damage.samples && !damage.covered && !damage.w);
+    pn::CompositionProbe work;
+    assert(work.snapshot()[0] == 0);
+    work.record(pn::CompositionOp::Batch, true);
+    work.record(pn::CompositionOp::Batch, false);
+    work.record(pn::CompositionOp::Commit, true);
+    work.record(pn::CompositionOp::Frame, true);
+    work.record(pn::CompositionOp::Updates, false);
+    const auto snapshot = work.snapshot();
+    assert((snapshot == std::array<std::uint64_t, 8>{1,1,1,0,1,0,0,1}));
     pn::ProbeFrames probe;
+    assert(!probe.texture(20, 20)); // no checkpoint
     assert(probe.mark() && !probe.pid && !probe.whole);
+    assert(!probe.texture(0, 20) && !probe.texture(3841, 20));
+    for (int i = 0; i < 16; ++i) assert(probe.texture(100, 40));
+    assert(!probe.texture(100,40));
     assert(probe.damage.observe(1440, 2560, 1));
     for (int i = 0; i < 100; ++i) probe.copied(77, 1, false, 15254);
-    assert(probe.mark() && !probe.whole && probe.partial == 100 && !probe.damage.samples);
+    assert(probe.mark() && !probe.whole && probe.partial == 100 && !probe.damage.samples && !probe.texture_samples);
+    assert(probe.texture(100,40));
     for (int i = 0; i < 35; ++i) probe.copied(77, 1, true, 15254);
     assert(probe.mark() && probe.whole == 35 && probe.partial == 100);
     assert(probe.mark() && probe.whole == 35);  // producer withheld

@@ -89,7 +89,8 @@ final class DisplayReport {
                     case "modecaller": case "modeargs": case "modescan": case "livegate": case "live": case "commit": fields = 5; break;
                     case "arm": case "rangefail": case "lookup": case "store": case "unknowninfo": case "config": fields = 2; break;
                     case "range": case "panel": case "dpi": case "bound": case "enum": fields = 4; break;
-                    case "damage": case "request": case "mark": case "copies": case "client": case "allocation": case "full": case "partial": fields = 5; break;
+                    case "damage": case "request": case "mark": case "copies": case "client": case "allocation": case "full": case "partial":
+                    case "chromework": case "chromeframe": case "chrometex": fields = 5; break;
                     default: continue;
                 }
                 String[] numbers = match.group(4).trim().split(" ");
@@ -102,9 +103,22 @@ final class DisplayReport {
                                 mask < 0 || covered < 0 || mask > 0xffffffffL || covered > 0xffffffffL || (mask & covered) != mask) continue;
                     } catch (NumberFormatException invalid) { continue; }
                 }
+                if (match.group(3).equals("chromework") || match.group(3).equals("chromeframe") || match.group(3).equals("chrometex")) {
+                    try {
+                        long checkpoint = Long.parseLong(numbers[0]);
+                        boolean texture = match.group(3).equals("chrometex");
+                        if (checkpoint < 1 || checkpoint > 16 || !match.group(2).equals(texture ? "1" : "0")) continue;
+                        boolean invalid = false;
+                        for (int i = 1; i < 5; ++i) {
+                            long n = Long.parseLong(numbers[i]);
+                            if (n < 0 || (texture && (i <= 2 ? n < 1 || n > 3840 : n > 0xffffffffL))) invalid = true;
+                        }
+                        if (invalid) continue;
+                    } catch (NumberFormatException invalid) { continue; }
+                }
                 // Keep late checks visible on the phone even when boot produced many lines.
                 String event = match.group(3);
-                boolean relevant = event.equals("damage") || event.equals("shellcap") || event.equals("chromereg") || event.equals("chromemodule") || event.equals("modecaller") || event.equals("modeargs") || event.equals("modescan") || event.equals("devicequery") || event.equals("viewport") || event.equals("retained")
+                boolean relevant = event.equals("chromework") || event.equals("chromeframe") || event.equals("chrometex") || event.equals("damage") || event.equals("shellcap") || event.equals("chromereg") || event.equals("chromemodule") || event.equals("modecaller") || event.equals("modeargs") || event.equals("modescan") || event.equals("devicequery") || event.equals("viewport") || event.equals("retained")
                         || event.equals("retreat") || event.equals("resumed") || event.equals("candidate")
                         || event.equals("source") || event.equals("other") || event.equals("opened") || event.equals("release")
                         || event.equals("path") || event.equals("choice") || event.equals("output") || event.equals("bindmiss")

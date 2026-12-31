@@ -1,6 +1,7 @@
 #pragma once
 #include <unistd.h>
 #include <atomic>
+#include <array>
 #include <chrono>
 #include <cstdlib>
 #include <cstdint>
@@ -148,6 +149,23 @@ struct DamageProbe {
     }
 };
 
+// Cumulative successful/failed returned calls of registered DWM only.
+// Transport operations, not individual visual identities. No argument data.
+enum class CompositionOp : unsigned { Batch, Commit, Frame, Updates };
+struct CompositionProbe {
+    std::array<std::atomic<std::uint64_t>, 8> counters{};
+    void record(CompositionOp op, bool good) {
+        const auto i = static_cast<unsigned>(op) * 2 + (good ? 0u : 1u);
+        if (i < counters.size()) counters[i].fetch_add(1, std::memory_order_relaxed);
+    }
+    std::array<std::uint64_t, 8> snapshot() const {
+        std::array<std::uint64_t, 8> result{};
+        for (unsigned i = 0; i < result.size(); ++i)
+            result[i] = counters[i].load(std::memory_order_relaxed);
+        return result;
+    }
+};
+
 // Under UserGuard. Checkpoints never change the guest, generation or frame counts.
 // Only count successful copies from the registered compositor, including after
 // the per-process startup log budgets are exhausted.
@@ -157,6 +175,12 @@ struct ProbeFrames {
     unsigned build = 0;
     std::uint64_t generation = 0;
     DamageProbe damage;
+    unsigned texture_samples = 0;
+    bool texture(int w, int h) {
+        if (!checkpoints || texture_samples >= 16 || w < 1 || h < 1 || w > 3840 || h > 3840) return false;
+        ++texture_samples;
+        return true;
+    }
     void copied(int producer, std::uint64_t allocation, bool full, unsigned actual_build) {
         if (producer != pid || allocation != generation || actual_build != build) {
             pid = producer;
@@ -171,6 +195,7 @@ struct ProbeFrames {
         if (checkpoints >= 16) return false;
         ++checkpoints;
         damage.reset();
+        texture_samples = 0;
         return true;
     }
 };

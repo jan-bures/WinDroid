@@ -18,6 +18,7 @@
 #include "../log.hpp"
 #include "../spawn.hpp"
 #include "../display_probe.hpp"
+#include "../dcomp/driver.hpp"
 #include "../syscall.hpp"
 #include "../vm.hpp"
 #include "../wow/wow.hpp"
@@ -566,6 +567,12 @@ NTSYS(NtGdiDdDDICreateAllocation) {
     }
     const u64 generation = display().gate.ticket();
     std::vector<u32> made;
+    // Keep only numeric dimensions from completed allocations. Report only
+    // after the entire original call succeeds; no payload or pointer logging.
+    struct Shape { u32 w, h, format, kind; };
+    Shape shapes[16]{};
+    unsigned shape_count = 0;
+    const bool compare_shapes = display_probe_enabled() && display_role(process().image_path) == 1 && dcomp::window_manager();
     for (u32 i = 0; i < n; ++i) {
         u64 a = infos + u64(i) * 0x28, data = *gp<u64>(a + 0x10);
         auto o = std::make_shared<Object>();
@@ -594,6 +601,10 @@ NTSYS(NtGdiDdDDICreateAllocation) {
             }
         }
         made.push_back(*gp<u32>(a) = add(o));
+        if (compare_shapes && shape_count < std::size(shapes) && o->what.width && o->what.height &&
+                o->what.width <= 3840 && o->what.height <= 3840)
+            shapes[shape_count++] = {unsigned(o->what.width), unsigned(o->what.height),
+                                     unsigned(o->what.format), unsigned(o->what.kind)};
         if (o->what.width && o->what.height) {
             if (display_probe_enabled() && generation > 1) {
                 UserGuard guard;
@@ -615,6 +626,16 @@ NTSYS(NtGdiDdDDICreateAllocation) {
     if (resource) resource->parts.insert(resource->parts.end(), made.begin(), made.end());
     if (flags & 1) gp<u32>(p)[1] = add(resource);
     if (shared && !(flags & 0x40)) gp<u32>(p)[2] = name_globally(*resource->shared);
+    if (compare_shapes && shape_count) {
+        UserGuard guard;
+        auto& probe = display().probe;
+        for (unsigned i = 0; i < shape_count; ++i) {
+            const auto& shape = shapes[i];
+            if (probe.texture(int(shape.w), int(shape.h)))
+                PN_INFO("[panel] %lld %d 1 chrometex %u %u %u %u %u", display_probe_ms(), int(getpid()),
+                        probe.checkpoints, shape.w, shape.h, shape.format, shape.kind);
+        }
+    }
     return st::SUCCESS;
 }
 

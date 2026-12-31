@@ -866,6 +866,13 @@ void take_line(const std::string& line, Client* from = nullptr) {
                 scale, static_cast<unsigned long long>(d.gate.ticket()));
         PN_INFO("[panel] %lld %d 0 copies %u %d %llu %u %u", t, int(getpid()), sample.checkpoints, sample.pid,
                 static_cast<unsigned long long>(sample.generation), sample.whole, sample.partial);
+        const auto work = dcomp::display_work_snapshot();
+        PN_INFO("[panel] %lld %d 0 chromework %u %llu %llu %llu %llu", t, int(getpid()), sample.checkpoints,
+                static_cast<unsigned long long>(work[0]), static_cast<unsigned long long>(work[1]),
+                static_cast<unsigned long long>(work[2]), static_cast<unsigned long long>(work[3]));
+        PN_INFO("[panel] %lld %d 0 chromeframe %u %llu %llu %llu %llu", t, int(getpid()), sample.checkpoints,
+                static_cast<unsigned long long>(work[4]), static_cast<unsigned long long>(work[5]),
+                static_cast<unsigned long long>(work[6]), static_cast<unsigned long long>(work[7]));
         return;
     }
     if (line == "X") {
