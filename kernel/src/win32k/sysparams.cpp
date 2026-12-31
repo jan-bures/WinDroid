@@ -3,7 +3,6 @@
 #include <cstring>
 
 #include "../boot.hpp"
-#include "../display_probe.hpp"
 #include "../log.hpp"
 #include "../syscall.hpp"
 #include "draw.hpp"
@@ -190,13 +189,7 @@ NTSYS(NtUserSystemParametersInfo) {
         *gp<u64>(pv + 0x08) = 0;
         return 1;
     case 0x30: {  // SPI_GETWORKAREA
-        if (pv) {
-            const Rect r = work_area();
-            *gp<Rect>(pv) = r;
-            const unsigned role = display_role(process().image_path);
-            if (windows_mobile() && (role == 1 || role == 3 || role == 4))
-                PN_DISPLAY_SAMPLE(12, "workarea %u %d %d %d %d", action, r.left, r.top, r.right, r.bottom);
-        }
+        if (pv) *gp<Rect>(pv) = work_area();
         return 1;
     }
     case 0x2f: {  // SPI_SETWORKAREA: without a rectangle, all of the screen
@@ -204,9 +197,6 @@ NTSYS(NtUserSystemParametersInfo) {
         Rect r = pv ? intersect(*gp<Rect>(pv), all) : all;
         if (r.empty()) return 0;
         work_area() = r;
-        const unsigned role = display_role(process().image_path);
-        if (windows_mobile() && (role == 1 || role == 3 || role == 4))
-            PN_DISPLAY_SAMPLE(12, "workarea %u %d %d %d %d", action, r.left, r.top, r.right, r.bottom);
         if (c.arg32(3) & 2)  // SPIF_SENDCHANGE
             for (Window* w = desktop()->first_child(); w; w = w->next())
                 if (!w->server_proc) post_message(w, 0x1A /*WM_SETTINGCHANGE*/, action, 0);

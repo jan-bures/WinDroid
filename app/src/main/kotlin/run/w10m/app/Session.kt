@@ -293,6 +293,22 @@ class Session private constructor(private val context: Context) : Link.Listener 
         return true
     }
 
+    fun canSendGuestStart(): Boolean {
+        val current = link ?: return false
+        return state == State.Running && !settingUp && next == null && !panelRestart.pending() &&
+            current.display.guestStartTest() && !current.display.pendingViewport() && !current.display.usedViewport()
+    }
+
+    fun sendGuestStart(): Boolean {
+        if (!canSendGuestStart()) return false
+        val current = link ?: return false
+        // The same ordinary Windows key as dispatchKeyEvent in MainActivity.
+        // Android may intercept the physical Meta key. Do not retry or replay.
+        current.key(0x5B, true)
+        current.key(0x5B, false)
+        return true
+    }
+
     fun bootPanel(w: Int, h: Int): Boolean {
         if (!canBootPanel() || !DisplaySession.bootPanel(w, h)) return false
         start(false, w, h)

@@ -57,6 +57,7 @@ public final class LabUpgradeTest {
             DisplaySession armed = new DisplaySession(true,false,false,true,w,h);
             armed.configure(env);
             check(armed.stopAfterExit() && armed.width == w && armed.height == h && !armed.armViewport(1));
+            check(armed.guestStartTest() == DisplaySession.panel(w,h));
             check((w + "x" + h).equals(env.get("POCKETNT_LAB_BOOT_PANEL")) && env.size() == 2);
             for (DisplaySession reset : new DisplaySession[]{
                     new DisplaySession(true,false,false,true),
@@ -69,6 +70,7 @@ public final class LabUpgradeTest {
                 armed.configure(env);
                 reset.configure(env);
                 check(!reset.stopAfterExit() && !env.containsKey("POCKETNT_LAB_BOOT_PANEL") && reset.width == 1440 && reset.height == 2560);
+                check(!reset.guestStartTest());
             }
         }
         DisplaySession allowed = new DisplaySession(false, true, false, true);

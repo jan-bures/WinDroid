@@ -83,6 +83,7 @@ class SettingsActivity : Activity() {
     private var panelButton: Button? = null
     private var liveButton: Button? = null
     private var checkpoint: Button? = null
+    private var guestStartButton: Button? = null
     private var trialControls: View? = null
     private var trialHelp: TextView? = null
 
@@ -230,6 +231,12 @@ class SettingsActivity : Activity() {
                     liveButton = this
                     setText(R.string.live_arm)
                     setOnClickListener { confirmLive() }
+                }, full(10))
+                addView(look.button(Look.Kind.TONAL).apply {
+                    guestStartButton = this
+                    visibility = View.GONE
+                    setText(R.string.guest_start_test)
+                    setOnClickListener { if (session.sendGuestStart()) openWindows() }
                 }, full(10))
                 addView(look.button(Look.Kind.TONAL).apply {
                     checkpoint = this
@@ -439,6 +446,7 @@ class SettingsActivity : Activity() {
         val display = session.link?.display
         checkpoint?.visibility = if (display?.samples == true) View.VISIBLE else View.GONE
         checkpoint?.isEnabled = s == Session.State.Running && !session.settingUp
+        guestStartButton?.visibility = if (session.canSendGuestStart()) View.VISIBLE else View.GONE
         val w = session.windows
         val used = display?.usedViewport() == true
         updatePanelAction()

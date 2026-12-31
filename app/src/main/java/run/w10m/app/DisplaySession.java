@@ -33,6 +33,10 @@ public final class DisplaySession {
 
     boolean stopAfterExit() { return bootPanel(width, height); }
 
+    // Only the explicit experimental native boot; never the normal stock
+    // session, setup or live trial. This is input, not a navigation bar.
+    boolean guestStartTest() { return panel(width, height) && samples && !range && !trial; }
+
     /** In-memory, single-use, matching-link restart request. A timeout,
      * crash, or unsolicited Windows restart never starts the alternate boot. */
     static final class PanelRestart<L> {

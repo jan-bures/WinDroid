@@ -1214,3 +1214,23 @@ policy; absence of samples does not prove anything about CoreUI visible
 bounds. Also refresh the explicit panel action label/availability when the
 Android settings-window dimensions settle, preserving its confirmation and
 single-use restart semantics. No new mode or guest image changes.
+
+[Measured, Lab39] The Android settings action correctly refreshed across
+canonical → inner dimensions, hid at unsupported 1080×2000, then restored
+at inner. Stock → inner → cover orderly restarts still produced exact full
+frames and preserved Calculator+ result 77. Calculator+'s read-only root
+size was 360×568 DIP on the 360×640 stock panel (72 DIP reserved), 492×522
+on the 492×546 inner panel (24 reserved), and 360×816 on the 360×840 cover
+panel (24 reserved). The extra 48-DIP stock bottom inset is absent on both
+native modes; the top inset stays despite the missing status bar contents.
+No work-area samples appeared on any profile, so that instrument is retired.
+Android Back returned from Calculator+ to the genuine Windows app list.
+Android intercepted a physical Meta key and opened its own app drawer;
+returning to WinDroid preserved the active Calculator+ view and result.
+
+[Proposed Lab40 test] The active experimental Fold boot exposes a separate
+explicit settings action to send the same VK_LWIN down/up already used by
+keyboard forwarding. No new input protocol, fake bar, automatic replay or
+stock behavior change. It may be useful for app navigation while Chrome
+is absent, but is not a native bar fix. A visible Start response is required
+before calling this useful; no result yet.

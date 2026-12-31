@@ -89,7 +89,7 @@ final class DisplayReport {
                     case "live": case "commit": fields = 5; break;
                     case "arm": case "rangefail": case "lookup": case "store": case "unknowninfo": case "config": fields = 2; break;
                     case "range": case "panel": case "dpi": case "bound": case "enum": fields = 4; break;
-                    case "workarea": case "request": case "mark": case "copies": case "client": case "allocation": case "full": case "partial": fields = 5; break;
+                    case "request": case "mark": case "copies": case "client": case "allocation": case "full": case "partial": fields = 5; break;
                     default: continue;
                 }
                 if (match.group(4).trim().split(" ").length != fields) continue;
@@ -106,7 +106,7 @@ final class DisplayReport {
                         || event.equals("live") || event.equals("commit") || event.equals("arm") || event.equals("request") || event.equals("range") || event.equals("rangefail")
                         || event.equals("mark") || event.equals("copies") || event.equals("lookup")
                         || event.equals("store") || event.equals("setdevice") || event.equals("setconfig")
-                        || event.equals("workarea") || event.equals("unknowninfo") || match.group(2).charAt(0) >= '4';
+                        || event.equals("unknowninfo") || match.group(2).charAt(0) >= '4';
                 boolean bootstrap = event.equals("shellmode") || event.equals("uixquery") || event.equals("uixcaps")
                         || event.equals("assetquery") || event.equals("assetstat") || event.equals("asset")
                         || event.equals("uixasset") || event.equals("resource") || event.equals("harderror") || event.equals("layoutselector")
