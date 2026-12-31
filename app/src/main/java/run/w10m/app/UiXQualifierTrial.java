@@ -48,14 +48,21 @@ final class UiXQualifierTrial {
         return target;
     }
 
-    static boolean prepare(File drive, File privateFiles, boolean nativeTrial) throws IOException {
+    interface PermissionCopy {
+        void copy(Path source, Path destination) throws IOException;
+    }
+    static boolean prepare(File drive, File privateFiles, boolean nativeTrial, PermissionCopy permissions) throws IOException {
         Path backup=privateFiles.toPath().resolve("uix-qualifier-trial.original");
         // An ordinary start may use another Windows image. Never touch that
         // image unless a saved trial requires recovery to be resolved.
         Path base=drive.toPath();
         if (!Files.isDirectory(base.resolve("Windows").resolve("System32")) &&
             !Files.exists(backup, LinkOption.NOFOLLOW_LINKS) && !nativeTrial) return false;
-        return stage(image(drive), backup, UIX_15254, nativeTrial);
+        try {
+            return stage(image(drive), backup, UIX_15254, nativeTrial, permissions);
+        } catch (SecurityException denied) {
+            throw new IOException("Android declined local UIX trial file operation", denied);
+        }
     }
 
     static String digest(byte[] bytes) {
@@ -94,15 +101,14 @@ final class UiXQualifierTrial {
         return bytes;
     }
 
-    private static void replace(Path to, byte[] bytes, Path permissionSource) throws IOException {
+    private static void replace(Path to, byte[] bytes, Path permissionSource, PermissionCopy permissions) throws IOException {
         Path parent=to.getParent();
         Path part=Files.createTempFile(parent,".uix-trial-",".part");
         try {
             try(FileOutputStream out=new FileOutputStream(part.toFile())) {
                 out.write(bytes); out.getFD().sync();
             }
-            if(Files.getFileStore(parent).supportsFileAttributeView("posix"))
-                Files.setPosixFilePermissions(part, Files.getPosixFilePermissions(permissionSource,LinkOption.NOFOLLOW_LINKS));
+            permissions.copy(permissionSource,part);
             // No non-atomic fallback: original or complete verified trial.
             Files.move(part,to,StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING);
         } finally { Files.deleteIfExists(part); }
@@ -110,6 +116,12 @@ final class UiXQualifierTrial {
 
     /** Restore any interrupted trial first; do not overwrite unrecognized files. */
     static boolean stage(Path target,Path backup,Spec spec,boolean apply) throws IOException {
+        return stage(target,backup,spec,apply,(source,destination) -> {
+            try { Files.setPosixFilePermissions(destination,Files.getPosixFilePermissions(source,LinkOption.NOFOLLOW_LINKS)); }
+            catch (UnsupportedOperationException nonPosixHost) { /* Synthetic fixture on a non-POSIX host. */ }
+        });
+    }
+    static boolean stage(Path target,Path backup,Spec spec,boolean apply,PermissionCopy permissions) throws IOException {
         boolean saved=Files.exists(backup,LinkOption.NOFOLLOW_LINKS);
         if(!Files.exists(target,LinkOption.NOFOLLOW_LINKS)) {
             if(saved||apply) throw new IOException("UIX trial image is missing");
@@ -128,7 +140,7 @@ final class UiXQualifierTrial {
             if(currentHash.equals(spec.patchedHash)) {
                 if(!Arrays.equals(transform(current,spec,false),original))
                     throw new IOException("UIX recovery copy mismatch");
-                replace(target,original,target);
+                replace(target,original,target,permissions);
                 current=read(target,spec);
                 currentHash=digest(current);
             }
@@ -138,7 +150,7 @@ final class UiXQualifierTrial {
         } else if(currentHash.equals(spec.patchedHash)) {
             // Recover an exact interrupted trial even if its private copy
             // was removed; the inverse is checked against the original digest.
-            replace(target,transform(current,spec,false),target);
+            replace(target,transform(current,spec,false),target,permissions);
             current=read(target,spec);
             currentHash=digest(current);
             if(!currentHash.equals(spec.originalHash)) throw new IOException("UIX recovery failed");
@@ -146,9 +158,9 @@ final class UiXQualifierTrial {
         if(!apply) return false;
         byte[] trial=transform(current,spec,true);
         // Durable original first, before replacing the guest's own file.
-        replace(backup,current,target);
+        replace(backup,current,target,permissions);
         if(!digest(read(backup,spec)).equals(spec.originalHash)) throw new IOException("UIX backup verification failed");
-        replace(target,trial,target);
+        replace(target,trial,target,permissions);
         if(!digest(read(target,spec)).equals(spec.patchedHash)) throw new IOException("UIX trial verification failed");
         return true;
     }

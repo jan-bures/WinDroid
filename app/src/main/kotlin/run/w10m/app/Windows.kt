@@ -460,6 +460,18 @@ class Windows(private val context: Context) {
         return context.getString(R.string.pack_damaged)
     }
 
+    // Android restricts Files.getFileStore on app-private paths. Preserve
+    // the existing file's permission bits using Android's supported own-file
+    // operations, without changing permissions outside this local trial.
+    private fun prepareUixTrial(nativeTrial: Boolean): Boolean =
+        UiXQualifierTrial.prepare(drive, context.filesDir, nativeTrial) { source, destination ->
+            try {
+                Os.chmod(destination.toString(), Os.stat(source.toString()).st_mode and 0x1ff)
+            } catch (e: android.system.ErrnoException) {
+                throw IOException("Could not preserve local UIX file mode", e)
+            }
+        }
+
     /** Boots the phone. The kernel serves its screen on the abstract socket `socket`; see [Link]. */
     fun startKernel(socket: String, width: Int, height: Int, display: DisplaySession): Process {
         syncOverlay()
@@ -467,9 +479,9 @@ class Windows(private val context: Context) {
         // preceding kernel has stopped. Always restore an interrupted
         // trial before a normal boot. No guest loader checks are changed.
         val qualifierTrial = try {
-            UiXQualifierTrial.prepare(drive, context.filesDir, display.nativeViewport)
+            prepareUixTrial(display.nativeViewport)
         } catch (e: IOException) {
-            runCatching { UiXQualifierTrial.prepare(drive, context.filesDir, false) }
+            runCatching { prepareUixTrial(false) }
                 .onFailure { Log.w(Session.TAG, "UIX trial restoration deferred to next boot", it) }
             throw e
         }
@@ -499,7 +511,7 @@ class Windows(private val context: Context) {
             if (limited) environment()["POCKETNT_CANARY"] = spare.mapNotNull(::pidOf).joinToString(",")
             environment()["POCKETNT_LOGTIME"] = "1"  // seconds before each line, to see what waits for what
         }.start() } catch (e: IOException) {
-            runCatching { UiXQualifierTrial.prepare(drive, context.filesDir, false) }
+            runCatching { prepareUixTrial(false) }
                 .onFailure { Log.w(Session.TAG, "UIX trial restoration deferred to next boot", it) }
             throw e
         }
@@ -618,7 +630,7 @@ class Windows(private val context: Context) {
         if (!process.waitFor(2, TimeUnit.SECONDS)) process.destroyForcibly()
         old.forEach(Process::destroy)
         endStrays()
-        if (!process.isAlive) runCatching { UiXQualifierTrial.prepare(drive, context.filesDir, false) }
+        if (!process.isAlive) runCatching { prepareUixTrial(false) }
             .onFailure { Log.w(Session.TAG, "UIX trial restoration deferred to next boot", it) }
     }
 

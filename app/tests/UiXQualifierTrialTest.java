@@ -36,6 +36,13 @@ public final class UiXQualifierTrialTest {
             check(!UiXQualifierTrial.stage(target,backup,spec,false));
             check(Arrays.equals(Files.readAllBytes(target),source));
             check(!Files.exists(backup));
+            // The current Android platform may deny an unrelated permission
+            // metadata operation. A failure during backup preparation must
+            // preserve the unmodified guest file.
+            refused(()->UiXQualifierTrial.stage(target,backup,spec,true,
+                (a,b)->{throw new IOException("metadata unavailable");}));
+            check(Arrays.equals(Files.readAllBytes(target),source));
+            check(!Files.exists(backup));
             // Interrupted initial preparation: the copy is saved but the
             // original guest file has not yet been replaced.
             Files.write(backup,source);

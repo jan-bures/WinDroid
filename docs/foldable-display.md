@@ -1821,3 +1821,28 @@ writes UserPreferenceWidth under the existing Theme key; it is not an
 arbitrary physical resolution setter. No speculative invocation is made.
 The native UIX registry trial is armed only after the transformed local file
 passes the exact target digest; a normal/standalone kernel boot does not arm it.
+
+### Lab 55 paired result (density alone)
+
+The signed update retained the installed v0.7.6 drive; normal stock Start
+and original chrome appeared. On native cover, DWM and Start both read
+the density preference 300 and no width/height overrides, and queried,
+opened and mapped the installed 1440x2560 chrome, UIX and keyboard assets.
+Native Start and app list filled the viewport; status and navigation
+visuals remained absent. Blank Notes+ focus raised its toolbar and showed
+a caret, but the reserved keyboard region remained black, matching Lab53.
+Density alone does not restore the genuine shell UI. Normal shutdown was
+confirmed and the signed local qualifier candidate is the next test.
+
+### Lab 56 first Android startup attempt
+
+Normal stock Windows boot succeeded in the signed Lab56 in-place update.
+The one-boot native request returned to Android home before Windows began.
+The application crash was an Android SecurityException from getFileStore,
+the file-mode metadata check during preparation of the original backup.
+No successful patch preparation or native geometry trial can be inferred;
+the operation had not reached atomic replacement. Lab57 uses Android's
+supported own-file stat/chmod operations solely to copy the existing
+permission bits, with the same atomic replacement and exact digest checks.
+Android file-operation denial becomes an ordinary failed trial with recovery,
+not an app crash; no access rule or guest loader verification is changed.
