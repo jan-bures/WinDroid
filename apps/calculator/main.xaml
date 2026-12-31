@@ -21,6 +21,12 @@
       <MenuFlyoutItem x:Name='standard' Text='[[Standard|标准]]'/><MenuFlyoutItem x:Name='scientific' Text='[[Scientific|科学]]'/>
       <MenuFlyoutItem x:Name='fit' Text='[[Try adaptive layout|试用自适应布局]]'/>
       <MenuFlyoutItem x:Name='bounds' IsEnabled='False' Text='[[View size|视图大小]]'/>
+      <MenuFlyoutItem x:Name='show_status' Text='[[Show status bar|显示状态栏]]'/>
+      <MenuFlyoutItem x:Name='show_overlays' Text='[[Show system overlays|显示系统覆盖层]]'/>
+      <MenuFlyoutItem x:Name='chrome_status' IsEnabled='False' Text='[[Status result|状态栏结果]]'/>
+      <MenuFlyoutItem x:Name='chrome_geometry' IsEnabled='False' Text='[[Status geometry|状态栏尺寸]]'/>
+      <MenuFlyoutItem x:Name='chrome_overlays' IsEnabled='False' Text='[[Overlay result|覆盖层结果]]'/>
+      <MenuFlyoutItem x:Name='chrome_flags' IsEnabled='False' Text='[[Overlay flags|覆盖层标志]]'/>
     </MenuFlyout></Button.Flyout>
   </Button>
   <TextBlock x:Name='title' Margin='60,0,0,0' FontSize='15' FontWeight='SemiBold' VerticalAlignment='Center'/>

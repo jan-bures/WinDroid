@@ -60,14 +60,14 @@ reason = "our own apps: docs/research/11-apps.md"
 [[ours]]
 path = 'Programs\W10M\W10M.Calculator\AppxManifest.xml'
 source = 'work/build/w10m-apps/W10M.Calculator/AppxManifest.xml'
-sha256 = '9ecea9d3c3f59bfca12f668bc1b089d8c670a31333536ac5eeff9ffacbe1f384'
+sha256 = 'fb6a4602b8a848da27a8a90f9c33958951525dffdfa894ca2d4e6e5b0f9ebd9b'
 made_by = 'apps/build.py calculator'
 reason = "our own apps: docs/research/11-apps.md"
 
 [[ours]]
 path = 'Programs\W10M\W10M.Calculator\calculator.exe'
 source = 'work/build/w10m-apps/W10M.Calculator/calculator.exe'
-sha256 = 'aa701d8fdc918abfea822feae51bb31bb1d4caff2ca27ef48bf88ed205ec3d65'
+sha256 = '5da5ae5131d6c87ebdd781e1f85d6232a9cbeccf7e355f1eeade73c78c50df9b'
 made_by = 'apps/build.py calculator'
 reason = "our own apps: docs/research/11-apps.md"
 

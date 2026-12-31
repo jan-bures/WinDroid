@@ -71,6 +71,64 @@ struct Calculator : App {
         resize();
     }
 
+    // App-scoped public StatusBar and ApplicationView APIs. This measures a
+    // real visibility request, not a workaround for the display driver.
+    bool chrome_busy = false;
+    void chrome_row(const char16_t* name, const Text& text) {
+        set(p.find<IMenuFlyoutItem>(name), &IMenuFlyoutItem::put_Text, text.h);
+    }
+    static Text chrome_rect(HRESULT hr, Rect r) {
+        if (hr < 0) return hex((u32)hr);
+        return Text::of((int)r.Width) + u"x" + Text::of((int)r.Height);
+    }
+    void chrome_view() {
+        auto view = ask(statics<IApplicationViewStatics2>(u"Windows.UI.ViewManagement.ApplicationView"), &IApplicationViewStatics2::GetForCurrentView);
+        auto v2 = as<IApplicationView2>(view);
+        auto v3 = as<IApplicationView3>(view);
+        bool suppress = false, full = false;
+        Rect visible{};
+        HRESULT s = v2 ? v2->get_SuppressSystemOverlays(&suppress) : E_NOINTERFACE;
+        HRESULT f = v3 ? v3->get_IsFullScreenMode(&full) : E_NOINTERFACE;
+        HRESULT r = v2 ? v2->get_VisibleBounds(&visible) : E_NOINTERFACE;
+        chrome_row(u"chrome_flags", Text(u"Sup ") + (s < 0 ? hex((u32)s) : Text::of((int)suppress)) +
+                   u" FS " + (f < 0 ? hex((u32)f) : Text::of((int)full)) + u" " + chrome_rect(r, visible));
+    }
+    Job<> show_status_bar() {
+        if (chrome_busy) co_return;
+        chrome_busy = true;
+        chrome_view();
+        auto factory = statics<IStatusBarStatics>(u"Windows.UI.ViewManagement.StatusBar");
+        Ref<IStatusBar> bar;
+        HRESULT found = factory ? factory->GetForCurrentView(bar.out()) : E_NOINTERFACE;
+        if (found < 0 || !bar) {
+            chrome_row(u"chrome_status", Text(u"Status get: ") + hex((u32)(found < 0 ? found : E_FAIL)));
+            chrome_busy = false;
+            co_return;
+        }
+        Rect before{}, after{};
+        HRESULT b = bar->get_OccludedRect(&before);
+        Ref<IAsyncAction> action;
+        HRESULT begin = bar->ShowAsync(action.out()), end = begin;
+        chrome_row(u"chrome_status", Text(u"Status call: ") + hex((u32)begin));
+        if (begin >= 0) {
+            if (action) { auto result = co_await action; end = result.hr; }
+            else end = E_FAIL;
+        }
+        co_await Pause{300};
+        HRESULT a = bar->get_OccludedRect(&after);
+        chrome_row(u"chrome_status", Text(u"Status ") + hex((u32)begin) + u"/" + hex((u32)end));
+        chrome_row(u"chrome_geometry", Text(u"Bar ") + chrome_rect(b, before) + u" > " + chrome_rect(a, after));
+        chrome_view();
+        chrome_busy = false;
+    }
+    void show_system_overlays() {
+        if (chrome_busy) return;
+        auto view = as<IApplicationView3>(ask(statics<IApplicationViewStatics2>(u"Windows.UI.ViewManagement.ApplicationView"), &IApplicationViewStatics2::GetForCurrentView));
+        HRESULT hr = view ? view->ShowStandardSystemOverlays() : E_NOINTERFACE;
+        chrome_row(u"chrome_overlays", Text(u"Overlays ") + hex((u32)hr));
+        chrome_view();
+    }
+
     Page start() override {
         p = page(xaml_main); number = p.find<ITextBlock>(u"number"); line = p.find<ITextBlock>(u"line"); list = p.find<IInspectable>(u"list");
         calc.unpack(store.get(u"calc"));
@@ -83,6 +141,8 @@ struct Calculator : App {
                 auto b = as<IButtonBase>(child); if (!b) continue;
                 on(b, &IButtonBase::add_Click, [this](IInspectable* sender, IRoutedEventArgs*) { press(unbox(ask(sender, &IFrameworkElement::get_Tag))); });
             }
+        on(p.find<IMenuFlyoutItem>(u"show_status"), &IMenuFlyoutItem::add_Click, [this] { show_status_bar().leave(); });
+        on(p.find<IMenuFlyoutItem>(u"show_overlays"), &IMenuFlyoutItem::add_Click, [this] { show_system_overlays(); });
         on(p.find<IMenuFlyoutItem>(u"fit"), &IMenuFlyoutItem::add_Click, [this] { toggle_trial(); });
         on(p.find<IMenuFlyoutItem>(u"standard"), &IMenuFlyoutItem::add_Click, [this] { mode(false); });
         on(p.find<IMenuFlyoutItem>(u"scientific"), &IMenuFlyoutItem::add_Click, [this] { mode(true); });

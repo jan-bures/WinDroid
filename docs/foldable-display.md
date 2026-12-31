@@ -1514,3 +1514,56 @@ frame copy. If only the upper content is copied, investigate guest dirty
 regions and presentation invalidation. Stock positive control must render
 and respond through real guest keys, native aliasing must not be interpreted
 as a fix. Preserve stock recovery and orderly guest shutdown.
+
+[Measured, Lab49] The signed diagnostic APK was installed in place on the
+same isolated ARM64 Mac VM. Both native profiles reached Start. With
+Notes+ blank editor focused immediately after the explicit display
+checkpoint, the toolbar again reflowed from y=498 to y=330 on the inner
+492x546 preview, and from y=713 to y=424 on the cover 324x756 preview.
+The keyboard area remained black. The first sampled damage mask was
+268435200 on inner (1968x2184) and 268435440 on cover (1080x2520); three
+successive recorded copies then reported 4294967295, meaning every one
+of the 32 sampled points (including those in the blank keyboard region)
+was covered by actual successful DWM copies in each profile. The full
+strides were 7872 and 4320 respectively; Android frame post counts were
+1036 and 1558. No text was entered or saved. This does not prove that the
+underlying Windows visuals were generated or that every pixel was copied,
+but the blank areas are not explained by missing dirty-copy coverage at
+these points. Prior Lab48 stock Notes+ focus rendered a visible keyboard;
+the Lab49 stock control below was run after host migration. Both native sessions shut down
+normally, and the isolated VM was powered off before host migration.
+[Measured, Lab49 Surface stock control] The original ARM64 Android guest's
+cold disks and UEFI variables were copied with matching SHA-256 digests
+and clean qemu-img checks. Native QEMU 11.2.0 WHPX booted the existing
+Android 16 configuration on the Surface Pro 11th Edition with 2048 MiB
+and two vCPUs. Android reported arm64-v8a, 4096-byte pages and enforcing
+SELinux. Lab49 and the installed v0.7.6 Windows image were retained;
+normal Windows boot reached genuine Start and navigation/status bars.
+The identical blank Notes+ focus test moved the toolbar y=464 to y=241
+and rendered the original visible QWERTY keyboard. The actual damage
+masks after checkpoint 1 were 4294967295, 4294967295, 16777200, and
+4294967295, all with cumulative mask 4294967295; the frame was 1440x2560
+at stride 5760, 170 Android posts at report collection. No note content
+was entered or saved. In stock and both native profiles, the copied
+coverage spans the keyboard area; only stock contains the visible
+keyboard. The evidence supports a Windows-side visual-composition
+investigation rather than host dirty-copy coverage changes. It does not
+establish exactly which guest component fails to produce its visual.
+[Proposed Lab50] A narrow app-scoped probe in Calculator+ 1.0.14 calls the
+public [StatusBar.ShowAsync](https://learn.microsoft.com/uwp/api/windows.ui.viewmanagement.statusbar.showasync?view=winrt-28000)
+and [ApplicationView.ShowStandardSystemOverlays](https://learn.microsoft.com/uwp/api/windows.ui.viewmanagement.applicationview)
+only when the corresponding menu option is pressed. The verified original
+image's metadata confirms IStatusBarStatics/GetForCurrentView, IStatusBar's
+async Show and OccludedRect, and IApplicationView2/3 public interfaces.
+The menu exposes the actual call/completion HRESULT, before/after status
+bar occlusion size, suppress/full-screen flags and visible app bounds.
+The operations do not change global settings, access, licensing, or the
+primary display, and are not themselves a shell fix. Compare the same
+explicit calls on stock and both native restart sizes, visually inspect
+whether real status/navigation chrome appears after the menu is closed,
+and record failures as failures. Preserve the existing calculator state
+and restore normal shutdown. The APK changes only own Calculator+ program
+and versioned manifest, with unchanged existing icons and resource PRI.
+Built on the Surface with native LLVM/LLD 23.1.8 using private, verified
+Windows image metadata and import symbols; no original Windows files
+are checked into the repository. Actual guest execution is pending.
