@@ -39,6 +39,36 @@ inline bool direct_uix_caller(std::string_view frames) {
     return false;
 }
 
+// Debug-only numeric classification for DWM display calls. Do not retain
+// addresses, paths, or unknown module names. Skip only known GDI wrappers.
+struct CapCallers { unsigned first = 0, second = 0; };
+inline CapCallers cap_callers(std::string_view frames) {
+    CapCallers result;
+    unsigned seen = 0;
+    while (!frames.empty() && seen < 2) {
+        if (frames.front() == ' ') { frames.remove_prefix(1); continue; }
+        auto split = frames.find(' ');
+        auto frame = frames.substr(0, split);
+        frames = split == std::string_view::npos ? std::string_view{} : frames.substr(split + 1);
+        auto plus = frame.find('+');
+        if (plus == std::string_view::npos || plus == 0 || plus + 1 == frame.size()) break;
+        auto name = frame.substr(0, plus);
+        if (ascii_equal(name, "gdi32.dll") || ascii_equal(name, "gdi32full.dll") ||
+            ascii_equal(name, "win32u.dll") || ascii_equal(name, "minuser.dll")) continue;
+        unsigned code = ascii_equal(name, "uixmobile.dll") ? 1 :
+                        ascii_equal(name, "shellchrome.dll") ? 2 :
+                        ascii_equal(name, "shellchromeapi.dll") ? 3 :
+                        ascii_equal(name, "mobileui.dll") ? 4 :
+                        ascii_equal(name, "uixrender.dll") ? 5 :
+                        ascii_equal(name, "dwmmobile.dll") ? 6 :
+                        ascii_equal(name, "dwmcore.dll") ? 7 :
+                        ascii_equal(name, "mobileshellcomponents.dll") ? 8 :
+                        ascii_equal(name, "dwm.exe") ? 9 : 0;
+        if (seen++ == 0) result.first = code; else result.second = code;
+    }
+    return result;
+}
+
 inline int bootstrap_cap(bool active, unsigned role, std::uint64_t ticket,
                          std::uint64_t confirmed, bool ending, unsigned index,
                          std::string_view frames, bool start_assets_loaded = false) {
@@ -48,18 +78,6 @@ inline int bootstrap_cap(bool active, unsigned role, std::uint64_t ticket,
     // APIs retain their normal physical metrics.
     const bool initializing = role == 1 ? !confirmed : role == 3 && !start_assets_loaded;
     if (!active || !initializing || ticket != 1 || ending ||
-        (index != 8 && index != 10) || !direct_uix_caller(frames)) return 0;
-    return index == 8 ? 1440 : 2560;
-}
-// Lab33 tests whether DWM's later direct UIX requests select a missing
-// internal layout qualifier even after the verified data file is open.
-// Keep the installed UIX family stable for this one boot, only in DWM's
-// own directly identified UIX calls. This is not a real panel metric;
-// other DWM code and all apps continue to see the actual dimensions.
-inline int chrome_qualifier_cap(bool active, unsigned role, std::uint64_t ticket,
-                                std::uint64_t confirmed, bool ending, unsigned index,
-                                std::string_view frames) {
-    if (!active || role != 1 || ticket != 1 || confirmed != 1 || ending ||
         (index != 8 && index != 10) || !direct_uix_caller(frames)) return 0;
     return index == 8 ? 1440 : 2560;
 }

@@ -434,6 +434,22 @@ used. This is a bounded compatibility experiment; reject it if the actual
 layout is distorted or the bars remain absent. No Windows asset is edited
 and no access, image, or signature checks are changed.
 
+**Lab33 Mac result, measured.** The added qualifier branch was never
+reached: every later DWM `uixquery` had direct=0, not direct=1. The
+observed file retry again succeeded, but bars remained absent. Remove
+that unused experiment rather than changing more display responses.
+Lab34 adds read-only diagnostics in both stock and target modes:
+`capcaller` (cap index, first and second non-GDI known module category,
+confirmed generation; 0 unknown, 1 UIXMobile, 2 ShellChrome, 3
+ShellChromeAPI, 4 MobileUI, 5 UIXRender, 6 dwmmobile, 7 dwmcore, 8
+mobileshellcomponents, 9 dwm executable). `assetsection` (directory,
+UIX flag, allocation flags, protection, actual status) and `assetmap`
+(directory, UIX flag, image flag, protection, actual status) distinguish
+opening the file from successfully mapping its bytes. No addresses,
+handles, private file names, or new permissions are recorded. No
+behavioral change from Lab32; compare stock and native mode before
+further changes.
+
 Each kernel start gets a new Android drawing surface, native window and
 reader identity. A retired reader cannot publish to the new surface.
 If the one-shot panel asks for a restart, Lab stops for inspection before

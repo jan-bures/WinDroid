@@ -21,6 +21,13 @@ int main() {
 
     using pn::uix_boot::bootstrap_cap;
     constexpr auto uix = " win32u.dll+44 GDI32.dll+12 UIXMobile.dll+abcd MobileUI.dll+23";
+    const auto direct = pn::uix_boot::cap_callers(uix);
+    assert(direct.first == 1 && direct.second == 4);
+    const auto chrome_caller = pn::uix_boot::cap_callers(" GDI32.dll+12 ShellChromeAPI.dll+1 ShellChrome.dll+2");
+    assert(chrome_caller.first == 3 && chrome_caller.second == 2);
+    const auto unknown = pn::uix_boot::cap_callers(" GDI32.dll+1 unknown.dll+1 MobileUI.dll+2");
+    assert(unknown.first == 0 && unknown.second == 4);
+    assert(pn::uix_boot::cap_callers(" not-a-module").first == 0);
     assert(bootstrap_cap(true, 1, 1, 0, false, 8, uix) == 1440);
     assert(bootstrap_cap(true, 1, 1, 0, false, 10, uix) == 2560);
     assert(!bootstrap_cap(false, 1, 1, 0, false, 8, uix));
@@ -34,16 +41,6 @@ int main() {
     assert(!bootstrap_cap(true, 3, 1, 1, true, 8, uix));
     assert(!bootstrap_cap(true, 3, 1, 1, false, 8, " gdi32.dll+1 App.dll+2 UIXMobile.dll+3"));
     assert(!bootstrap_cap(true, 0, 1, 1, false, 8, uix));
-    using pn::uix_boot::chrome_qualifier_cap;
-    assert(chrome_qualifier_cap(true, 1, 1, 1, false, 8, uix) == 1440);
-    assert(chrome_qualifier_cap(true, 1, 1, 1, false, 10, uix) == 2560);
-    assert(!chrome_qualifier_cap(false, 1, 1, 1, false, 8, uix));
-    assert(!chrome_qualifier_cap(true, 3, 1, 1, false, 8, uix));
-    assert(!chrome_qualifier_cap(true, 1, 2, 1, false, 8, uix));
-    assert(!chrome_qualifier_cap(true, 1, 1, 0, false, 8, uix));
-    assert(!chrome_qualifier_cap(true, 1, 1, 1, true, 8, uix));
-    assert(!chrome_qualifier_cap(true, 1, 1, 1, false, 117, uix));
-    assert(!chrome_qualifier_cap(true, 1, 1, 1, false, 8, " gdi32.dll+1 App.dll+2 UIXMobile.dll+3"));
     assert(pn::uix_boot::start_asset(3, 1, true, 1440, 2560, true));
     assert(!pn::uix_boot::start_asset(1, 1, true, 1440, 2560, true));
     assert(!pn::uix_boot::start_asset(3, 1, false, 1440, 2560, true));

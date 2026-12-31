@@ -1635,13 +1635,22 @@ static NTSTATUS create_section(Call& c, u64 handle_out, u32 access, u64 attrs, u
     return result;
 }
 
-NTSYS(NtCreateSection) {
-    return create_section(c, c.arg(0), c.arg32(1), c.arg(2), c.arg(3), c.arg32(4), c.arg32(5), c.arg(6));
+static NTSTATUS create_section_sampled(Call& c) {
+    ShellAsset asset;
+    if (display_probe_enabled() && c.arg(6)) {
+        const auto role = display_role(process().image_path);
+        if (role == 1 || role == 3) {
+            NTSTATUS status;
+            if (auto f = file_of(c.arg(6), status)) asset = shell_asset(upcase(f->nt_path));
+        }
+    }
+    const NTSTATUS s = create_section(c, c.arg(0), c.arg32(1), c.arg(2), c.arg(3), c.arg32(4), c.arg32(5), c.arg(6));
+    if (asset.directory) PN_DISPLAY_SAMPLE(32, "assetsection %u %u %u %u %u", asset.directory,
+        unsigned(asset.uix), c.arg32(5), c.arg32(4), static_cast<unsigned>(s));
+    return s;
 }
-
-NTSYS(NtCreateSectionEx) {
-    return create_section(c, c.arg(0), c.arg32(1), c.arg(2), c.arg(3), c.arg32(4), c.arg32(5), c.arg(6));
-}
+NTSYS(NtCreateSection) { return create_section_sampled(c); }
+NTSYS(NtCreateSectionEx) { return create_section_sampled(c); }
 
 NTSYS(NtOpenSection) {
     std::u16string path;
@@ -1718,6 +1727,14 @@ static NTSTATUS map_view(u64 sh, u64 ph, u64 base_ptr, u64 zero_bits, u64 offset
     } else {
         if (!is_self_process(ph)) return st::INVALID_HANDLE;
         s = place_view(sec, v);
+        if (display_probe_enabled()) {
+            const auto role = display_role(process().image_path);
+            if (role == 1 || role == 3) {
+                const auto asset = shell_asset(upcase(sec->nt_path));
+                if (asset.directory) PN_DISPLAY_SAMPLE(32, "assetmap %u %u %u %u %u", asset.directory,
+                    unsigned(asset.uix), unsigned(sec->image), prot, static_cast<unsigned>(s));
+            }
+        }
     }
     if (!nt_success(s)) return s;
     *gp<u64>(base_ptr) = v.base;

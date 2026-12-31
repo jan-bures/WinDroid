@@ -83,8 +83,8 @@ final class DisplayReport {
                     case "assetgate": case "selector": case "watch": case "received": case "requery": fields = 2; break;
                     case "termination": case "shellmode": case "enumerate": case "modes": fields = 3; break;
                     case "retained": case "resumed": case "retreat": case "choices": case "attach": case "devmode": fields = 4; break;
-                    case "layoutselector": case "chromequalifier": case "uixcaps": case "assetstat": case "asset": case "uixasset": case "resource": case "invalidate": case "rebind": fields = 4; break;
-                    case "assetopen": case "uixquery": case "assetquery": case "viewport": case "candidate": case "other": case "release": case "opened": case "source":
+                    case "capcaller": case "layoutselector": case "uixcaps": case "assetstat": case "asset": case "uixasset": case "resource": case "invalidate": case "rebind": fields = 4; break;
+                    case "assetsection": case "assetmap": case "assetopen": case "uixquery": case "assetquery": case "viewport": case "candidate": case "other": case "release": case "opened": case "source":
                     case "path": case "choice": case "output": case "bindmiss": fields = 5; break;
                     case "live": case "commit": fields = 5; break;
                     case "arm": case "rangefail": case "lookup": case "store": case "unknowninfo": case "config": fields = 2; break;
@@ -110,7 +110,8 @@ final class DisplayReport {
                 boolean bootstrap = event.equals("shellmode") || event.equals("uixquery") || event.equals("uixcaps")
                         || event.equals("assetquery") || event.equals("assetstat") || event.equals("asset")
                         || event.equals("uixasset") || event.equals("resource") || event.equals("harderror") || event.equals("layoutselector")
-                        || event.equals("assetopen") || event.equals("assetgate") || event.equals("chromequalifier");
+                        || event.equals("assetopen") || event.equals("assetgate") || event.equals("capcaller")
+                        || event.equals("assetsection") || event.equals("assetmap");
                 // Preserve earliest resource/qualifier evidence while also retaining
                 // recent events, including later repeated errors. Bound both sections.
                 if (bootstrap && startup.length() + match.group(1).length() + 1 <= 6000) {
