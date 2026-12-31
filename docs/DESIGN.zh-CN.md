@@ -75,6 +75,7 @@ Android App（Kotlin）             安装/解包、显示、触摸、前台服�
 | 模块 | 位置 | 原指令 | 改为 | 原因 |
 |---|---|---|---|---|
 | `wowarmhw.dll` | 唯一的 `msr tpidr_el0, x?` | `D51BD040` 加寄存器号 | `nop`（`D503201F`） | 会覆盖宿主线程指针；32 位代码的 TEB 地址由翻译引擎提供 |
+| ARM64 可执行代码，仅限启用此选项的原生 Android 模拟器 | 精确对齐的 `mrs xN, pmccntr_el0`（`D53B9D00 + N`），排除已识别的字面量目标 | `mrs xN, cntvct_el0`（`D53BE040 + N`） | Mac HVF 在 Android 传递 SIGILL 前终止；与现有陷阱处理相同的虚拟计数器，仅修改私有映射 |
 
 ### 3.4 图形合成（已定，M0 通过）
 原样运行 `dwm.exe`、`dwmcore.dll`、`MobileUI.dll`。DirectComposition 的内核半边直接用微软的代码：

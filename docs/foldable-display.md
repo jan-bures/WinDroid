@@ -985,3 +985,20 @@ after boot as a live mode change. Changing effective density at 9:16 cannot
 fill both Fold aspects. A same-session solution still requires a supported
 display notification, compatible UIX family, re-enumeration and rebinding,
 a new-sized full present and retained shell and app state.
+
+### Dedicated Mac emulator baseline
+
+[Measured Dec 31] Android API 34 AOSP native arm64-v8a with 4096-byte pages
+booted on Apple Silicon using Android Emulator 37.3.10, and Lab25 installed
+and unpacked its image. The emulator process itself exited at the start of
+Windows with `hvf_handle_sys_reg: sys reg 0x30e41a unhandled`; the same exit
+recurred with `cortex-a57,pmu=off` and the attempted software acceleration
+option (the latter still logged HVF). The syndrome identifies the ARM64
+PMCCNTR_EL0 cycle counter. Physical Android provides SIGILL, and PocketNT
+already substitutes CNTVCT_EL0 in that handler. An emulator-only trial now
+changes only the matching ARM64 MRS instruction in private executable
+mappings, excluding recognized literal data. It preserves the register,
+files, page protection and existing guest. The standard kernel behavior
+on physical Android is unchanged. The Mac baseline remains unverified
+until Windows displays real Start and accepts input; do not infer a fix
+from Android itself booting.

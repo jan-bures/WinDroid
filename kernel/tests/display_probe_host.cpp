@@ -1,10 +1,23 @@
 #include "../src/display_probe.hpp"
 #include "../src/uix_boot_metrics.hpp"
+#include "../src/emulator_counter.hpp"
 #include <cassert>
 #include <thread>
 #include <string>
 #include <vector>
 int main() {
+    using namespace pn::emulator_counter;
+    for (unsigned r = 0; r < 32; ++r) assert(replacement(pmccntr | r) == (cntvct | r));
+    assert(replacement(cntvct | 7) == (cntvct | 7));
+    assert(replacement(0xD51B9D00u) == 0xD51B9D00u); // MSR is not a read
+    assert(replacement(0xD53B9E00u) == 0xD53B9E00u); // other registers are unchanged
+    const std::uint32_t code[] = {pmccntr | 3, 0x58000040, 0xD503201F, pmccntr | 4, pmccntr | 5,
+                                  pmccntr | 6, 0xD503201F, pmccntr | 7};
+    // LDR literal at word 1 points to word 3; skip the conservative 16-byte range.
+    assert((sites(code, std::size(code)) == std::vector<std::size_t>{0, 7}));
+    const std::uint32_t backwards[] = {pmccntr | 3, 0xD503201F, 0x58FFFFC0, 0xD503201F, pmccntr | 4};
+    assert((sites(backwards, std::size(backwards)) == std::vector<std::size_t>{4}));
+
     using pn::uix_boot::bootstrap_cap;
     constexpr auto uix = " win32u.dll+44 GDI32.dll+12 UIXMobile.dll+abcd MobileUI.dll+23";
     assert(bootstrap_cap(true, 1, 1, 0, false, 8, uix) == 1440);

@@ -3,6 +3,7 @@ package run.w10m.app
 import android.app.ActivityManager
 import android.content.Context
 import android.net.Uri
+import android.os.Build
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import android.provider.OpenableColumns
@@ -473,6 +474,10 @@ class Windows(private val context: Context) {
             display.configure(environment())
             environment()["TMPDIR"] = context.cacheDir.path
             environment()["POCKETNT_SCREEN_SIZE"] = "${width}x$height"
+            // Android's native ARM64 emulator has been observed to terminate in HVF on a guest
+            // PMCCNTR read before Android can deliver the SIGILL that PocketNT already emulates.
+            if (Build.HARDWARE == "ranchu" && Build.DEVICE == "emu64a" && Build.SUPPORTED_ABIS.firstOrNull() == "arm64-v8a")
+                environment()["POCKETNT_EMULATOR_CLOCK"] = "1"
             environment()["POCKETNT_LOG_LIMIT"] = "4000000"
             // Said in either case: a kernel that is older than the driver takes it for every program if nothing is said.
             environment()["POCKETNT_GPU"] = if (gpu && gpuDriver()) "1" else "0"
