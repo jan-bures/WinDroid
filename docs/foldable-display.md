@@ -1453,3 +1453,39 @@ that the physical-size query is the sole shell bug. Require native full
 frames and real visible touch keyboard/chrome with gesture and key
 interaction; check both alternate modes and stock recovery. Revert this
 additional bootstrap response if it does not help.
+
+[Measured, Lab48] Signed build 48 on the same isolated ARM64 Mac VM.
+Native inner and cover both reached real Start; original bars remained
+absent and the original app-list search again reserved an empty keyboard
+region. Both reports prove that the intended bootstrap branch ran:
+`uixquery 4 65 1 1 0` and `shellcap 4 65 288 0`. Later mask 513 kept
+88×98 mm (inner) and 52×121 mm (cover). Full frames matched the requested
+1968×2184 and 1080×2520 sizes, with 1180 and 1632 Android frame posts at
+report collection. Stock recovery showed original status/navigation
+bars, working touch keyboard, `e` search, erase and actual Back dismissal.
+
+A different app supplies a crucial visual positive control. Notes+
+1.0.20 uses the documented [InputPane](https://learn.microsoft.com/uwp/api/windows.ui.viewmanagement.inputpane)
+Showing/Hiding events and VisibleBounds in `apps/common/app.hpp` to fit
+its page; it starts with a blank editor. Tap the blank editor, no text
+entered. Native inner toolbar moved from preview y=498 to y=330 (492×546
+preview), cover y=713 to y=424 (324×756 preview), leaving a blank black
+region below in both. Stock toolbar moved from y=464 to y=241, but the
+real QWERTY keyboard rendered underneath. Thus the UI receives a real
+keyboard occlusion/layout change, yet the keyboard visual is missing
+in the native modes, not merely an unfocused Start search field. At the
+Notes+ focus each DWM report has a post-checkpoint caller mask 1
+(FingerKB), caps 88/90 = 96 in all profiles, 8/10 = actual pixel dimensions
+in each profile. The known module outcomes and stock selector values
+remain equivalent. No content entered or saved in Notes+. All sessions
+shut down normally. The stock guest and existing disk remain usable.
+
+Lab49 retires the unsuccessful Lab48 extra physical bootstrap terms and
+keeps the existing narrow stock-family pixel bootstrap. Focus further
+investigation on ordinary guest visual composition and layout resource
+selection, not changing keyboard enablement, expanding fabricated GDI
+metrics or loosening any access, execution, identity or image controls.
+Do not treat input occlusion or successful app rendering as proof that
+original overlay visuals are drawn. A documented, app-scoped status-bar
+visibility request could later distinguish visibility state from visual
+output; it requires a lawful build and the actual guest response.

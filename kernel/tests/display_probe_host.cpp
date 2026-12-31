@@ -35,16 +35,6 @@ int main() {
 
     assert(bootstrap_cap(true, 1, 1, 0, false, 8, uix) == 1440);
     assert(bootstrap_cap(true, 1, 1, 0, false, 10, uix) == 2560);
-    assert(bootstrap_cap(true, 1, 1, 0, false, 4, uix) == 65);
-    assert(bootstrap_cap(true, 1, 1, 0, false, 6, uix) == 115);
-    assert(!bootstrap_cap(false, 1, 1, 0, false, 4, uix));
-    assert(!bootstrap_cap(true, 1, 1, 1, false, 4, uix));
-    assert(!bootstrap_cap(true, 1, 2, 0, false, 4, uix));
-    assert(!bootstrap_cap(true, 1, 1, 0, true, 6, uix));
-    assert(!bootstrap_cap(true, 3, 1, 1, false, 4, uix));
-    assert(!bootstrap_cap(true, 1, 1, 0, false, 6, " GDI32.dll+12 FingerKB.dll+1 UIXMobile.dll+2"));
-    assert(!bootstrap_cap(true, 1, 1, 0, false, 4, " GDI32.dll+12 ShellChrome.dll+1 UIXMobile.dll+2"));
-    assert(!bootstrap_cap(true, 1, 1, 0, false, 88, uix));
     assert(!bootstrap_cap(false, 1, 1, 0, false, 8, uix));
     assert(!bootstrap_cap(true, 2, 1, 0, false, 8, uix));
     // StartHost launches after DWM is already presenting. Its own original
