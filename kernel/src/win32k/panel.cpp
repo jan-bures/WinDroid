@@ -13,6 +13,7 @@
 #include <cstdlib>
 
 #include "../boot.hpp"
+#include "../boot_panel.hpp"
 #include "../display_probe.hpp"
 #include "../syscall.hpp"
 #include "internal.hpp"
@@ -31,7 +32,10 @@ bool scale_trial_active() {
     }();
     return trial;
 }
-Panel panel() { return panel_detail::effective(current_panel_mode(), scale_trial_active()); }
+bool tablet_density_active() {
+    return boot_panel::tablet_start(g_config.build, g_config.screen_w, g_config.screen_h);
+}
+Panel panel() { return panel_detail::effective(current_panel_mode(), scale_trial_active(), tablet_density_active()); }
 
 // NtGdiGetCurrentDpiInfo(monitor, info*): an NTSTATUS
 NTSYS(NtGdiGetCurrentDpiInfo) {
@@ -56,7 +60,7 @@ NTSYS(NtGdiGetCurrentDpiInfo) {
     }
     if (!c.arg(1)) return st::ACCESS_VIOLATION;
     const auto mode = current_panel_mode();
-    const auto d = panel_detail::effective(mode, scale_trial_active());
+    const auto d = panel_detail::effective(mode, scale_trial_active(), tablet_density_active());
     Info i{};
     i.unscaled[0] = i.unscaled[1] = 100;
     i.scale = d.scale;

@@ -2025,7 +2025,7 @@ void registry_init(const std::string& root) {
     }
     if (first && boot_panel::uix_native(g_config.build, g_config.screen_w, g_config.screen_h)) {
         const unsigned w = g_config.screen_w, h = g_config.screen_h;
-        const unsigned scale = win32k::panel_detail::metrics({w, h}).scale;
+        const unsigned scale = win32k::panel_detail::metrics({w, h}, boot_panel::tablet_start(g_config.build, w, h)).scale;
         const unsigned result = configure_native_uix(w, h, scale);
         logf("[panel] %lld %d 0 uixnative %u %u %u %u", display_probe_ms(), int(getpid()), w, h, scale, result);
     }

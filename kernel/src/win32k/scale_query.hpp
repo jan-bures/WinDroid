@@ -27,13 +27,13 @@ static_assert(offsetof(SourceScaleQuery, result) == 20);
 
 enum class ScaleRead : unsigned { Ok, Disabled, WrongSize, WrongAdapter, WrongSource, NoPanel, BadBuffer };
 
-inline ScaleRead read_source_scale(SourceScaleQuery& q, bool enabled, u32 low, u32 high, PanelMode mode, bool trial = false) {
+inline ScaleRead read_source_scale(SourceScaleQuery& q, bool enabled, u32 low, u32 high, PanelMode mode, bool trial = false, bool tablet_profile = false) {
     if (!enabled) return ScaleRead::Disabled;
     if (q.type != kGetSourceScale || q.size != sizeof(q)) return ScaleRead::WrongSize;
     if (q.low != low || q.high != high) return ScaleRead::WrongAdapter;
     if (q.source != 0) return ScaleRead::WrongSource;
     if (!mode.width || !mode.height) return ScaleRead::NoPanel;
-    q.result = offsets(effective(mode, trial));
+    q.result = offsets(effective(mode, trial, tablet_profile));
     return ScaleRead::Ok;
 }
 }  // namespace pn::win32k::panel_detail

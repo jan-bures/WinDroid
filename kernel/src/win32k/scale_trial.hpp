@@ -9,8 +9,8 @@ namespace pn::win32k::panel_detail {
 inline bool trial_panel(PanelMode mode) {
     return mode.width == 1440 && mode.height == 2560;
 }
-inline Details effective(PanelMode mode, bool trial) {
-    auto d = metrics(mode);
+inline Details effective(PanelMode mode, bool trial, bool tablet_profile = false) {
+    auto d = metrics(mode, tablet_profile);
     if (trial && trial_panel(mode) && d.step > 0 && d.scale == 400 && kScales[d.step - 1] == 350)
         d.scale = kScales[d.step - 1];
     return d;  // step, last, physical DPI and glass dimensions remain hardware properties

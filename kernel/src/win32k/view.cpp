@@ -60,7 +60,7 @@ void resize_screen(i32 w, i32 h) {
     d.h = h;
     d.gate.change(now_ms());
     if (d.gate.confirmed) {
-        const auto scale = panel_detail::effective({static_cast<u32>(w), static_cast<u32>(h)}, scale_trial_active()).scale;
+        const auto scale = panel_detail::effective({static_cast<u32>(w), static_cast<u32>(h)}, scale_trial_active(), tablet_density_active()).scale;
         PN_INFO("[display] requested %dx%d generation %llu virtual scale %u%% estimated effective %ux%u",
                 w, h, static_cast<unsigned long long>(d.gate.ticket()), scale,
                 static_cast<u32>(w) * 100 / scale, static_cast<u32>(h) * 100 / scale);

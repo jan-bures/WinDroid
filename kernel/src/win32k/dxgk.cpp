@@ -408,7 +408,7 @@ NTSYS(NtUserDisplayConfigGetDeviceInfo) {
         if (size == sizeof(q)) {
             if (AddressSpace::get().readable(p, size) && AddressSpace::get().writable(p, size)) {
                 std::memcpy(&q, gp<void>(p), offsetof(SourceScaleQuery, result));
-                status = read_source_scale(q, enabled, display_luid(), kLuidHigh, current_panel_mode(), scale_trial_active());
+                status = read_source_scale(q, enabled, display_luid(), kLuidHigh, current_panel_mode(), scale_trial_active(), tablet_density_active());
             } else {
                 status = ScaleRead::BadBuffer;
             }

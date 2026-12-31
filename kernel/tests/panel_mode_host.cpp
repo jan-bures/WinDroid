@@ -145,6 +145,19 @@ int main() {
     assert(cover.scale == 300 && cover.width_mm == 52 && cover.height_mm == 121);
     const auto inner = metrics({1968, 2184});
     assert(inner.scale == 400 && inner.width_mm == 88 && inner.height_mm == 98);
+    // Native tablet profile is keyed by its explicit boot and exact size;
+    // querying the same pixel dimensions without that profile restores stock density.
+    using namespace pn::win32k::panel_detail;
+    const auto tablet = metrics({1968, 2184}, true);
+    assert(tablet.scale == 250 && tablet.width_mm == 136 && tablet.height_mm == 151);
+    assert(tablet.dpi[0] < inner.dpi[0] && tablet.dpi[1] < inner.dpi[1]);
+    assert(tablet.step == 6 && effective({1968, 2184}, false, true).scale == 250);
+    assert(metrics({1968, 2184}).scale == 400);
+    assert(metrics({1080, 2520}, true).scale == cover.scale);
+    assert(metrics({1440, 2560}, true).scale == initial.scale);
+    SourceScaleQuery query{-3, 32, 0x9A5E, 0, 0, {}};
+    assert(read_source_scale(query, true, 0x9A5E, 0, {1968, 2184}, false, true) == ScaleRead::Ok);
+    assert(query.result.minimum == -6 && query.result.current == 0);
     const auto rotated = metrics({2184, 1968});
     assert(rotated.width_mm == inner.height_mm && rotated.dpi[1] == inner.dpi[0]);
     const auto back = metrics({1080, 2520});

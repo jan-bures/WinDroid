@@ -1881,3 +1881,41 @@ the virtual display driver enumerates only a single path and monitor.
 Implementing a real second terminal/display and mapping input would be
 distinct work; do not substitute a host imitation or fetch missing
 protected components without an authorized full image.
+
+### Lab 58 paired native shell result
+
+The signed in-place update retained drive v0.7.6. Stock Start initially
+rendered correctly. The explicit unfolded 1968x2184 boot filled the real
+viewport and DWM/Start repeatedly read TileColumnSize=12 (DWORD; prior 6;
+tilegrid result 2). The native tiles became approximately half their old
+width. Original pinned coordinates stayed in the left six small columns,
+leaving the right six blank. This is native grid capacity, not automatic
+repacking. A useful tablet layout needs a genuine wide placement policy
+that retains tile identities and does not overwrite the phone layout.
+
+Both native profiles now passed genuine shell interactions: All Apps,
+Notes+ text focus, onscreen QWERTY entry of one e and immediate erase,
+Back dismissal, long Back recent-app card, Start button, and top-edge
+Action Center (five quick actions unfolded, four cover). The original
+phone cover layout remained six small columns and filled 1080x2520;
+DWM/Start both read 6 after the inner experiment. In stock recovery the
+original 1440x2560 chrome and tiles appeared, all three trial UIX registry
+preferences were absent, and both DWM and Start read 6 again. All original
+keyboard resource map phases succeeded. No text was saved, no pin changed,
+and the guest was shut down normally. Restart-based profile transitions
+are verified; live reflow, independent wide tile placement, Search and
+Continuum still require work.
+
+### Lab 59 tablet density candidate
+
+The unfolded panel was previously modeled with the same 5.2-inch diagonal
+as the original phone; this led to a 400% suggestion at 1968x2184 (492x546
+logical pixels). For the gated native unfolded profile only, model an
+8-inch diagonal using the existing angular-DPI calculation and supported
+250% step, yielding approximately 787x874 logical pixels with the same
+physical framebuffer. Use the same calculated metric for native UIX
+registry preference, monitor queries, scale ranges and host checkpoints.
+The original stock and cover profiles keep their original scale/size.
+Host tests verify 250%, cache separation and cover/stock invariance.
+Actual shell chrome, keyboard height, quick-action columns, Start and app
+layout still need visual and touch validation on the guest.

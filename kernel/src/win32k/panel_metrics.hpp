@@ -16,6 +16,8 @@ struct Panel {
 namespace panel_detail {
 using u32 = std::uint32_t;
 constexpr double kDiagonal = 5.2 * 25.4;  // mm
+// Native tablet profile models a larger physical display, not stock phone size.
+constexpr double kTabletDiagonal = 8.0 * 25.4;  // mm
 constexpr u32 kDistance = 180;            // tenths of an inch from the eye, for any screen below 9 inches
 constexpr u32 kSmallest[2] = {320, 480};  // what must be left of the screen's pixels after scaling
 
@@ -28,10 +30,15 @@ struct Details : Panel {
     u32 step = 0, last = 0;  // of kScales: the one taken, and the largest the screen has room for
 };
 
-inline Details measure(PanelMode mode) {
+inline bool tablet_geometry(PanelMode mode) {
+    return mode.width == 1968 && mode.height == 2184;
+}
+
+inline Details measure(PanelMode mode, bool tablet_profile = false) {
     const u32 px[2] = {mode.width, mode.height};
     Details d;
-    const double mm = kDiagonal / std::hypot(px[0], px[1]);
+    const double diagonal = tablet_profile && tablet_geometry(mode) ? kTabletDiagonal : kDiagonal;
+    const double mm = diagonal / std::hypot(px[0], px[1]);
     u32 size[2];
     for (int i : {0, 1}) {
         size[i] = std::max(1u, static_cast<u32>(std::lround(px[i] * mm)));
@@ -50,12 +57,14 @@ inline Details measure(PanelMode mode) {
 }
 
 // Key by both pixel dimensions. The same process may see several modes.
-inline Details metrics(PanelMode mode) {
+inline Details metrics(PanelMode mode, bool tablet_profile = false) {
     static thread_local PanelMode last{};
+    static thread_local bool last_tablet = false;
     static thread_local Details cached;
-    if (last.width != mode.width || last.height != mode.height) {
-        cached = measure(mode);
+    if (last.width != mode.width || last.height != mode.height || last_tablet != tablet_profile) {
+        cached = measure(mode, tablet_profile);
         last = mode;
+        last_tablet = tablet_profile;
     }
     return cached;
 }

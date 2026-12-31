@@ -860,7 +860,7 @@ void take_line(const std::string& line, Client* from = nullptr) {
         if (!sample.mark()) return;
         const auto t = display_probe_ms();
         const auto w = screen_w(), h = screen_h();
-        const auto scale = panel_detail::effective({static_cast<u32>(w), static_cast<u32>(h)}, scale_trial_active()).scale;
+        const auto scale = panel_detail::effective({static_cast<u32>(w), static_cast<u32>(h)}, scale_trial_active(), tablet_density_active()).scale;
         // Host snapshots get role 0. The last producer can be absent or stale.
         PN_INFO("[panel] %lld %d 0 mark %u %d %d %u %llu", t, int(getpid()), sample.checkpoints, int(w), int(h),
                 scale, static_cast<unsigned long long>(d.gate.ticket()));
