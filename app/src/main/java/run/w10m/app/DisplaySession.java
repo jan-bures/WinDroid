@@ -29,6 +29,32 @@ public final class DisplaySession {
 
     boolean stopAfterExit() { return panel(width, height); }
 
+    /** In-memory, single-use, matching-link restart request. A timeout,
+     * crash, or unsolicited Windows restart never starts the alternate boot. */
+    static final class PanelRestart<L> {
+        static final class Target {
+            final int width, height;
+            Target(int w, int h) { width = w; height = h; }
+        }
+        private L owner;
+        private Target target;
+        boolean pending() { return target != null; }
+        boolean arm(L link, int w, int h, int currentW, int currentH) {
+            if (pending() || link == null || !panel(w,h) || (w == currentW && h == currentH)) return false;
+            owner = link;
+            target = new Target(w,h);
+            return true;
+        }
+        void cancel() { owner = null; target = null; }
+        Target consume(L sender, boolean closing, boolean orderlyShutdown) {
+            if (sender == null || sender != owner) return null;
+            Target chosen = closing && orderlyShutdown ? target : null;
+            cancel();
+            return chosen;
+        }
+    }
+
+
     // A generation is local to one kernel. Serialize detachment with delivery,
     // including the callback, so an old reader cannot reach the next surface.
     static final class Frames<L,F> {

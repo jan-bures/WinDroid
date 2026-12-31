@@ -28,18 +28,6 @@ int main() {
     const auto unknown = pn::uix_boot::cap_callers(" GDI32.dll+1 unknown.dll+1 MobileUI.dll+2");
     assert(unknown.first == 0 && unknown.second == 4);
     assert(pn::uix_boot::cap_callers(" not-a-module").first == 0);
-    const auto exact_chrome = pn::uix_boot::cap_callers(" GDI32.dll+12 ShellChrome.dll+1 ShellChrome.dll+2");
-    using pn::uix_boot::chrome_layout_cap;
-    assert(chrome_layout_cap(true, 1, 1, 1, false, 8, exact_chrome) == 1440);
-    assert(chrome_layout_cap(true, 1, 1, 1, false, 10, exact_chrome) == 2560);
-    assert(!chrome_layout_cap(false, 1, 1, 1, false, 8, exact_chrome));
-    assert(!chrome_layout_cap(true, 3, 1, 1, false, 8, exact_chrome));
-    assert(!chrome_layout_cap(true, 1, 2, 1, false, 8, exact_chrome));
-    assert(!chrome_layout_cap(true, 1, 1, 0, false, 8, exact_chrome));
-    assert(!chrome_layout_cap(true, 1, 1, 1, true, 8, exact_chrome));
-    assert(!chrome_layout_cap(true, 1, 1, 1, false, 117, exact_chrome));
-    assert(!chrome_layout_cap(true, 1, 1, 1, false, 8, chrome_caller));
-    assert(!chrome_layout_cap(true, 1, 1, 1, false, 8, direct));
     assert(bootstrap_cap(true, 1, 1, 0, false, 8, uix) == 1440);
     assert(bootstrap_cap(true, 1, 1, 0, false, 10, uix) == 2560);
     assert(!bootstrap_cap(false, 1, 1, 0, false, 8, uix));

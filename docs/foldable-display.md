@@ -465,6 +465,21 @@ bars if these are physical layout queries: require real screen-edge
 placement, control operation and Start/app reflow; a visible but
 misplaced bar is not a pass. No asset, signature or permission change.
 
+**Lab35 Mac result, measured.** All six targeted ShellChrome cap
+queries returned the installed family pair; the actual native Start
+screen is still full-size, but bars remained absent. Revert that
+unproductive change. Lab36 instead exposes the verified restart-based
+layout as an explicit action while Windows is running on the other
+shape. A single-use request is tied to the current connection and
+consumed only on orderly `x 0` shutdown while closing; a timeout,
+crash, stale message or unsolicited restart cannot initiate that boot.
+After normal shutdown, the existing single-drive cleanup and startup
+path still applies. No shape change is automatic, no image is reset,
+and the dialog explicitly warns that native chrome is missing.
+This improves the actual transition workflow while the shell-specific
+layout investigation remains open. Test Stock→inner→cover→inner with
+real app state and stock recovery before considering default behavior.
+
 Each kernel start gets a new Android drawing surface, native window and
 reader identity. A retired reader cannot publish to the new surface.
 If the one-shot panel asks for a restart, Lab stops for inspection before

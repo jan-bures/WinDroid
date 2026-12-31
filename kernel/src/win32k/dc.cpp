@@ -387,12 +387,6 @@ NTSYS(NtGdiGetDeviceCaps) {
         const auto& d = display();
         PN_DISPLAY_SAMPLE(48, "capcaller %u %u %u %llu", index, who.first, who.second,
                           static_cast<unsigned long long>(d.gate.confirmed));
-        const int layout = uix_boot::chrome_layout_cap(boot_panel::active(g_config.build, g_config.screen_w, g_config.screen_h),
-            role, d.gate.ticket(), d.gate.confirmed, d.ending != 0, index, who);
-        if (layout) {
-            PN_DISPLAY_SAMPLE(24, "chromecap %u %u %u %u", index, unsigned(layout), unsigned(d.w), unsigned(d.h));
-            return static_cast<u64>(layout);
-        }
     }
     if ((index == 8 || index == 10) && boot_panel::active(g_config.build, g_config.screen_w, g_config.screen_h) &&
         (role == 1 || role == 3)) {

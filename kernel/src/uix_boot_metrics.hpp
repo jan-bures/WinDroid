@@ -69,19 +69,6 @@ inline CapCallers cap_callers(std::string_view frames) {
     return result;
 }
 
-// Lab35: both stock and target logs identify the later GDI width/height
-// pair as directly within ShellChrome (two consecutive ShellChrome frames),
-// not UIXMobile. Test the installed chrome-layout family only for this
-// exact caller pattern, after DWM actually presents an alternate boot.
-// This must not change the monitor, app bounds or ordinary DWM metrics.
-inline int chrome_layout_cap(bool active, unsigned role, std::uint64_t ticket,
-                             std::uint64_t confirmed, bool ending, unsigned index,
-                             CapCallers who) {
-    if (!active || role != 1 || ticket != 1 || confirmed != 1 || ending ||
-        who.first != 2 || who.second != 2 || (index != 8 && index != 10)) return 0;
-    return index == 8 ? 1440 : 2560;
-}
-
 inline int bootstrap_cap(bool active, unsigned role, std::uint64_t ticket,
                          std::uint64_t confirmed, bool ending, unsigned index,
                          std::string_view frames, bool start_assets_loaded = false) {

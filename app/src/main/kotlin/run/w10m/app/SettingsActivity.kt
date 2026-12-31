@@ -368,16 +368,19 @@ class SettingsActivity : Activity() {
         val bounds = windowManager.currentWindowMetrics.bounds
         val w = bounds.width()
         val h = bounds.height()
-        if (isInMultiWindowMode || !session.canBootPanel() || !DisplaySession.panel(w, h)) {
+        val restart = session.state == Session.State.Running
+        val eligible = if (restart) session.canRestartPanel(w, h) else session.canBootPanel()
+        if (isInMultiWindowMode || !eligible || !DisplaySession.panel(w, h)) {
             Toast.makeText(this, R.string.panel_refused, Toast.LENGTH_LONG).show()
             return
         }
-        AlertDialog.Builder(this).setTitle(R.string.panel_boot)
-            .setMessage(getString(R.string.panel_warning, w, h))
+        val action = if (restart) R.string.panel_restart else R.string.panel_boot
+        AlertDialog.Builder(this).setTitle(action)
+            .setMessage(getString(if (restart) R.string.panel_restart_warning else R.string.panel_warning, w, h))
             .setNegativeButton(android.R.string.cancel, null)
-            .setPositiveButton(R.string.panel_boot) { _, _ ->
+            .setPositiveButton(action) { _, _ ->
                 if (!isInMultiWindowMode && windowManager.currentWindowMetrics.bounds == bounds &&
-                    session.bootPanel(w, h)) openWindows()
+                    (if (restart) session.restartPanel(w, h) else session.bootPanel(w, h))) openWindows()
                 else Toast.makeText(this, R.string.panel_refused, Toast.LENGTH_LONG).show()
             }.show()
     }
@@ -418,7 +421,10 @@ class SettingsActivity : Activity() {
         checkpoint?.isEnabled = s == Session.State.Running && !session.settingUp
         val w = session.windows
         val used = display?.usedViewport() == true
-        panelButton?.visibility = if (session.canBootPanel()) View.VISIBLE else View.GONE
+        val bounds = windowManager.currentWindowMetrics.bounds
+        val restartPanel = !isInMultiWindowMode && session.canRestartPanel(bounds.width(), bounds.height())
+        panelButton?.visibility = if (session.canBootPanel() || restartPanel) View.VISIBLE else View.GONE
+        panelButton?.setText(if (restartPanel) R.string.panel_restart else R.string.panel_boot)
         liveButton?.visibility = if (display?.viewport == true && s == Session.State.Running && !session.settingUp &&
             (used || (w.displaySamples && !w.readScaleRange && w.setupComplete()))) View.VISIBLE else View.GONE
         liveButton?.setText(if (used) R.string.live_restore else R.string.live_arm)

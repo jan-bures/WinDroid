@@ -269,8 +269,29 @@ class Session private constructor(private val context: Context) : Link.Listener 
 
     fun start() = start(false)
 
-    fun canBootPanel() = state == State.Off && windows.isImageInstalled() && windows.setupComplete() &&
+    private fun panelReady() = windows.isImageInstalled() && windows.setupComplete() &&
         windows.displaySamples && !windows.readScaleRange && !windows.lacksPack() && !windows.settingUp()
+
+    fun canBootPanel() = state == State.Off && panelReady()
+
+    private val panelRestart = DisplaySession.PanelRestart<Link>()
+    fun canRestartPanel(w: Int, h: Int): Boolean {
+        val current = link ?: return false
+        val drawn = frame ?: return false
+        return state == State.Running && !settingUp && next == null && !panelRestart.pending() && panelReady() &&
+            current.display.samples && !current.display.range && !current.display.trial &&
+            !current.display.pendingViewport() && !current.display.usedViewport() &&
+            DisplaySession.panel(w, h) && (drawn.width != w || drawn.height != h)
+    }
+
+    fun restartPanel(w: Int, h: Int): Boolean {
+        if (!canRestartPanel(w, h)) return false
+        val current = link ?: return false
+        val drawn = frame ?: return false
+        if (!panelRestart.arm(current, w, h, drawn.width, drawn.height)) return false
+        turnOff() // waits for a real x 0 acknowledgement, not next/timeout
+        return true
+    }
 
     fun bootPanel(w: Int, h: Int): Boolean {
         if (!canBootPanel() || !DisplaySession.panel(w, h)) return false
@@ -414,6 +435,11 @@ class Session private constructor(private val context: Context) : Link.Listener 
     fun stop() = stop(false)
 
     private fun stop(byItself: Boolean) {
+        if (panelRestart.pending()) {
+            panelRestart.cancel()
+            stayOff = true
+            Toast.makeText(context, R.string.panel_restart_cancelled, Toast.LENGTH_LONG).show()
+        }
         end(byItself)
         next?.let { what ->
             next = null
@@ -465,6 +491,26 @@ class Session private constructor(private val context: Context) : Link.Listener 
         val mine = round
         main.post {
             if (round != mine || sender !== link) return@post
+            // Only a matching link's normal shutdown acknowledgement can
+            // consume the explicitly requested alternate-panel restart.
+            val requestedPanel = panelRestart.pending()
+            val target = panelRestart.consume(sender, state == State.Closing, !restart)
+            if (requestedPanel && target == null) {
+                stayOff = true
+                Toast.makeText(context, R.string.panel_restart_cancelled, Toast.LENGTH_LONG).show()
+                return@post stop(true)
+            }
+            if (target != null) {
+                if (!panelReady()) {
+                    stayOff = true
+                    Toast.makeText(context, R.string.panel_restart_cancelled, Toast.LENGTH_LONG).show()
+                    return@post stop(true)
+                }
+                end(true)
+                stayOff = false
+                start(false, target.width, target.height)
+                return@post
+            }
             // Whatever the reason: who turns it off does not want it again.
             if (!restart || state == State.Closing) return@post stop(true)
             if (sender.display.stopAfterExit()) {

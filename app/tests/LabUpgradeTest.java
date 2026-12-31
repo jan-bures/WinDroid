@@ -28,6 +28,27 @@ public final class LabUpgradeTest {
         check(!frames.deliver(stock, "Goodbye", stale) && frames.owner() == recovery);
         check(frames.latest().equals("1440x2560/1"));
 
+        DisplaySession.PanelRestart<Object> resize = new DisplaySession.PanelRestart<>();
+        check(!resize.arm(stock, 1229,2184,1440,2560));
+        check(!resize.arm(stock, 1968,2184,1968,2184));
+        check(!resize.arm(null, 1968,2184,1440,2560));
+        check(resize.arm(stock,1968,2184,1440,2560));
+        check(!resize.arm(stock,1080,2520,1440,2560));
+        check(resize.consume(fold,true,true) == null && resize.pending());
+        DisplaySession.PanelRestart.Target first = resize.consume(stock,true,true);
+        check(first != null && first.width == 1968 && first.height == 2184 && !resize.pending());
+        check(resize.consume(stock,true,true) == null);
+        check(resize.arm(fold,1080,2520,1968,2184));
+        check(resize.consume(fold,true,false) == null && !resize.pending());
+        check(resize.arm(fold,1080,2520,1968,2184));
+        check(resize.consume(fold,false,true) == null && !resize.pending());
+        check(resize.arm(fold,1080,2520,1968,2184));
+        resize.cancel();
+        check(resize.consume(fold,true,true) == null && !resize.pending());
+        check(resize.arm(fold,1080,2520,1968,2184));
+        DisplaySession.PanelRestart.Target second = resize.consume(fold,true,true);
+        check(second != null && second.width == 1080 && second.height == 2520);
+
         Map<String, String> env = new HashMap<>();
         for (int[] panel : new int[][]{{1968,2184},{1080,2520}}) {
             int w = panel[0], h = panel[1];
