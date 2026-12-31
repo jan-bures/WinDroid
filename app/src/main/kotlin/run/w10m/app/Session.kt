@@ -293,19 +293,18 @@ class Session private constructor(private val context: Context) : Link.Listener 
         return true
     }
 
-    fun canSendGuestStart(): Boolean {
+    fun canSendGuestShortcut(): Boolean {
         val current = link ?: return false
         return state == State.Running && !settingUp && next == null && !panelRestart.pending() &&
-            current.display.guestStartTest() && !current.display.pendingViewport() && !current.display.usedViewport()
+            current.display.guestNavigation() && !current.display.pendingViewport() && !current.display.usedViewport()
     }
 
-    fun sendGuestStart(): Boolean {
-        if (!canSendGuestStart()) return false
+    fun sendGuestShortcut(shortcut: DisplaySession.GuestShortcut): Boolean {
+        if (!canSendGuestShortcut()) return false
         val current = link ?: return false
-        // The same ordinary Windows key as dispatchKeyEvent in MainActivity.
-        // Android may intercept the physical Meta key. Do not retry or replay.
-        current.key(0x5B, true)
-        current.key(0x5B, false)
+        // Ordinary Windows key events, from a finite set of explicit actions.
+        // Android may intercept the physical Meta key. Never retry or replay.
+        shortcut.send { code, down -> current.key(code, down) }
         return true
     }
 

@@ -201,7 +201,10 @@
     <string name="scale_instructions" formatted="false">Enable range queries before boot. After setup, save your work and record a checkpoint. Arm only on the default panel. Confirm arm 1 1 in Logs → Kernel → Preview display report before using Windows Display settings.</string>
     <string name="panel_ended">Fold test ended. Save the Kernel report, then use Start Windows for the standard display. Your drive is unchanged by recovery.</string>
     <string name="panel_boot">Start Windows at Fold size once</string>
-    <string name="guest_start_test">Send Windows Start key (test)</string>
+    <string name="guest_start_test">Go to Windows Start (temporary shortcut)</string>
+    <string name="guest_shortcut_tests">Test other Windows shortcuts</string>
+    <string name="guest_search_test">Windows Search key (test)</string>
+    <string name="guest_action_center_test">Windows+A (Action Center test)</string>
     <string name="panel_control">Boot 1080 × 1920 diagnostic once</string>
     <string name="panel_restart">Restart Windows to fit this screen</string>
     <string name="panel_restart_warning">Save your work. Windows will shut down normally, then start once at %1$d × %2$d. Keep the screen in this position. This is experimental: Windows system bars may be missing. If shutdown fails, Lab will not restart automatically. Your installed drive is retained.</string>

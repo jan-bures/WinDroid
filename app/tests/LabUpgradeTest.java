@@ -51,13 +51,24 @@ public final class LabUpgradeTest {
         DisplaySession.PanelRestart.Target second = resize.consume(fold,true,true);
         check(second != null && second.width == 1080 && second.height == 2520);
 
+        java.util.List<Integer> sent = new java.util.ArrayList<>();
+        DisplaySession.KeySink sink = (code, down) -> sent.add(down ? code : -code);
+        DisplaySession.GuestShortcut.START.send(sink);
+        check(sent.equals(java.util.Arrays.asList(0x5B, -0x5B)));
+        sent.clear();
+        DisplaySession.GuestShortcut.SEARCH.send(sink);
+        check(sent.equals(java.util.Arrays.asList(0xAA, -0xAA)));
+        sent.clear();
+        DisplaySession.GuestShortcut.ACTION_CENTER.send(sink);
+        check(sent.equals(java.util.Arrays.asList(0x5B, 0x41, -0x41, -0x5B)));
+
         Map<String, String> env = new HashMap<>();
         for (int[] panel : new int[][]{{1968,2184},{1080,2520},{1080,1920}}) {
             int w = panel[0], h = panel[1];
             DisplaySession armed = new DisplaySession(true,false,false,true,w,h);
             armed.configure(env);
             check(armed.stopAfterExit() && armed.width == w && armed.height == h && !armed.armViewport(1));
-            check(armed.guestStartTest() == DisplaySession.panel(w,h));
+            check(armed.guestNavigation() == DisplaySession.panel(w,h));
             check((w + "x" + h).equals(env.get("POCKETNT_LAB_BOOT_PANEL")) && env.size() == 2);
             for (DisplaySession reset : new DisplaySession[]{
                     new DisplaySession(true,false,false,true),
@@ -70,7 +81,7 @@ public final class LabUpgradeTest {
                 armed.configure(env);
                 reset.configure(env);
                 check(!reset.stopAfterExit() && !env.containsKey("POCKETNT_LAB_BOOT_PANEL") && reset.width == 1440 && reset.height == 2560);
-                check(!reset.guestStartTest());
+                check(!reset.guestNavigation());
             }
         }
         DisplaySession allowed = new DisplaySession(false, true, false, true);

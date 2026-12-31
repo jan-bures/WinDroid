@@ -84,6 +84,7 @@ class SettingsActivity : Activity() {
     private var liveButton: Button? = null
     private var checkpoint: Button? = null
     private var guestStartButton: Button? = null
+    private var guestShortcutTests: Button? = null
     private var trialControls: View? = null
     private var trialHelp: TextView? = null
 
@@ -236,7 +237,13 @@ class SettingsActivity : Activity() {
                     guestStartButton = this
                     visibility = View.GONE
                     setText(R.string.guest_start_test)
-                    setOnClickListener { if (session.sendGuestStart()) openWindows() }
+                    setOnClickListener { if (session.sendGuestShortcut(DisplaySession.GuestShortcut.START)) openWindows() }
+                }, full(10))
+                addView(look.button(Look.Kind.TONAL).apply {
+                    guestShortcutTests = this
+                    visibility = View.GONE
+                    setText(R.string.guest_shortcut_tests)
+                    setOnClickListener { chooseGuestShortcut() }
                 }, full(10))
                 addView(look.button(Look.Kind.TONAL).apply {
                     checkpoint = this
@@ -427,6 +434,17 @@ class SettingsActivity : Activity() {
             }.show()
     }
 
+    private fun chooseGuestShortcut() {
+        if (!session.canSendGuestShortcut()) return
+        val current = session.link ?: return
+        val actions = arrayOf(DisplaySession.GuestShortcut.SEARCH, DisplaySession.GuestShortcut.ACTION_CENTER)
+        val labels = arrayOf(getText(R.string.guest_search_test), getText(R.string.guest_action_center_test))
+        AlertDialog.Builder(this).setTitle(R.string.guest_shortcut_tests)
+            .setItems(labels) { _, choice ->
+                if (session.link === current && session.sendGuestShortcut(actions[choice])) openWindows()
+            }.setNegativeButton(android.R.string.cancel, null).show()
+    }
+
     private fun updatePanelAction() {
         val bounds = windowManager.currentWindowMetrics.bounds
         val w = bounds.width()
@@ -446,7 +464,9 @@ class SettingsActivity : Activity() {
         val display = session.link?.display
         checkpoint?.visibility = if (display?.samples == true) View.VISIBLE else View.GONE
         checkpoint?.isEnabled = s == Session.State.Running && !session.settingUp
-        guestStartButton?.visibility = if (session.canSendGuestStart()) View.VISIBLE else View.GONE
+        val guestShortcutVisibility = if (session.canSendGuestShortcut()) View.VISIBLE else View.GONE
+        guestStartButton?.visibility = guestShortcutVisibility
+        guestShortcutTests?.visibility = guestShortcutVisibility
         val w = session.windows
         val used = display?.usedViewport() == true
         updatePanelAction()

@@ -35,7 +35,18 @@ public final class DisplaySession {
 
     // Only the explicit experimental native boot; never the normal stock
     // session, setup or live trial. This is input, not a navigation bar.
-    boolean guestStartTest() { return panel(width, height) && samples && !range && !trial; }
+    boolean guestNavigation() { return panel(width, height) && samples && !range && !trial; }
+
+    interface KeySink { void key(int code, boolean down); }
+    public enum GuestShortcut {
+        START(0x5B), SEARCH(0xAA), ACTION_CENTER(0x5B, 0x41);
+        private final int[] keys;
+        GuestShortcut(int... keys) { this.keys = keys; }
+        void send(KeySink sink) {
+            for (int key : keys) sink.key(key, true);
+            for (int i = keys.length - 1; i >= 0; --i) sink.key(keys[i], false);
+        }
+    }
 
     /** In-memory, single-use, matching-link restart request. A timeout,
      * crash, or unsolicited Windows restart never starts the alternate boot. */

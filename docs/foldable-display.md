@@ -1234,3 +1234,19 @@ keyboard forwarding. No new input protocol, fake bar, automatic replay or
 stock behavior change. It may be useful for app navigation while Chrome
 is absent, but is not a native bar fix. A visible Start response is required
 before calling this useful; no result yet.
+
+[Measured, Lab40] On both native Fold-sized boot modes the explicit Windows
+Start key returned from Calculator+ to the real Start screen. Reopening
+Calculator+ kept its result (77); numeric report retained a single shell
+mode and full native frames, no guest termination. This is a working
+short-term keyboard navigation alternative, not a restored status/navigation
+bar or proof of live resizing. The control was hidden when Windows was off.
+
+[Proposed Lab41] Preserve the verified Start shortcut and explicitly test the
+standard Windows Search key and Windows+A through the same guest keyboard
+path. Microsoft documents Start/Back/Search hardware buttons for Windows
+10 Mobile (<https://learn.microsoft.com/en-us/windows-hardware/drivers/gpiobtn/button-behavior>);
+Windows+A is a desktop shortcut, *not* verified for this guest. Each action
+uses a fixed key sequence with reversed release order. No new input protocol,
+automatic replay, fake bars, or guest configuration changes. Require visible
+original guest response before retaining either test as a useful fallback.
