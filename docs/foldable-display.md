@@ -1421,3 +1421,35 @@ influence the actual results. Require real keyboard appearance, typing
 and erasing with visible guest keys, dismissing the keyboard, and the
 original status/navigation bars, app switcher cards and Action Center on
 both panels. Forwarded keyboard input or app reflow is not shell parity.
+
+[Measured, Lab47] Positive stock control: touch QWERTY typed `e`, erased it
+and dismissed using the real Back bar. Photos and Calculator both ran;
+holding the visible Back control produced genuine recent-app cards and
+selecting Calculator returned to that app. Top-edge swipe opened actual
+Action Center. On cover and inner the same search focus reserved a blank
+SIP area; original bars remained absent. Native Start and app list still
+filled each target (cover 1547 and inner 1183 Android frame posts).
+Observed known module opens/maps all succeeded identically in all three
+profiles, and both actual ShellChrome width/height reads returned
+1440×2560 in each. The failed post-open override is gone. No missing-family
+ordinary retry was sampled. The direct initial DWM UIX qualifier calls
+(mask 288) received 1440×2560 in all three, but the immediately following
+HORZSIZE query returned 65mm in stock, 52mm in cover and 88mm in inner.
+Later FingerKB/UIXRender mask 513 received true physical metrics
+65×115, 52×121 and 88×98 mm. Later ShellChrome masks 64/576 saw the
+true target pixel dimensions. No native post-checkpoint GDI cap query
+was sampled. Each report was collected before an orderly guest shutdown.
+
+[Proposed Lab48] Test the measured inconsistent initial DWM UIX qualifier
+metrics: when the existing exact, one-boot, pre-first-present direct UIX
+path returns the stock family's pixel dimensions, also return its measured
+65×115mm physical size for the same direct HORZSIZE/VERTSIZE query.
+These are the documented [GetDeviceCaps](https://learn.microsoft.com/windows/win32/api/wingdi/nf-wingdi-getdevicecaps)
+physical screen metrics. Scope to DWM bootstrap only; StartHost and
+all later FingerKB, ShellChrome, general app and true panel metrics are
+unchanged. No file, registry, permission, image, live or presentation
+change. This tests a specific mixed-geometry observation, not proof
+that the physical-size query is the sole shell bug. Require native full
+frames and real visible touch keyboard/chrome with gesture and key
+interaction; check both alternate modes and stock recovery. Revert this
+additional bootstrap response if it does not help.

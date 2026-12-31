@@ -402,7 +402,8 @@ NTSYS(NtGdiGetDeviceCaps) {
         PN_DISPLAY_SAMPLE(48, "capcaller %u %u %u %llu", index, who.first, who.second,
                           static_cast<unsigned long long>(d.gate.confirmed));
     }
-    if ((index == 8 || index == 10) && boot_panel::active(g_config.build, g_config.screen_w, g_config.screen_h) &&
+    if ((index == 8 || index == 10 || (role == 1 && (index == 4 || index == 6))) &&
+        boot_panel::active(g_config.build, g_config.screen_w, g_config.screen_h) &&
         (role == 1 || role == 3)) {
         // Syscall dispatch holds UserGuard. UIX's legacy qualifier is not
         // the physical monitor: use the installed bootstrap family only

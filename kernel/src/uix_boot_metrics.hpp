@@ -112,9 +112,17 @@ inline int bootstrap_cap(bool active, unsigned role, std::uint64_t ticket,
     // All non-UIX calls, other processes, other generations and real panel
     // APIs retain their normal physical metrics.
     const bool initializing = role == 1 ? !confirmed : role == 3 && !start_assets_loaded;
-    if (!active || !initializing || ticket != 1 || ending ||
-        (index != 8 && index != 10) || !direct_uix_caller(frames)) return 0;
-    return index == 8 ? 1440 : 2560;
+    if (!active || !initializing || ticket != 1 || ending || !direct_uix_caller(frames)) return 0;
+    if (index == 8) return 1440;
+    if (index == 10) return 2560;
+    // Lab47 observed the same initial DWM UIX qualifier query asking for
+    // HORZSIZE immediately after the installed family's pixel extents.
+    // Keep that virtual bootstrap family internally consistent (65×115 mm
+    // on stock). This does not change the actual panel or later FingerKB /
+    // ShellChrome queries. StartHost did not need this additional response.
+    if (role == 1 && index == 4) return 65;
+    if (role == 1 && index == 6) return 115;
+    return 0;
 }
 // PocketNT starts a separate host process for each guest executable. The
 // StartHost qualifier allowance is local to that process and ends when the
