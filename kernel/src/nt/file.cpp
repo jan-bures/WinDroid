@@ -394,6 +394,8 @@ static NTSTATUS open_file(u64 handle_out, u32 access, u64 attrs, u64 iosb, u32 d
                   ea, ea_len, attributes);
     if (display_probe_enabled() && disposition == FILE_OPEN) {
         if (display_role(process().image_path) == 1) {
+            const auto kb = keyboard_asset(upper);
+            if (kb.directory) PN_DISPLAY_SAMPLE(24, "kbasset %u %u %u %u %u", kb.directory, kb.width, kb.height, 1u, static_cast<unsigned>(s));
             if (const auto module = chrome_module(upper))
                 PN_DISPLAY_SAMPLE(40, "chromemodule %u %u %u", module, 1u, static_cast<unsigned>(s));
         }
@@ -1020,7 +1022,10 @@ static NTSTATUS query_attributes(u64 attrs, bool full, u64 out) {
     // it; record the actual status for only the known shell asset names.
     const auto asset = boot_panel::active(g_config.build, g_config.screen_w, g_config.screen_h)
         ? shell_asset(upcase(path)) : ShellAsset{};
+    const auto kb = display_probe_enabled() && display_role(process().image_path) == 1
+        ? keyboard_asset(upcase(path)) : ShellAsset{};
     auto report = [&](NTSTATUS status) {
+        if (kb.directory) PN_DISPLAY_SAMPLE(24, "kbasset %u %u %u %u %u", kb.directory, kb.width, kb.height, 0u, static_cast<unsigned>(status));
         if (asset.directory)
             PN_DISPLAY_SAMPLE(24, "assetquery %u %u %u %u %u", asset.directory, unsigned(asset.uix),
                               asset.width, asset.height, static_cast<unsigned>(status));
@@ -1638,15 +1643,20 @@ static NTSTATUS create_section(Call& c, u64 handle_out, u32 access, u64 attrs, u
 }
 
 static NTSTATUS create_section_sampled(Call& c) {
-    ShellAsset asset;
+    ShellAsset asset, kb;
     if (display_probe_enabled() && c.arg(6)) {
         const auto role = display_role(process().image_path);
         if (role == 1 || role == 3) {
             NTSTATUS status;
-            if (auto f = file_of(c.arg(6), status)) asset = shell_asset(upcase(f->nt_path));
+            if (auto f = file_of(c.arg(6), status)) {
+                const auto path = upcase(f->nt_path);
+                asset = shell_asset(path);
+                if (role == 1) kb = keyboard_asset(path);
+            }
         }
     }
     const NTSTATUS s = create_section(c, c.arg(0), c.arg32(1), c.arg(2), c.arg(3), c.arg32(4), c.arg32(5), c.arg(6));
+    if (kb.directory) PN_DISPLAY_SAMPLE(24, "kbasset %u %u %u %u %u", kb.directory, kb.width, kb.height, 2u, static_cast<unsigned>(s));
     if (asset.directory) PN_DISPLAY_SAMPLE(32, "assetsection %u %u %u %u %u", asset.directory,
         unsigned(asset.uix), c.arg32(5), c.arg32(4), static_cast<unsigned>(s));
     return s;
@@ -1734,6 +1744,8 @@ static NTSTATUS map_view(u64 sh, u64 ph, u64 base_ptr, u64 zero_bits, u64 offset
             if (role == 1 || role == 3) {
                 const auto path = upcase(sec->nt_path);
                 if (role == 1) {
+                    const auto kb = keyboard_asset(path);
+                    if (kb.directory) PN_DISPLAY_SAMPLE(24, "kbasset %u %u %u %u %u", kb.directory, kb.width, kb.height, 3u, static_cast<unsigned>(s));
                     if (const auto module = chrome_module(path))
                         PN_DISPLAY_SAMPLE(40, "chromemodule %u %u %u", module, 2u, static_cast<unsigned>(s));
                 }

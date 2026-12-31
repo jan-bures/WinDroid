@@ -64,7 +64,7 @@ struct ShellAsset {
     unsigned directory = 0, width = 0, height = 0;
     bool uix = false;
 };
-inline ShellAsset shell_asset(std::u16string_view path) {
+inline ShellAsset display_asset(std::u16string_view path, bool keyboard) {
     auto consume = [&](std::u16string_view token) {
         if (path.substr(0, token.size()) != token) return false;
         path.remove_prefix(token.size());
@@ -73,8 +73,9 @@ inline ShellAsset shell_asset(std::u16string_view path) {
     if (!consume(u"\\SYSTEMROOT\\") && !consume(u"\\??\\C:\\WINDOWS\\") &&
         !consume(u"C:\\WINDOWS\\") && !consume(u"\\DEVICE\\HARDDISKVOLUME3\\WINDOWS\\")) return {};
     const unsigned dir = consume(u"SYSTEM32\\") ? 1 : consume(u"SYSARM32\\") ? 2 : 0;
-    const bool uix = consume(u"UIXMOBILEASSETS");
-    if (!dir || (!uix && !consume(u"SHELLCHROMEASSETS"))) return {};
+    const bool uix = !keyboard && consume(u"UIXMOBILEASSETS");
+    if (!dir) return {};
+    if (keyboard ? !consume(u"FINGERKBASSETS") : (!uix && !consume(u"SHELLCHROMEASSETS"))) return {};
     auto dimension = [&]() -> unsigned {
         unsigned n = 0;
         if (path.empty() || path.front() == u'0') return 0;
@@ -91,6 +92,10 @@ inline ShellAsset shell_asset(std::u16string_view path) {
     if (!h || path != u".DLL") return {};
     return {dir, w, h, uix};
 }
+
+// Keep keyboard recognition strictly separate from the existing shell fallback.
+inline ShellAsset shell_asset(std::u16string_view path) { return display_asset(path, false); }
+inline ShellAsset keyboard_asset(std::u16string_view path) { return display_asset(path, true); }
 
 // Only exact, known system shell modules. Neither the system path nor an
 // unrecognized filename is recorded, and this classification grants nothing.

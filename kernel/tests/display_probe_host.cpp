@@ -109,6 +109,12 @@ int main() {
     constexpr auto logical = u"\\REGISTRY\\MACHINE\\Software\\Microsoft\\Shell\\LogicalResolution";
     assert(pn::scale_preference(logical, u"WIDTH") == 4 && pn::scale_preference(logical, u"Height") == 5);
     assert(!pn::scale_preference(key, u"Width") && !pn::scale_preference(logical, u"MaxHeight"));
+    const auto kb = pn::keyboard_asset(u"\\SYSTEMROOT\\SYSTEM32\\FINGERKBASSETS1440X2560.DLL");
+    assert(kb.directory == 1 && kb.width == 1440 && kb.height == 2560);
+    assert(!pn::shell_asset(u"\\SYSTEMROOT\\SYSTEM32\\FINGERKBASSETS1440X2560.DLL").directory);
+    assert(!pn::keyboard_asset(u"\\SYSTEMROOT\\SYSTEM32\\SHELLCHROMEASSETS1440X2560.DLL").directory);
+    assert(!pn::keyboard_asset(u"C:\\PRIVATE\\SYSTEM32\\FINGERKBASSETS1440X2560.DLL").directory);
+    assert(!pn::keyboard_asset(u"\\SYSTEMROOT\\SYSTEM32\\FINGERKBASSETS0001X2560.DLL").directory);
     auto family = pn::shell_asset(u"\\??\\C:\\WINDOWS\\SYSTEM32\\SHELLCHROMEASSETS1440X2560.DLL");
     assert(family.directory == 1 && family.width == 1440 && family.height == 2560);
     assert(pn::shell_asset(u"\\SYSTEMROOT\\SYSARM32\\SHELLCHROMEASSETS1968X2184.DLL").directory == 2);

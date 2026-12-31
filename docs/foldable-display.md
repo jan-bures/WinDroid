@@ -1669,3 +1669,61 @@ For matched stock/native controls use the explicit checkpoint before
 a hide/show transition and again after the actual screenshot; repeat
 with blank Notes+ focus. Check exact returned counts and shapes against
 the same idle interval. Keep the unmodified stock and recovery boot.
+
+[Measured, Lab52 Surface] The persistent signed APK was installed in place
+and v0.7.6, Calculator+ result 77, and normal stock recovery were retained.
+The stock and native cover profiles reproduced their distinct visual
+behavior: genuine stock status and navigation bars; neither bar in cover.
+Both successful Hide/Show requests changed the real app's occluded area
+and visible bounds (stock 360x568 to 360x592 DIP and back, cover 360x816 to
+360x840 and back). The same 20-second settle interval was used. Actual
+checkpoint-to-checkpoint elapsed time includes UI interactions and capture.
+
+| Profile / interval | Elapsed seconds | DWM successful frame/update delta | DWM batch/commit delta | Visual observation |
+| --- | ---: | ---: | --- | --- |
+| Stock Calc+ idle (1-2) | 46.461 | 96 / 96 | 0 / 0 | Status/nav visible, screenshot unchanged |
+| Cover Calc+ idle (1-2) | 40.627 | 0 / 0 | 0 / 0 | No status/nav, screenshot unchanged |
+| Stock Hide (3-4) | 48.767 | 89 / 89 | 0 / 0 | Actual status bar disappears |
+| Cover Hide (3-4) | 48.748 | 143 / 143 | 0 / 0 | App expands, no bar |
+| Stock Show (4-5) | 55.565 | 168 / 168 | 0 / 0 | Actual status bar returns |
+| Cover Show (4-5) | 56.596 | 96 / 96 | 0 / 0 | App contracts, no bar |
+| Stock Notes+ focus (1-2, separate boot) | 45.756 | 112 / 112 | 0 / 0 | Actual QWERTY keyboard, caret and reflow |
+| Cover Notes+ focus (6-7) | 46.839 | 37 / 37 | 0 / 0 | Caret and reflow, keyboard area black |
+
+All recorded frame/update/batch/commit failures were zero; no new
+chrometex shapes were reported in these intervals. Registered DWM
+batch/commit counts stayed 18/7 during Calculator+ in both profiles;
+cover Notes+ entry increased them to 24/12 before focus. The two profiles
+successfully composed frames on interaction, and prior damage tests span
+the missing bar/keyboard regions. The native quiet control had no new
+frame/update calls, unlike stock. That is consistent with absent shell
+visual activity, but the counters aggregate registered DWM operations;
+no individual visual can be identified, and early unforwarded returns
+are not counted. No new allocation is not evidence that a retained
+surface was absent. The focus run is on a different stock boot; compare
+deltas, not absolute counters. No text was entered or saved. The final
+stock Windows session and the isolated Android VM shut down normally
+with the installed image and inner Android viewport preserved.
+
+### Original resolution-independent names and keyboard family
+
+Read-only metadata from the same authorized 15254 pack contains the names
+`EnableResolutionIndependentLayout`, `DynamicResolutionEnabled` and
+`SetChromeVisibleResolutionIndependentUIData`; UIXMobile also has resolution
+and pixels-per-view-pixel overrides. These names do not establish an enabled
+feature, registry setting, callable interface or function signature. An exact
+lookup in the original SOFTWARE hive found none of the named overrides or
+enable flags and no ResolutionOverride/ResolutionOverrideABTest key; the
+existing Shell LogicalResolution Width and Height DWORDs are both zero.
+UIXMobile exports ThemeSetSystemPhysicalScreenWidth, while ShellChromeAPI
+exports SystemUI_ResizeViewContainer and MobileUIRes exports ResizeViewContainer.
+No unsupported call or guessed registry setting is introduced.
+
+FingerKBAssets1440x2560.dll is a distinct 32 KiB data library in the original
+pack, with CONSTANTS.UIX and _DATATABLE.UIB resources. Lab 53 samples the
+actual DWM attributes/open/section/map status (phase 0/1/2/3) for exact system
+FingerKBAssets family names in all profiles, without changing file access,
+selection, or fallback eligibility. This distinguishes a missing/failed
+keyboard data family from a loaded keyboard whose visual tree is absent.
+Compare stock and native at the same Notes+ focus checkpoint before changing
+keyboard layout behavior. No protected library bytes are included.
