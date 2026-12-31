@@ -809,7 +809,7 @@ class SettingsActivity : Activity() {
         // The regular log can contain user information. Preview only the numerical
         // display samples before allowing any of the diagnostic report to be copied.
         Thread({
-            val report = geometry + DisplayReport.samples(Windows.tail(file, 4_000_000))
+            val report = geometry + DisplayReport.samples(file)
             main.post {
                 if (isFinishing || isDestroyed) return@post
                 val dialog = AlertDialog.Builder(this).setTitle(R.string.display_report)

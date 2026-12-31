@@ -387,8 +387,14 @@ NTSYS(NtGdiGetDeviceCaps) {
         // the physical monitor: use the installed bootstrap family only
         // for its direct initial query, never for a real app or scanout.
         const auto& d = display();
+        const auto frames = callers_of(*c.uc);
         const auto value = uix_boot::bootstrap_cap(true, 1, d.gate.ticket(), d.gate.confirmed, d.ending != 0,
-                                                   index, callers_of(*c.uc));
+                                                   index, frames);
+        // Measure denied as well as accepted bootstrap queries without logging stack addresses.
+        PN_DISPLAY_SAMPLE(24, "uixquery %u %u %u %llu %llu", index, unsigned(value),
+                          unsigned(uix_boot::direct_uix_caller(frames)),
+                          static_cast<unsigned long long>(d.gate.ticket()),
+                          static_cast<unsigned long long>(d.gate.confirmed));
         if (value) {
             PN_DISPLAY_SAMPLE(12, "uixcaps %u %u %u %u", index, unsigned(value), unsigned(d.w), unsigned(d.h));
             return static_cast<u64>(value);

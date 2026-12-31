@@ -9,7 +9,8 @@
 
 namespace pn {
 // One budget per call site per process. No titles, paths, handles or pixels.
-// Do not consume the full-present budget on partial updates.
+// Do not consume the full-present budget on partial updates. These opted-in,
+// per-site bounded samples must survive the ordinary verbose log limit.
 inline bool display_probe_enabled() {
     static const bool enabled = std::getenv("POCKETNT_DISPLAY_PROBE") != nullptr;
     return enabled;
@@ -127,6 +128,6 @@ inline void display_exit(unsigned cause, unsigned pid, unsigned status) {
 #define PN_DISPLAY_SAMPLE(limit, event, ...) do { \
     static std::atomic<unsigned> remaining{limit}; \
     if (::pn::display_probe_enabled() && ::pn::display_sample(remaining)) \
-        PN_INFO("[panel] %lld %d %u " event, ::pn::display_probe_ms(), static_cast<int>(getpid()), \
+        ::pn::logf("[panel] %lld %d %u " event, ::pn::display_probe_ms(), static_cast<int>(getpid()), \
                 ::pn::display_role(::pn::process().image_path), __VA_ARGS__); \
 } while (0)

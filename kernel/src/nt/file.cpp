@@ -993,22 +993,32 @@ static NTSTATUS query_attributes(u64 attrs, bool full, u64 out) {
     std::u16string path;
     NTSTATUS s = object_path(attrs, path);
     if (!nt_success(s)) return s;
+    // A loader can reject a resource during its attributes probe and never open
+    // it; record the actual status for only the known shell asset names.
+    const auto asset = boot_panel::active(g_config.build, g_config.screen_w, g_config.screen_h)
+        ? shell_asset(upcase(path)) : ShellAsset{};
+    auto report = [&](NTSTATUS status) {
+        if (asset.directory)
+            PN_DISPLAY_SAMPLE(24, "assetquery %u %u %u %u %u", asset.directory, unsigned(asset.uix),
+                              asset.width, asset.height, static_cast<unsigned>(status));
+        return status;
+    };
     ResolvedPath rp;
     s = resolve_nt_path(path, rp);
     PN_TRACE("    attributes of %s", narrow(path).c_str());
-    if (!nt_success(s)) return s;
-    if (!rp.device.empty()) return st::OBJECT_NAME_NOT_FOUND;
+    if (!nt_success(s)) return report(s);
+    if (!rp.device.empty()) return report(st::OBJECT_NAME_NOT_FOUND);
     struct stat sb;
     if (rp.exists) {
-        if (stat(rp.host.c_str(), &sb) != 0) return st::OBJECT_NAME_NOT_FOUND;
+        if (stat(rp.host.c_str(), &sb) != 0) return report(st::OBJECT_NAME_NOT_FOUND);
     } else {
 #ifdef POCKETNT_TEST_RESOURCES
-        if (!boot_asset_attributes(path, rp, sb)) return st::OBJECT_NAME_NOT_FOUND;
+        if (!boot_asset_attributes(path, rp, sb)) return report(st::OBJECT_NAME_NOT_FOUND);
 #else
-        return st::OBJECT_NAME_NOT_FOUND;
+        return report(st::OBJECT_NAME_NOT_FOUND);
 #endif
     }
-    if (u32 access = 0x80 /*FILE_READ_ATTRIBUTES*/; !nt_success(s = may_open_file(rp.host, S_ISDIR(sb.st_mode), access))) return s;
+    if (u32 access = 0x80 /*FILE_READ_ATTRIBUTES*/; !nt_success(s = may_open_file(rp.host, S_ISDIR(sb.st_mode), access))) return report(s);
     BasicInfo bi = basic_of(sb, rp.host, rp.mount_point);
     if (!full) {
         std::memcpy(gp<void>(out), &bi, sizeof(bi));
@@ -1019,7 +1029,7 @@ static NTSTATUS query_attributes(u64 attrs, bool full, u64 out) {
         *gp<u32>(out + 48) = bi.FileAttributes;
         *gp<u32>(out + 52) = 0;
     }
-    return st::SUCCESS;
+    return report(st::SUCCESS);
 }
 
 NTSYS(NtQueryAttributesFile) { return query_attributes(c.arg(0), false, c.arg(1)); }

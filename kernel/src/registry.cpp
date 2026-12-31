@@ -1976,7 +1976,7 @@ void registry_init(const std::string& root) {
     sh.lock.unlock();
     if (first && boot_panel::active(g_config.build, g_config.screen_w, g_config.screen_h)) {
         const auto result = inspect_boot_panel();
-        PN_INFO("[panel] %lld %d 0 shellmode %d %d %u", display_probe_ms(), int(getpid()),
+        logf("[panel] %lld %d 0 shellmode %d %d %u", display_probe_ms(), int(getpid()),
                 g_config.screen_w, g_config.screen_h, result);
     }
     if (first) camera_registry();  // what is as it has to be stays as it is

@@ -1,5 +1,9 @@
 package run.w10m.app;
 
+import java.io.File;
+import java.io.IOException;
+import java.io.RandomAccessFile;
+import java.nio.charset.StandardCharsets;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -9,60 +13,121 @@ final class DisplayReport {
         "^(?:<[0-9]+> )? *[0-9]{1,4}\\.[0-9]{3} \\[panel\\] " +
         "([0-9]{1,19} [0-9]{1,10} ([0-5]) ([a-z]+)((?: -?[0-9]{1,20}){1,5}))$", Pattern.MULTILINE);
 
-    static String samples(String log) {
-        StringBuilder out = new StringBuilder();
-        StringBuilder focus = new StringBuilder();
-        boolean trimmed = false, capped = false;
-        Matcher match = SAMPLE.matcher(log);
-        while (match.find()) {
-            int fields;
-            switch (match.group(3)) {
-                case "setdevice": case "setconfig": case "manager": fields = 1; break;
-                case "selector": case "watch": case "received": case "requery": fields = 2; break;
-                case "termination": case "shellmode": case "enumerate": case "modes": fields = 3; break;
-                case "retained": case "resumed": case "retreat": case "choices": case "attach": case "devmode": fields = 4; break;
-                case "uixcaps": case "assetstat": case "asset": case "uixasset": case "resource": case "invalidate": case "rebind": fields = 4; break;
-                case "viewport": case "candidate": case "other": case "release": case "opened": case "source":
-                case "path": case "choice": case "output": case "bindmiss": fields = 5; break;
-                case "live": case "commit": fields = 5; break;
-                case "arm": case "rangefail": case "lookup": case "store": case "unknowninfo": case "config": fields = 2; break;
-                case "range": case "panel": case "dpi": case "bound": case "enum": fields = 4; break;
-                case "request": case "mark": case "copies": case "client": case "allocation": case "full": case "partial": fields = 5; break;
-                default: continue;
+    // A fatal guest exception can append tens of MB of syscall traces after the
+    // first display events. Read the beginning as well as the end, not just the
+    // ordinary log viewer's tail. Limit input, retained text, and individual lines.
+    private static final long HEAD_BYTES = 64L * 1024 * 1024;
+    private static final long TAIL_BYTES = 4L * 1024 * 1024;
+
+    static String samples(File file) {
+        Accumulator a = new Accumulator();
+        boolean skipped = false;
+        try (RandomAccessFile in = new RandomAccessFile(file, "r")) {
+            long length = in.length();
+            skipped = length > HEAD_BYTES + TAIL_BYTES;
+            scan(in, skipped ? HEAD_BYTES : length, false, a);
+            if (skipped) {
+                in.seek(length - TAIL_BYTES);
+                scan(in, length, true, a);
             }
-            if (match.group(4).trim().split(" ").length != fields) continue;
-            // Keep late checks visible on the phone even when boot produced many lines.
-            String event = match.group(3);
-            boolean relevant = event.equals("viewport") || event.equals("retained")
-                    || event.equals("retreat") || event.equals("resumed") || event.equals("candidate")
-                    || event.equals("source") || event.equals("other") || event.equals("opened") || event.equals("release")
-                    || event.equals("path") || event.equals("choice") || event.equals("output") || event.equals("bindmiss")
-                    || event.equals("attach") || event.equals("choices") || event.equals("devmode") || event.equals("enumerate")
-                    || event.equals("termination") || event.equals("selector")
-                    || event.equals("uixcaps") || event.equals("shellmode") || event.equals("assetstat") || event.equals("asset") || event.equals("uixasset") || event.equals("resource") || event.equals("watch") || event.equals("received") || event.equals("requery")
-                    || event.equals("modes") || event.equals("invalidate") || event.equals("rebind")
-                    || event.equals("live") || event.equals("commit") || event.equals("arm") || event.equals("request") || event.equals("range") || event.equals("rangefail")
-                    || event.equals("mark") || event.equals("copies") || event.equals("lookup")
-                    || event.equals("store") || event.equals("setdevice") || event.equals("setconfig")
-                    || event.equals("unknowninfo") || match.group(2).charAt(0) >= '4';
-            if (relevant) {
-                focus.append(match.group(1)).append('\n');
-                while (focus.length() > 12000) {
-                    focus.delete(0, focus.indexOf("\n") + 1);
-                    trimmed = true;
+        } catch (IOException ignored) { /* absent or rotated log */ }
+        String result = a.result();
+        return skipped ? "[log middle skipped]\n" + result : result;
+    }
+
+    private static void scan(RandomAccessFile in, long end, boolean discard, Accumulator a) throws IOException {
+        byte[] chunk = new byte[8192], line = new byte[512];
+        int used = 0;
+        long remaining = end - in.getFilePointer();
+        while (remaining > 0) {
+            int n = in.read(chunk, 0, (int) Math.min(remaining, chunk.length));
+            if (n <= 0) break;
+            remaining -= n;
+            for (int i = 0; i < n; i++) {
+                byte b = chunk[i];
+                if (b == '\n') {
+                    if (!discard && used > 0) {
+                        int size = used - (line[used - 1] == '\r' ? 1 : 0);
+                        String value = new String(line, 0, size, StandardCharsets.US_ASCII);
+                        if (value.contains("[panel]")) a.read(value);
+                    }
+                    discard = false;
+                    used = 0;
+                } else if (!discard) {
+                    if (used == line.length) discard = true;
+                    else line[used++] = b;
                 }
-                continue;
             }
-            if (capped) continue;
-            if (out.length() + match.group(1).length() + 1 > 19000) {
-                capped = true;
-                out.append("[sample limit reached]\n");
-                continue;
-            }
-            out.append(match.group(1)).append('\n');
         }
-        if (focus.length() == 0) return out.toString();
-        return (trimmed ? "[earlier scale samples dropped]\n" : "")
-                + "[recent scale and checkpoint samples]\n" + focus + "[other samples]\n" + out;
+        // Never mistake a truncated line at the snapshot or range boundary for a sample.
+    }
+
+    static String samples(String log) {
+        Accumulator a = new Accumulator();
+        a.read(log);
+        return a.result();
+    }
+
+    private static final class Accumulator {
+        final StringBuilder out = new StringBuilder();
+        final StringBuilder focus = new StringBuilder();
+        boolean trimmed = false, capped = false;
+
+        void read(String log) {
+            Matcher match = SAMPLE.matcher(log);
+            while (match.find()) {
+                int fields;
+                switch (match.group(3)) {
+                    case "setdevice": case "setconfig": case "manager": fields = 1; break;
+                    case "selector": case "watch": case "received": case "requery": fields = 2; break;
+                    case "termination": case "shellmode": case "enumerate": case "modes": fields = 3; break;
+                    case "retained": case "resumed": case "retreat": case "choices": case "attach": case "devmode": fields = 4; break;
+                    case "uixcaps": case "assetstat": case "asset": case "uixasset": case "resource": case "invalidate": case "rebind": fields = 4; break;
+                    case "uixquery": case "assetquery": case "viewport": case "candidate": case "other": case "release": case "opened": case "source":
+                    case "path": case "choice": case "output": case "bindmiss": fields = 5; break;
+                    case "live": case "commit": fields = 5; break;
+                    case "arm": case "rangefail": case "lookup": case "store": case "unknowninfo": case "config": fields = 2; break;
+                    case "range": case "panel": case "dpi": case "bound": case "enum": fields = 4; break;
+                    case "request": case "mark": case "copies": case "client": case "allocation": case "full": case "partial": fields = 5; break;
+                    default: continue;
+                }
+                if (match.group(4).trim().split(" ").length != fields) continue;
+                // Keep late checks visible on the phone even when boot produced many lines.
+                String event = match.group(3);
+                boolean relevant = event.equals("viewport") || event.equals("retained")
+                        || event.equals("retreat") || event.equals("resumed") || event.equals("candidate")
+                        || event.equals("source") || event.equals("other") || event.equals("opened") || event.equals("release")
+                        || event.equals("path") || event.equals("choice") || event.equals("output") || event.equals("bindmiss")
+                        || event.equals("attach") || event.equals("choices") || event.equals("devmode") || event.equals("enumerate")
+                        || event.equals("termination") || event.equals("selector")
+                        || event.equals("uixcaps") || event.equals("uixquery") || event.equals("assetquery") || event.equals("shellmode") || event.equals("assetstat") || event.equals("asset") || event.equals("uixasset") || event.equals("resource") || event.equals("watch") || event.equals("received") || event.equals("requery")
+                        || event.equals("modes") || event.equals("invalidate") || event.equals("rebind")
+                        || event.equals("live") || event.equals("commit") || event.equals("arm") || event.equals("request") || event.equals("range") || event.equals("rangefail")
+                        || event.equals("mark") || event.equals("copies") || event.equals("lookup")
+                        || event.equals("store") || event.equals("setdevice") || event.equals("setconfig")
+                        || event.equals("unknowninfo") || match.group(2).charAt(0) >= '4';
+                if (relevant) {
+                    focus.append(match.group(1)).append('\n');
+                    while (focus.length() > 12000) {
+                        focus.delete(0, focus.indexOf("\n") + 1);
+                        trimmed = true;
+                    }
+                    continue;
+                }
+                if (capped) continue;
+                if (out.length() + match.group(1).length() + 1 > 19000) {
+                    capped = true;
+                    out.append("[sample limit reached]\n");
+                    continue;
+                }
+                out.append(match.group(1)).append('\n');
+            }
+        }
+
+        String result() {
+            if (focus.length() == 0) return out.toString();
+            return (trimmed ? "[earlier scale samples dropped]\n" : "")
+                    + "[recent scale and checkpoint samples]\n" + focus + "[other samples]\n" + out;
+        }
     }
 }

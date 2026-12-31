@@ -1,7 +1,7 @@
 package run.w10m.app;
 
 public class DisplayReportTest {
-    public static void main(String[] args) {
+    public static void main(String[] args) throws Exception {
         // Delayed or duplicated session messages, crashes and ordinary exits must all boot at default.
         ScaleRestart lab = new ScaleRestart(false);
         if (lab.arm(true) || lab.end("x 1 scale=-1")) throw new AssertionError();
@@ -19,7 +19,7 @@ public class DisplayReportTest {
         String changes = DisplayReport.samples(prefix + "arm 1 1\n" + prefix + "request -4 24 -1 0 0\n");
         if (!changes.contains("arm 1 1") || !changes.contains("request -4 24 -1 0 0")) throw new AssertionError();
         if (!DisplayReport.samples(prefix + "request -4 24 -1 0\n").isEmpty()) throw new AssertionError();
-        String[] transition = {"uixcaps 8 1440 1968 2184", "uixcaps 10 2560 1968 2184","termination 5 800 3763685720", "selector 4 1", "shellmode 1968 2184 4", "shellmode 1968 2184 3", "assetstat 1 1 480 800", "viewport 1440 2560 1968 2184 2", "retained 1440 2560 1 2",
+        String[] transition = {"uixquery 8 0 0 1 0", "assetquery 1 0 480 800 3221225524", "uixcaps 8 1440 1968 2184", "uixcaps 10 2560 1968 2184","termination 5 800 3763685720", "selector 4 1", "shellmode 1968 2184 4", "shellmode 1968 2184 3", "assetstat 1 1 480 800", "viewport 1440 2560 1968 2184 2", "retained 1440 2560 1 2",
                 "other 32 32 87 1 2", "opened 1440 2560 87 1 2", "release 1440 2560 87 1 2",
                 "candidate 1 0 1 1 2", "source 1440 2560 1 1 3", "retreat 1440 2560 1 3", "resumed 1440 2560 1 3",
                 "attach 1968 2184 2 1", "choice 1440 2560 87 1024 2", "choices 2 0 4 1",
@@ -58,5 +58,30 @@ public class DisplayReportTest {
         if (!DisplayReport.samples(prefix + "store 1 0 secret\n" + prefix + "copies 1 2 3 4\n").isEmpty())
             throw new AssertionError();
         if (!DisplayReport.samples(line.repeat(1500)).endsWith("[sample limit reached]\n")) throw new AssertionError();
+        // A crash log can be much larger than the normal four-MB viewer tail.
+        java.io.File file = java.io.File.createTempFile("display-report", ".log");
+        try {
+            try (java.io.OutputStream out = new java.io.BufferedOutputStream(new java.io.FileOutputStream(file))) {
+                out.write((prefix + "shellmode 1968 2184 4\n" + prefix + "uixquery 8 0 0 1 0\n").getBytes(java.nio.charset.StandardCharsets.US_ASCII));
+                byte[] noise = ("private trace " + "x".repeat(200) + "\n").repeat(1024).getBytes(java.nio.charset.StandardCharsets.US_ASCII);
+                for (int i = 0; i < 170; i++) out.write(noise); // 37 MB, like the failed Mac boot
+                out.write(("x".repeat(1024) + prefix + "uixquery 10 0 0 1 0\n" + prefix + "termination 5 800 3763685720\n" + prefix + "assetquery 1 0 480 800 3221225524").getBytes(java.nio.charset.StandardCharsets.US_ASCII));
+            }
+            String recovered = DisplayReport.samples(file);
+            if (!recovered.contains("shellmode 1968 2184 4") || !recovered.contains("uixquery 8 0 0 1 0")
+                    || !recovered.contains("termination 5 800 3763685720") || recovered.contains("private trace")
+                    || recovered.contains("uixquery 10") || recovered.contains("assetquery")) throw new AssertionError(recovered);
+            // Bound the file scan even for a sparse very large file; preserve head and tail.
+            try (java.io.RandomAccessFile large = new java.io.RandomAccessFile(file, "rw")) {
+                large.seek(90L * 1024 * 1024);
+                large.write(("\n" + prefix + "assetquery 1 0 480 800 3221225524\n").getBytes(java.nio.charset.StandardCharsets.US_ASCII));
+            }
+            recovered = DisplayReport.samples(file);
+            if (!recovered.startsWith("[log middle skipped]") || !recovered.contains("shellmode 1968 2184 4")
+                    || !recovered.contains("assetquery 1 0 480 800 3221225524") || recovered.contains("private trace")) throw new AssertionError(recovered);
+        } finally {
+            java.nio.file.Files.deleteIfExists(file.toPath());
+        }
+
     }
 }
