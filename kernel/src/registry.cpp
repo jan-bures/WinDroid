@@ -395,7 +395,9 @@ void journal(u32 op, const RegNode& n, const std::u16string& name, u32 type, con
         boot_panel::active(g_config.build, g_config.screen_w, g_config.screen_h) &&
         (boot_panel::temporary(path, name) ||
          (boot_panel::uix_native(g_config.build, g_config.screen_w, g_config.screen_h) &&
-          boot_panel::uix_preference(path, name)))) op |= kVolatile;
+          boot_panel::uix_preference(path, name)) ||
+         (boot_panel::tablet_start(g_config.build, g_config.screen_w, g_config.screen_h) &&
+          boot_panel::tile_preference(path,name)))) op |= kVolatile;
     std::vector<u8> rec;
     auto put32 = [&](u32 v) { rec.insert(rec.end(), reinterpret_cast<u8*>(&v), reinterpret_cast<u8*>(&v) + 4); };
     auto putstr = [&](const std::u16string& s) {
@@ -1958,6 +1960,24 @@ static unsigned configure_native_uix(unsigned w, unsigned h, unsigned scale) {
     return nt_success(trial.commit()) ? 2 : 3;
 }
 
+// Verified original Start uses HKLM Software\\Microsoft\\Shell\\Start
+// TileColumnSize (DWORD). Its getter defaults to six if absent. Override
+// only the known phone choices for a disposable wide-layout boot.
+static unsigned configure_tablet_start(unsigned& old) {
+    RegistryLock lock;
+    std::shared_ptr<RegNode> key;
+    if (!nt_success(reg_open(boot_panel::tile_key, true, key)) || !key->link.empty() ||
+        !boot_panel::same_name(reg_path(*key),boot_panel::tile_key)) return 0;
+    if (const auto* v=reg_value(*key,boot_panel::tile_name)) {
+        if (v->type!=reg::REG_DWORD || v->data.size()!=4) return 1;
+        std::memcpy(&old,v->data.data(),4);
+        if (old!=4 && old!=6) return 1; // don't replace another chosen policy
+    }
+    const u32 value=boot_panel::tablet_columns;
+    return nt_success(reg_set_value(*key,boot_panel::tile_name,reg::REG_DWORD,
+                                    reinterpret_cast<const u8*>(&value),sizeof value)) ? 2 : 3;
+}
+
 void registry_init(const std::string& root) {
     std::lock_guard lk(registry_mutex());
     const u64 begin = system_time_100ns();
@@ -2008,6 +2028,12 @@ void registry_init(const std::string& root) {
         const unsigned scale = win32k::panel_detail::metrics({w, h}).scale;
         const unsigned result = configure_native_uix(w, h, scale);
         logf("[panel] %lld %d 0 uixnative %u %u %u %u", display_probe_ms(), int(getpid()), w, h, scale, result);
+    }
+    if (first && boot_panel::tablet_start(g_config.build,g_config.screen_w,g_config.screen_h)) {
+        unsigned prior=0;
+        const auto result=configure_tablet_start(prior);
+        logf("[panel] %lld %d 0 tilegrid %d %d %u %u %u",display_probe_ms(), int(getpid()),
+             g_config.screen_w,g_config.screen_h,boot_panel::tablet_columns,result,prior);
     }
     if (first) camera_registry();  // what is as it has to be stays as it is
     if (first) count_triggers(u"SensorService");

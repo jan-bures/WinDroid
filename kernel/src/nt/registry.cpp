@@ -456,6 +456,12 @@ NTSYS(NtQueryValueKey) {
                 PN_DISPLAY_SAMPLE(24, "uixsetting %u %u %u %u", pref, actual, role, unsigned(v != nullptr));
             }
         }
+        if ((role==1 || role==3 || role==4) && boot_panel::tile_preference(k->name,name)) {
+            unsigned actual=0;
+            if(v && v->type==reg::REG_DWORD && v->data.size()==4)
+                std::memcpy(&actual,v->data.data(),sizeof actual);
+            PN_DISPLAY_SAMPLE(24, "tilesetting %u %u %u %u",role,actual,unsigned(v!=nullptr),v?v->type:0u);
+        }
         if (auto pref = scale_preference(k->name, name)) {
             PN_DISPLAY_SAMPLE(24, "lookup %u %d", pref, int(v != nullptr));
             if ((pref == 4 || pref == 5) && boot_panel::temporary(k->name, name)) {

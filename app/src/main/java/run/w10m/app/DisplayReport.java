@@ -83,8 +83,8 @@ final class DisplayReport {
                     case "assetgate": case "selector": case "watch": case "received": case "requery": fields = 2; break;
                     case "chromereg": case "chromemodule": case "devicequery": case "termination": case "shellmode": case "enumerate": case "modes": fields = 3; break;
                     case "retained": case "resumed": case "retreat": case "choices": case "attach": case "devmode": fields = 4; break;
-                    case "uixnative": case "uixsetting": case "shellcap": case "capcaller": case "layoutselector": case "uixcaps": case "assetstat": case "asset": case "uixasset": case "resource": case "invalidate": case "rebind": fields = 4; break;
-                    case "assetsection": case "assetmap": case "assetopen": case "uixquery": case "kbasset": case "assetquery": case "viewport": case "candidate": case "other": case "release": case "opened": case "source":
+                    case "tilesetting": case "uixnative": case "uixsetting": case "shellcap": case "capcaller": case "layoutselector": case "uixcaps": case "assetstat": case "asset": case "uixasset": case "resource": case "invalidate": case "rebind": fields = 4; break;
+                    case "tilegrid": case "assetsection": case "assetmap": case "assetopen": case "uixquery": case "kbasset": case "assetquery": case "viewport": case "candidate": case "other": case "release": case "opened": case "source":
                     case "path": case "choice": case "output": case "bindmiss": fields = 5; break;
                     case "modecaller": case "modeargs": case "modescan": case "livegate": case "live": case "commit": fields = 5; break;
                     case "arm": case "rangefail": case "lookup": case "store": case "unknowninfo": case "config": fields = 2; break;
@@ -124,13 +124,13 @@ final class DisplayReport {
                         || event.equals("path") || event.equals("choice") || event.equals("output") || event.equals("bindmiss")
                         || event.equals("attach") || event.equals("choices") || event.equals("devmode") || event.equals("enumerate")
                         || event.equals("termination") || event.equals("selector")
-                        || event.equals("uixcaps") || event.equals("uixquery") || event.equals("uixnative") || event.equals("uixsetting") || event.equals("kbasset") || event.equals("assetquery") || event.equals("shellmode") || event.equals("assetstat") || event.equals("asset") || event.equals("uixasset") || event.equals("resource") || event.equals("watch") || event.equals("received") || event.equals("requery")
+                        || event.equals("tilegrid") || event.equals("tilesetting") || event.equals("uixcaps") || event.equals("uixquery") || event.equals("uixnative") || event.equals("uixsetting") || event.equals("kbasset") || event.equals("assetquery") || event.equals("shellmode") || event.equals("assetstat") || event.equals("asset") || event.equals("uixasset") || event.equals("resource") || event.equals("watch") || event.equals("received") || event.equals("requery")
                         || event.equals("modes") || event.equals("invalidate") || event.equals("rebind")
                         || event.equals("livegate") || event.equals("live") || event.equals("commit") || event.equals("arm") || event.equals("request") || event.equals("range") || event.equals("rangefail")
                         || event.equals("mark") || event.equals("copies") || event.equals("lookup")
                         || event.equals("store") || event.equals("setdevice") || event.equals("setconfig")
                         || event.equals("unknowninfo") || match.group(2).charAt(0) >= '4';
-                boolean bootstrap = event.equals("shellmode") || event.equals("uixquery") || event.equals("uixcaps")
+                boolean bootstrap = event.equals("tilegrid") || event.equals("tilesetting") || event.equals("shellmode") || event.equals("uixquery") || event.equals("uixcaps")
                         || event.equals("uixnative") || event.equals("uixsetting") || event.equals("kbasset") || event.equals("assetquery") || event.equals("assetstat") || event.equals("asset")
                         || event.equals("uixasset") || event.equals("resource") || event.equals("harderror") || event.equals("layoutselector")
                         || event.equals("assetopen") || event.equals("assetgate") || event.equals("capcaller")

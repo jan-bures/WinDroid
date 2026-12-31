@@ -45,6 +45,18 @@ inline unsigned uix_preference(std::u16string_view key, std::u16string_view name
 inline bool uix_temporary(std::u16string_view key, std::u16string_view name) {
     return uix_preference(key, name) == 3;
 }
+// The original Start setting counts small tile columns (six on the
+// phone's "Show more tiles" layout). Only the explicit inner profile uses
+// the larger grid. Stock and cover retain their own prior setting.
+inline constexpr char16_t tile_key[] = u"\\REGISTRY\\MACHINE\\Software\\Microsoft\\Shell\\Start";
+inline constexpr char16_t tile_name[] = u"TileColumnSize";
+inline bool tile_preference(std::u16string_view key,std::u16string_view name) {
+    return same_name(key,tile_key) && same_name(name,tile_name);
+}
+inline bool tablet_start(unsigned build,int w,int h) {
+    return w == 1968 && h == 2184 && uix_native(build,w,h);
+}
+inline constexpr unsigned tablet_columns = 12;
 inline constexpr char16_t selector[] = u"\\REGISTRY\\MACHINE\\Software\\Microsoft\\Shell\\LogicalResolution";
 
 inline bool stock(unsigned type, const unsigned char* bytes, size_t count, unsigned expected) {

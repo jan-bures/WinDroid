@@ -157,5 +157,40 @@ int main() {
             assert(actual==(panel ? std::vector<u32>{77,300} : std::vector<u32>{77}));
         }
     }
-    std::puts("Trial cache and native UIX values visible only during the selected boot; unrelated values survive.");
+    // A wide grid overrides the original phone column count only for
+    // the selected native session, leaving the owner's saved six intact.
+    journal.clear();
+    auto tile_record=[&](std::u16string_view name,u32 value,bool trial) {
+        const bool temp=trial && boot_panel::tile_preference(boot_panel::tile_key,name);
+        put(regjournal::kSetValue | (temp ? unsigned(regjournal::kVolatile) : 0u));
+        put(4); text(boot_panel::tile_key); text(name); put(4); put(value);
+    };
+    tile_record(u"TileColumnSize",6,false);
+    const auto tile_start=journal.size();
+    tile_record(u"TILECOLUMNSIZE",12,true);
+    tile_record(u"Other",77,true);
+    for(bool restart:{false,true}) {
+        index::Input input{journal.data(),journal.size(),1,restart?journal.size():tile_start,0,{},{}};
+        const auto built=index::make(input);
+        auto get=[&](auto& out,u32 at) {
+            assert(at+sizeof out<=built.file.size());
+            std::memcpy(&out,built.file.data()+at,sizeof out);
+        };
+        index::Header header{};
+        get(header,0);
+        for(bool current:{false,true}) {
+            index::Key key{};
+            get(key,current?header.of_session.root:header.lasting.root);
+            while(key.kid_count) { assert(key.kid_count==1); get(key,key.kids); }
+            assert(key.value_count==2);
+            std::vector<u32> actual;
+            for(unsigned i=0;i<key.value_count;++i) {
+                index::Value value{}; get(value,key.values+i*sizeof value);
+                u32 n; get(n,value.data+4); assert(value.type==4); actual.push_back(n);
+            }
+            std::sort(actual.begin(),actual.end());
+            assert(actual==(std::vector<u32>{current&&!restart?12u:6u,77u}));
+        }
+    }
+    std::puts("Trial cache, native UIX and wide Start grid remain session-only; unrelated values survive.");
 }

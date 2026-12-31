@@ -1846,3 +1846,38 @@ supported own-file stat/chmod operations solely to copy the existing
 permission bits, with the same atomic replacement and exact digest checks.
 Android file-operation denial becomes an ordinary failed trial with recovery,
 not an app crash; no access rule or guest loader verification is changed.
+
+### Lab 57 visual milestone and tablet Start experiment
+
+The corrected local UIX qualifier candidate booted Windows natively at
+1080x2520 and then 1968x2184. Genuine status and navigation bars appeared
+at both dimensions. On cover the real All apps and Windows Start button
+worked; the user viewed both profiles in a live desktop viewer. The
+unfolded Start still has three medium tile columns across its full width,
+so the tiles grow disproportionately. Switching profiles used normal
+shutdown and restart, not live reflow. An inner edge gesture returned to
+Android home; the app reopened normally at stock dimensions. No Java
+crash exception was observed. Stock recovery showed original bars and the
+bounded report showed DWM and Start read all three UIX values absent;
+the app had completed its exact local-image restore preparation.
+Native keyboard and Action Center interactions still need validation.
+
+The real Start Settings page already has Show more tiles On. Local read-only
+inspection identifies the exact original Start library's
+HKLM Software\\Microsoft\\Shell\\Start TileColumnSize DWORD read/write.
+The getter returns the read value and defaults/writes six when absent.
+Six counts small tile columns (three medium). Lab58 temporarily tries
+twelve small columns for the explicit inner profile, only after the
+verified local UIX image trial is armed. The exact known 4/6 phone value
+or absent setting is overridden for that boot; other existing values are
+left alone and the original setting is restored by the volatile journal.
+The phone cover and stock modes are untouched. Measure actual layout,
+pinning semantics, navigation and visible touch target size; the getter
+alone does not establish that the consumer supports twelve.
+
+Continuum is a separate longer-term option for the unfolded display:
+the authorized current pack is still missing DockingController.exe and
+the virtual display driver enumerates only a single path and monitor.
+Implementing a real second terminal/display and mapping input would be
+distinct work; do not substitute a host imitation or fetch missing
+protected components without an authorized full image.
