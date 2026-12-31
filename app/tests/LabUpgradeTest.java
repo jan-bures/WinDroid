@@ -30,6 +30,8 @@ public final class LabUpgradeTest {
 
         DisplaySession.PanelRestart<Object> resize = new DisplaySession.PanelRestart<>();
         check(!resize.arm(stock, 1229,2184,1440,2560));
+        check(!resize.arm(stock, 1080,1920,1440,2560));
+        check(DisplaySession.controlPanel(1080,1920) && !DisplaySession.panel(1080,1920));
         check(!resize.arm(stock, 1968,2184,1968,2184));
         check(!resize.arm(null, 1968,2184,1440,2560));
         check(resize.arm(stock,1968,2184,1440,2560));
@@ -50,7 +52,7 @@ public final class LabUpgradeTest {
         check(second != null && second.width == 1080 && second.height == 2520);
 
         Map<String, String> env = new HashMap<>();
-        for (int[] panel : new int[][]{{1968,2184},{1080,2520}}) {
+        for (int[] panel : new int[][]{{1968,2184},{1080,2520},{1080,1920}}) {
             int w = panel[0], h = panel[1];
             DisplaySession armed = new DisplaySession(true,false,false,true,w,h);
             armed.configure(env);

@@ -8,7 +8,8 @@ namespace pn::boot_panel {
 // size from the old, fitted framebuffer as a request for this mode.
 inline bool permitted(unsigned build, int w, int h, std::string_view request) {
     return build == 15254 && ((w == 1968 && h == 2184 && request == "1968x2184") ||
-                              (w == 1080 && h == 2520 && request == "1080x2520"));
+                              (w == 1080 && h == 2520 && request == "1080x2520") ||
+                              (w == 1080 && h == 1920 && request == "1080x1920")); // standard 9:16 control only
 }
 
 inline bool active(unsigned build, int w, int h) {

@@ -294,7 +294,7 @@ class Session private constructor(private val context: Context) : Link.Listener 
     }
 
     fun bootPanel(w: Int, h: Int): Boolean {
-        if (!canBootPanel() || !DisplaySession.panel(w, h)) return false
+        if (!canBootPanel() || !DisplaySession.bootPanel(w, h)) return false
         start(false, w, h)
         return true
     }

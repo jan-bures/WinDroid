@@ -7,6 +7,9 @@ using namespace pn::resources;
 int main() {
     assert(boot_panel::permitted(15254,1968,2184,"1968x2184"));
     assert(boot_panel::permitted(15254,1080,2520,"1080x2520"));
+    assert(boot_panel::permitted(15254,1080,1920,"1080x1920"));
+    assert(!boot_panel::permitted(15254,1080,1920,"1080x2520"));
+    assert(!boot_panel::permitted(15254,1080,1921,"1080x1921"));
     assert(!boot_panel::permitted(15254,1440,2560,"1968x2184"));
     assert(!boot_panel::permitted(15254,1968,2184,"1080x2520"));
     assert(!boot_panel::permitted(15254,1229,2184,"1229x2184"));
@@ -32,6 +35,10 @@ int main() {
     assert(eligible(a, 1080, 2520, 0x80000000, 0));
     assert(!eligible(a, 1440, 2560, 1, 0));
     assert(!eligible(a, 1080, 1920, 1, 0));
+    assert(eligible_boot(a, 1080, 1920, 1, 0));
+    assert(!eligible_boot(a, 1080, 1921, 1, 0));
+    assert(!eligible_boot(a, 1080, 1920, 3, 0));
+    assert(!eligible_boot(a, 1080, 1920, 1, 0x1000));
     assert(!eligible(a, 1968, 2184, 1, 0x1000)); // delete on close
     for (unsigned extra : {2, 4, 32, 0x10000, 0x2000000, 0x40000000})
         assert(!eligible(a, 1968, 2184, 1 | extra, 0));

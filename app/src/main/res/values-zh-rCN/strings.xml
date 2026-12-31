@@ -203,4 +203,5 @@
     <string name="scale_warning" formatted="false">在三分钟内允许 Windows 设置从 400% 向左调低一档。请先保存工作，再向左移动一档并应用。即使失败，Windows 也可能重启。本次缩放只持续一次启动。正常关闭并重新启动 Windows 可恢复 400%。</string>
     <string name="scale_active" formatted="false">已请求单次启动试验。请在日志 → 内核 → 预览显示报告中检查实际缩放。正常关闭并重新启动 Windows 可恢复 400%。</string>
     <string name="scale_sent" formatted="false">请求已发送。请到日志 → 内核 → 预览显示报告中确认。</string>
+    <string name="panel_control">启动一次 1080 × 1920 诊断</string>
 </resources>

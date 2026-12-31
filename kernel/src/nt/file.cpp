@@ -986,7 +986,7 @@ static bool boot_asset_attributes(const std::u16string& path, ResolvedPath& rp, 
     if (!boot_panel::active(g_config.build, g_config.screen_w, g_config.screen_h) ||
         !rp.parent_exists || rp.mount_point || rp.volume) return false;
     const auto asset = shell_asset(upcase(path));
-    if (!resources::eligible(asset, g_config.screen_w, g_config.screen_h, 1, 0) ||
+    if (!resources::eligible_boot(asset, g_config.screen_w, g_config.screen_h, 1, 0) ||
         !dcomp::window_manager()) return false;
     {
         win32k::UserGuard guard;

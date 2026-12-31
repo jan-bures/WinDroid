@@ -8,13 +8,22 @@ namespace pn::resources {
 // FILE_OPEN of an existing read-only file ignores FILE_ATTRIBUTE_NORMAL.
 // This does not permit any create/overwrite or permission-changing attribute.
 inline bool ordinary_open_attributes(unsigned attributes) { return attributes == 0 || attributes == 0x80; }
-inline bool eligible(ShellAsset a, unsigned w, unsigned h, unsigned access, unsigned options) {
+inline bool ordinary_read_for_mode(ShellAsset a, unsigned w, unsigned h, unsigned access, unsigned options) {
     constexpr unsigned read = 0x80120089;  // GENERIC_READ | FILE_GENERIC_READ
     constexpr unsigned flags = 0x70;       // synchronous I/O, non-directory
     if (!(access & 0x80000001) || (access & ~read) || (options & ~flags)) return false;
-    if (!win32k::fold_size(w, h)) return false;
     return a.directory && ((a.width == w && a.height == h) ||
                            (a.uix && a.width == 480 && a.height == 800));
+}
+
+inline bool eligible(ShellAsset a, unsigned w, unsigned h, unsigned access, unsigned options) {
+    return win32k::fold_size(w, h) && ordinary_read_for_mode(a, w, h, access, options);
+}
+
+// The canonical 9:16 control is boot-only. Live sizes remain unchanged.
+inline bool eligible_boot(ShellAsset a, unsigned w, unsigned h, unsigned access, unsigned options) {
+    return (win32k::fold_size(w, h) || (w == 1080 && h == 1920)) &&
+           ordinary_read_for_mode(a, w, h, access, options);
 }
 
 // FILE_DISALLOW_EXCLUSIVE requires a write-access check only when the
@@ -26,7 +35,7 @@ inline bool eligible_boot_open(ShellAsset a, unsigned w, unsigned h, unsigned ac
                                 unsigned options, unsigned share) {
     constexpr unsigned disallow_exclusive = 0x20000;
     if (!(share & 1) || (share & 2)) return false;
-    return eligible(a, w, h, access, options & ~disallow_exclusive);
+    return eligible_boot(a, w, h, access, options & ~disallow_exclusive);
 }
 
 inline std::u16string sibling(std::u16string_view path, ShellAsset a) {

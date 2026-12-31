@@ -17,8 +17,12 @@ public final class DisplaySession {
         return (w == 1968 && h == 2184) || (w == 1080 && h == 2520);
     }
 
+    static boolean controlPanel(int w, int h) { return w == 1080 && h == 1920; }
+
+    static boolean bootPanel(int w, int h) { return panel(w, h) || controlPanel(w, h); }
+
     DisplaySession(boolean record, boolean range, boolean requested, boolean setupComplete, int w, int h) {
-        boolean boot = record && !range && !requested && setupComplete && panel(w, h);
+        boolean boot = record && !range && !requested && setupComplete && bootPanel(w, h);
         width = boot ? w : 1440;
         height = boot ? h : 2560;
         this.samples = record || range;
@@ -27,7 +31,7 @@ public final class DisplaySession {
         this.trial = requested && range && setupComplete;
     }
 
-    boolean stopAfterExit() { return panel(width, height); }
+    boolean stopAfterExit() { return bootPanel(width, height); }
 
     /** In-memory, single-use, matching-link restart request. A timeout,
      * crash, or unsolicited Windows restart never starts the alternate boot. */
@@ -105,7 +109,7 @@ public final class DisplaySession {
     void configure(Map<String, String> env) {
         // Sampling alone never publishes a mode or redirects a resource.
         env.remove("POCKETNT_LAB_BOOT_PANEL");
-        if (panel(width, height)) env.put("POCKETNT_LAB_BOOT_PANEL", width + "x" + height);
+        if (bootPanel(width, height)) env.put("POCKETNT_LAB_BOOT_PANEL", width + "x" + height);
         env.remove("POCKETNT_LAB_VIEWPORT");
         if (viewport) env.put("POCKETNT_LAB_VIEWPORT", "1");
         env.remove("POCKETNT_LIVE_MODE_NOTIFY");

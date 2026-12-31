@@ -370,11 +370,11 @@ class SettingsActivity : Activity() {
         val h = bounds.height()
         val restart = session.state == Session.State.Running
         val eligible = if (restart) session.canRestartPanel(w, h) else session.canBootPanel()
-        if (isInMultiWindowMode || !eligible || !DisplaySession.panel(w, h)) {
+        if (isInMultiWindowMode || !eligible || !(if (restart) DisplaySession.panel(w, h) else DisplaySession.bootPanel(w, h))) {
             Toast.makeText(this, R.string.panel_refused, Toast.LENGTH_LONG).show()
             return
         }
-        val action = if (restart) R.string.panel_restart else R.string.panel_boot
+        val action = if (restart) R.string.panel_restart else if (DisplaySession.controlPanel(w, h)) R.string.panel_control else R.string.panel_boot
         AlertDialog.Builder(this).setTitle(action)
             .setMessage(getString(if (restart) R.string.panel_restart_warning else R.string.panel_warning, w, h))
             .setNegativeButton(android.R.string.cancel, null)
@@ -424,7 +424,7 @@ class SettingsActivity : Activity() {
         val bounds = windowManager.currentWindowMetrics.bounds
         val restartPanel = !isInMultiWindowMode && session.canRestartPanel(bounds.width(), bounds.height())
         panelButton?.visibility = if (session.canBootPanel() || restartPanel) View.VISIBLE else View.GONE
-        panelButton?.setText(if (restartPanel) R.string.panel_restart else R.string.panel_boot)
+        panelButton?.setText(if (restartPanel) R.string.panel_restart else if (DisplaySession.controlPanel(bounds.width(), bounds.height())) R.string.panel_control else R.string.panel_boot)
         liveButton?.visibility = if (display?.viewport == true && s == Session.State.Running && !session.settingUp &&
             (used || (w.displaySamples && !w.readScaleRange && w.setupComplete()))) View.VISIBLE else View.GONE
         liveButton?.setText(if (used) R.string.live_restore else R.string.live_arm)
@@ -445,7 +445,7 @@ class SettingsActivity : Activity() {
         stateText.setText(says)
         stateDot.background = look.shape(look.color(dot), 4)
         val off = s == Session.State.Off || s == Session.State.Limited || s is Session.State.Failed || s is Session.State.Choose
-        val startingPanel = s == Session.State.Starting && display != null && DisplaySession.panel(display.width, display.height)
+        val startingPanel = s == Session.State.Starting && display != null && DisplaySession.bootPanel(display.width, display.height)
         power.visibility = if (s == Session.State.Running || startingPanel || off && !w.lacksPack()) View.VISIBLE else View.GONE
         if (off) {
             look.dress(power, Look.Kind.MAIN).setText(R.string.start)

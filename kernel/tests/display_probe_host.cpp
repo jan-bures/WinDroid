@@ -68,6 +68,11 @@ int main() {
     for (unsigned flag : {0x1000u, 0x4000u, 0x200000u, 0x10000u})
         assert(!pn::resources::eligible_boot_open(data_asset, 1968, 2184, observed_access, observed_options | flag, 5));
     assert(!pn::resources::eligible_boot_open(data_asset, 1080, 2520, observed_access, observed_options, 5));
+    const pn::ShellAsset control_asset{1, 1080, 1920, false};
+    assert(!pn::resources::eligible(control_asset, 1080, 1920, 1, 0));
+    assert(pn::resources::eligible_boot_open(control_asset, 1080, 1920, observed_access, observed_options, 5));
+    assert(!pn::resources::eligible_boot_open(control_asset, 1080, 1920, observed_access | 2, observed_options, 5));
+    assert(!pn::resources::eligible_boot_open(control_asset, 1080, 1920, observed_access, observed_options, 3));
     using pn::uix_boot::chrome_layout_value;
     constexpr auto chrome = " ntdll.dll+12 KernelBase.dll+34 ShellChromeAPI.dll+56 ShellChrome.dll+78";
     assert(pn::uix_boot::chrome_asset(1, 1, false, 1440, 2560, true));

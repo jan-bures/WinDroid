@@ -1157,3 +1157,21 @@ files, page protection and existing guest. The standard kernel behavior
 on physical Android is unchanged. The Mac baseline remains unverified
 until Windows displays real Start and accepts input; do not infer a fix
 from Android itself booting.
+
+### Native boot and restart loop on the Mac
+
+[Measured Dec 31, Lab36] In an isolated ARM64 LineageOS 23.2 QEMU guest
+with the configured Windows drive retained, the explicit orderly restart
+control completed stock → 1968×2184 → 1080×2520 → 1968×2184. Windows
+presented the full selected dimensions, and Calculator+ retained the
+result (69 then 77) across the two native transitions. Stock recovery
+returned to Start with original status/navigation bars. Both alternate
+modes still lack those bars. These are boot-time changes, not live reflow.
+
+[Proposed control, Lab37] A one-time 1080×1920 boot is available only
+from the matching full Android viewport while Windows is off and the
+sample-only profile is enabled. This standard 9:16 resolution is a
+control for the missing bars: compare it with stock and the two native
+Fold dimensions. No live resize or restart target is added; the original
+read-only resource access, sharing, file verification and generation
+checks remain in force. Results are not yet measured.
