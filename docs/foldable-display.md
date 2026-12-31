@@ -356,6 +356,35 @@ Require target Start and app navigation without a host fit; if StartHost
 is not the failing role, identify the actual role rather than allowing all
 processes to use the bootstrap qualifier.
 
+**Lab29 Mac VM result, measured.** The hypothesis is confirmed: both
+1968×2184 and 1080×2520 cold guest boots reached the genuine Start
+screen, with no host fit or letterboxing, and both recorded role 3
+StartHost direct UIX queries returning the stock resource qualifier,
+followed by successful original UIX asset open and genuine target-mode
+DWM full presents. Subsequent StartHost queries returned normal metrics.
+The unfolded app list responds to horizontal and vertical swipes; the
+cover All apps button works at the lower-right corner. Calculator+ opens
+at the full target size; 9×6=54 on the unfolded mode, then 54+8=62 on the
+cover after a normal shutdown, with working edge touches and state
+retained. Reports record 1387 unfolded and 1469 cover Android posts,
+respectively. This is native reboot-based reflow, not live switching.
+Stock startup was separately verified. **Remaining:** the actual Windows
+status and navigation bars are missing in both target modes. The app
+contents fill the panel, but Chrome layout is not yet correct.
+
+Lab30 hypothesis: the logged DWM LogicalResolution Width/Height reads
+occur *after* original ShellChromeAssets is opened. During only this
+one-boot trial, allow those exact read-only DWORD queries from direct
+ShellChrome or ShellChromeAPI callers to see actual dimensions once
+that original stock data asset is open. Do not write to the hive, change
+resource selection at bootstrap, alter other callers, or change any
+security decision. `layoutselector` measures whether the narrow call
+chain was reached, the value supplied, and the original asset readiness.
+Require actual status/navigation visibility and input on both shapes,
+with the already-verified app reflow remaining intact. If the bars remain
+missing, collect the observed call classification rather than assuming
+the registry value is the whole cause.
+
 Each kernel start gets a new Android drawing surface, native window and
 reader identity. A retired reader cannot publish to the new surface.
 If the one-shot panel asks for a restart, Lab stops for inspection before

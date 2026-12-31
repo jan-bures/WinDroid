@@ -83,7 +83,7 @@ final class DisplayReport {
                     case "selector": case "watch": case "received": case "requery": fields = 2; break;
                     case "termination": case "shellmode": case "enumerate": case "modes": fields = 3; break;
                     case "retained": case "resumed": case "retreat": case "choices": case "attach": case "devmode": fields = 4; break;
-                    case "uixcaps": case "assetstat": case "asset": case "uixasset": case "resource": case "invalidate": case "rebind": fields = 4; break;
+                    case "layoutselector": case "uixcaps": case "assetstat": case "asset": case "uixasset": case "resource": case "invalidate": case "rebind": fields = 4; break;
                     case "uixquery": case "assetquery": case "viewport": case "candidate": case "other": case "release": case "opened": case "source":
                     case "path": case "choice": case "output": case "bindmiss": fields = 5; break;
                     case "live": case "commit": fields = 5; break;
@@ -109,7 +109,7 @@ final class DisplayReport {
                         || event.equals("unknowninfo") || match.group(2).charAt(0) >= '4';
                 boolean bootstrap = event.equals("shellmode") || event.equals("uixquery") || event.equals("uixcaps")
                         || event.equals("assetquery") || event.equals("assetstat") || event.equals("asset")
-                        || event.equals("uixasset") || event.equals("resource") || event.equals("harderror");
+                        || event.equals("uixasset") || event.equals("resource") || event.equals("harderror") || event.equals("layoutselector");
                 // Preserve earliest resource/qualifier evidence while also retaining
                 // recent events, including later repeated errors. Bound both sections.
                 if (bootstrap && startup.length() + match.group(1).length() + 1 <= 6000) {
