@@ -4,6 +4,9 @@
 
 #include "../log.hpp"
 #include "../boot.hpp"
+#include "../boot_panel.hpp"
+#include "../debug.hpp"
+#include "../uix_boot_metrics.hpp"
 #include "../syscall.hpp"
 #include "draw.hpp"
 #include "panel.hpp"
@@ -377,7 +380,21 @@ NTSYS(NtGdiSetBrushOrg) {
 
 // NtGdiGetDeviceCaps(hdc, index)
 NTSYS(NtGdiGetDeviceCaps) {
-    switch (c.arg32(1)) {
+    const auto index = c.arg32(1);
+    if ((index == 8 || index == 10) && boot_panel::active(g_config.build, g_config.screen_w, g_config.screen_h) &&
+        display_role(process().image_path) == 1) {
+        // Syscall dispatch holds UserGuard. UIX's legacy qualifier is not
+        // the physical monitor: use the installed bootstrap family only
+        // for its direct initial query, never for a real app or scanout.
+        const auto& d = display();
+        const auto value = uix_boot::bootstrap_cap(true, 1, d.gate.ticket(), d.gate.confirmed, d.ending != 0,
+                                                   index, callers_of(*c.uc));
+        if (value) {
+            PN_DISPLAY_SAMPLE(12, "uixcaps %u %u %u %u", index, unsigned(value), unsigned(d.w), unsigned(d.h));
+            return static_cast<u64>(value);
+        }
+    }
+    switch (index) {
     case 0: return 0x4000;  // DRIVERVERSION
     case 2: return 1;     // TECHNOLOGY: DT_RASDISPLAY
     case 4: return windows_mobile() ? panel().width_mm : 340;   // HORZSIZE mm

@@ -300,6 +300,31 @@ remain session-only. Other guest changes persist normally. No key or
 library is installed. UIXMobile may still choose a different qualifier.
 An unchanged selector could also constrain layout. Check both on device.
 
+**Lab25 physical result and Lab26 hypothesis.** Two normal boots and the
+explicit recovery after the alternate attempt displayed responsive Start.
+The alternate attempt recorded `shellmode 1968 2184 4` and termination
+cause 5 with status 0xE0554958 roughly 1.6 seconds later, with no bound or
+full event. The previous kernel log confirmed that status. The historical
+UIX resource errors use the same code, but the exact missing resource in
+the Fold attempt is not proven. Retaining the LogicalResolution registry
+pair alone was insufficient.
+
+The next experiment separates the *initial* UIXMobile qualifier query
+from the physical display. For the one-shot boot only, before a first
+confirmed present, DWM's direct UIXMobile HORZRES/VERTRES calls through
+known GDI wrappers return the installed 1440×2560 resource-family pair.
+All other callers and all other metrics retain the real target dimensions;
+this expires on a confirmed present or generation change. The numerical
+`uixcaps` rows report cap index, returned value, actual width and height.
+This deliberately leaves the existing guest files unchanged. If UIX
+caches these dimensions for layout, the result can still be wrong: require
+native target bind/present, actual Start layout and app bounds, and edge
+input, not just a successful startup. Missing `uixcaps` indicates the
+restricted compatibility branch did not run. No claim of support for
+arbitrary aspect ratios until measured. If the branch is not reached or
+fails to enable true layout, trace the actual resource qualifier path
+and use its narrower interface rather than extending a global metrics lie.
+
 Each kernel start gets a new Android drawing surface, native window and
 reader identity. A retired reader cannot publish to the new surface.
 If the one-shot panel asks for a restart, Lab stops for inspection before

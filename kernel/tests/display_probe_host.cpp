@@ -1,9 +1,24 @@
 #include "../src/display_probe.hpp"
+#include "../src/uix_boot_metrics.hpp"
 #include <cassert>
 #include <thread>
 #include <string>
 #include <vector>
 int main() {
+    using pn::uix_boot::bootstrap_cap;
+    constexpr auto uix = " win32u.dll+44 GDI32.dll+12 UIXMobile.dll+abcd MobileUI.dll+23";
+    assert(bootstrap_cap(true, 1, 1, 0, false, 8, uix) == 1440);
+    assert(bootstrap_cap(true, 1, 1, 0, false, 10, uix) == 2560);
+    assert(!bootstrap_cap(false, 1, 1, 0, false, 8, uix));
+    assert(!bootstrap_cap(true, 2, 1, 0, false, 8, uix));
+    assert(!bootstrap_cap(true, 1, 2, 0, false, 8, uix));
+    assert(!bootstrap_cap(true, 1, 1, 1, false, 8, uix));
+    assert(!bootstrap_cap(true, 1, 1, 0, true, 8, uix));
+    assert(!bootstrap_cap(true, 1, 1, 0, false, 117, uix));
+    assert(!bootstrap_cap(true, 1, 1, 0, false, 8, " gdi32.dll+1 App.dll+2 UIXMobile.dll+3"));
+    assert(!bootstrap_cap(true, 1, 1, 0, false, 8, " 123456 UIXMobile.dll+3"));
+    assert(!bootstrap_cap(true, 1, 1, 0, false, 8, " otherUIXMobile.dll+1"));
+
     assert(pn::display_role(u"C:\\Windows\\System32\\DWM.EXE") == 1);
     assert(pn::display_role(u"siHost.exe") == 2);
     assert(pn::display_role(u"other-dwm.exe") == 0);
