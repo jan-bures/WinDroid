@@ -463,15 +463,26 @@ class Windows(private val context: Context) {
     /** Boots the phone. The kernel serves its screen on the abstract socket `socket`; see [Link]. */
     fun startKernel(socket: String, width: Int, height: Int, display: DisplaySession): Process {
         syncOverlay()
+        // Local one-boot display qualifier experiment, only after the
+        // preceding kernel has stopped. Always restore an interrupted
+        // trial before a normal boot. No guest loader checks are changed.
+        val qualifierTrial = try {
+            UiXQualifierTrial.prepare(drive, context.filesDir, display.nativeViewport)
+        } catch (e: IOException) {
+            runCatching { UiXQualifierTrial.prepare(drive, context.filesDir, false) }
+                .onFailure { Log.w(Session.TAG, "UIX trial restoration deferred to next boot", it) }
+            throw e
+        }
         kernelLog.renameTo(File(context.filesDir, "kernel.last.log")) // what a restart was for
         started = System.currentTimeMillis()
         val limited = !limit.lifted()
         spare = if (limited) List(SPARE) { ProcessBuilder("/system/bin/cat").start() } else emptyList()
-        return ProcessBuilder(
+        return try { ProcessBuilder(
             File(libraries, "libpocketnt.so").path,
             "--root", drive.path, "--log", kernelLog.path, "-v", "--no-console", "--session", socket, "--boot",
         ).directory(context.filesDir).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.appendTo(kernelLog)).apply {
             display.configure(environment())
+            if (qualifierTrial) environment()["POCKETNT_UIX_QUALIFIER_TRIAL"] = "1"
             environment()["TMPDIR"] = context.cacheDir.path
             environment()["POCKETNT_SCREEN_SIZE"] = "${width}x$height"
             // Android's native ARM64 emulator has been observed to terminate in HVF on a guest
@@ -487,7 +498,11 @@ class Windows(private val context: Context) {
             environment()["POCKETNT_SUSPENDED"] = "${suspendedApps()}"
             if (limited) environment()["POCKETNT_CANARY"] = spare.mapNotNull(::pidOf).joinToString(",")
             environment()["POCKETNT_LOGTIME"] = "1"  // seconds before each line, to see what waits for what
-        }.start()
+        }.start() } catch (e: IOException) {
+            runCatching { UiXQualifierTrial.prepare(drive, context.filesDir, false) }
+                .onFailure { Log.w(Session.TAG, "UIX trial restoration deferred to next boot", it) }
+            throw e
+        }
     }
 
     /**
@@ -603,6 +618,8 @@ class Windows(private val context: Context) {
         if (!process.waitFor(2, TimeUnit.SECONDS)) process.destroyForcibly()
         old.forEach(Process::destroy)
         endStrays()
+        if (!process.isAlive) runCatching { UiXQualifierTrial.prepare(drive, context.filesDir, false) }
+            .onFailure { Log.w(Session.TAG, "UIX trial restoration deferred to next boot", it) }
     }
 
     /** Ends processes of ours that a killed app left behind, and the kernel's that outlive their session. */

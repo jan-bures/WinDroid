@@ -1791,3 +1791,33 @@ Normal stock recovery was verified visually, with original Start and
 status/navigation bars, and the same installed image. DWM and Start both
 queried all three UIX values, each absent (actual 0, present 0). The stock
 resource maps and all four keyboard-resource phases succeeded again.
+
+### Lab 56 candidate: original UIX resource qualifier, not geometry
+
+Read-only inspection of the original 15254 ARM64 UIXMobile startup routine
+shows the packed width/height is stored before a distinct ScreenResolution
+string is selected. Unknown size chooses the original 480x800 string;
+the known native stock 1440x2560 label exists in the same routine.
+The local-only candidate changes just the fallback selection to the existing
+1440x2560 label while supplying the real width, height, density separately
+as in Lab54. This is deliberately tied to the exact original image hash and
+exact transformed image hash. It does not substitute a DLL, alter file access,
+or change any code-signature or integrity validation. The normal guest loader
+can reject a modified image; if so, restore and stop this candidate rather
+than relaxing verification.
+
+Before the explicit Fold one-boot launch, the Android application verifies
+the user's exact local DLL, saves a private original copy, atomically writes
+the exact verified transformed copy on the local drive, and restores the
+original on ordinary shutdown or before any subsequent launch. Unknown image
+or backup hashes fail closed for the experiment. No original DLL, compiled
+resources or modified Windows file is published or bundled. A synthetic
+fixture verifies transformation/rollback/foreign-image/mismatched-backup
+behavior. Native boot, actual visible shell, app behavior, and live fold
+switching are not established by this file test.
+
+The original ThemeSetSystemPhysicalScreenWidth path uses a small enum and
+writes UserPreferenceWidth under the existing Theme key; it is not an
+arbitrary physical resolution setter. No speculative invocation is made.
+The native UIX registry trial is armed only after the transformed local file
+passes the exact target digest; a normal/standalone kernel boot does not arm it.

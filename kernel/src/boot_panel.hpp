@@ -22,7 +22,9 @@ inline bool active(unsigned build, int w, int h) {
 // Only Fold trial boots get the real UIX geometry preference. The standard
 // 9:16 control and ordinary stock boots remain unchanged.
 inline bool uix_native(unsigned build, int w, int h) {
-    return active(build, w, h) && ((w == 1968 && h == 2184) || (w == 1080 && h == 2520));
+    const char* qualifier = std::getenv("POCKETNT_UIX_QUALIFIER_TRIAL");
+    return qualifier && std::string_view(qualifier) == "1" && active(build, w, h) &&
+           ((w == 1968 && h == 2184) || (w == 1080 && h == 2520));
 }
 inline constexpr char16_t uix_key[] = u"\\REGISTRY\\MACHINE\\Software\\Microsoft\\UIX";
 inline constexpr const char16_t* uix_names[] = {
@@ -39,8 +41,7 @@ inline unsigned uix_preference(std::u16string_view key, std::u16string_view name
     for (unsigned i = 0; i < std::size(uix_names); ++i) if (same_name(name, uix_names[i])) return i + 1;
     return 0;
 }
-// Keep the exact resolution query names observable, but stage only the
-// density preference after the dimension override selected an absent family.
+// Classifier for the Lab55 density-only control fixture.
 inline bool uix_temporary(std::u16string_view key, std::u16string_view name) {
     return uix_preference(key, name) == 3;
 }
