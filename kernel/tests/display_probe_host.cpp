@@ -1,5 +1,6 @@
 #include "../src/display_probe.hpp"
 #include "../src/uix_boot_metrics.hpp"
+#include "../src/shell_resources.hpp"
 #include "../src/emulator_counter.hpp"
 #include <cassert>
 #include <thread>
@@ -38,6 +39,16 @@ int main() {
     assert(!pn::uix_boot::start_asset(3, 1, false, 1440, 2560, true));
     assert(!pn::uix_boot::start_asset(3, 1, true, 480, 800, true));
     assert(!pn::uix_boot::start_asset(3, 1, true, 1440, 2560, false));
+    assert(pn::resources::ordinary_open_attributes(0));
+    assert(pn::resources::ordinary_open_attributes(0x80));
+    for (unsigned invalid : {1u, 2u, 4u, 0x10u, 0x20u, 0x81u, 0x100u, 0x1000u})
+        assert(!pn::resources::ordinary_open_attributes(invalid));
+    // Existing strict read-only access option validation must still win.
+    const pn::ShellAsset data_asset{1, 1968, 2184, false};
+    assert(pn::resources::eligible(data_asset, 1968, 2184, 0x120089, 0x60));
+    assert(!pn::resources::eligible(data_asset, 1968, 2184, 0x120089 | 0x20, 0x60));
+    assert(!pn::resources::eligible(data_asset, 1968, 2184, 0x120089 | 2, 0x60));
+    assert(!pn::resources::eligible(data_asset, 1968, 2184, 0x120089, 0x1000));
     using pn::uix_boot::chrome_layout_value;
     constexpr auto chrome = " ntdll.dll+12 KernelBase.dll+34 ShellChromeAPI.dll+56 ShellChrome.dll+78";
     assert(pn::uix_boot::chrome_asset(1, 1, false, 1440, 2560, true));

@@ -385,6 +385,26 @@ with the already-verified app reflow remaining intact. If the bars remain
 missing, collect the observed call classification rather than assuming
 the registry value is the whole cause.
 
+**Lab30 Mac result, measured.** Stock remains functional. On the inner
+mode, `layoutselector 4 1968 1 1` and `layoutselector 5 2184 1 1`
+prove the intended direct ShellChrome queries after asset readiness
+received actual dimensions. The next requests were two attribute probes
+of ShellChromeAssets1968x2184 (successful verified sibling metadata)
+and two ordinary file opens of the same missing name (0xC0000034).
+No `resource` retry row was emitted. Start and native output still work,
+but the bars remain absent. Thus the changed query is also a resource
+selector, not a standalone layout API. The next candidate retains those
+queries only as an experiment to see whether the correct asset family can
+be loaded through ordinary read-only file semantics. `assetopen` records
+access, share, options, attributes and EA-present flag; `assetgate`
+records the exact refusal stage and generation. For the one-boot trial
+only, FILE_ATTRIBUTE_NORMAL may accompany FILE_OPEN, since it is ignored
+for an existing read-only file. No other access, sharing, options,
+verification or mapping restriction changes. Do not retry an access
+failure or grant write, execute, delete or backup intent. If this is not
+the refused condition, use the measured reason rather than loosening
+checks indiscriminately.
+
 Each kernel start gets a new Android drawing surface, native window and
 reader identity. A retired reader cannot publish to the new surface.
 If the one-shot panel asks for a restart, Lab stops for inspection before

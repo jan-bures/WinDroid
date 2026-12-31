@@ -412,23 +412,35 @@ static NTSTATUS open_file(u64 handle_out, u32 access, u64 attrs, u64 iosb, u32 d
             return value && std::string_view(value) == "1";
         };
         const bool boot = boot_panel::active(g_config.build, g_config.screen_w, g_config.screen_h);
-        if (s != st::OBJECT_NAME_NOT_FOUND || ea || ea_len || attributes || !(share & 1) || (share & 2) ||
-            !((enabled("POCKETNT_LIVE_MODE_NOTIFY") && enabled("POCKETNT_RESOURCE_FALLBACK")) ||
-              enabled("POCKETNT_LAB_VIEWPORT") || boot) ||
-            g_config.build != 15254 || !windows_mobile() || !dcomp::window_manager()) return s;
+        if (s != st::OBJECT_NAME_NOT_FOUND) return s;
+        const bool viewport = enabled("POCKETNT_LAB_VIEWPORT");
+        const bool eligible_trial = (enabled("POCKETNT_LIVE_MODE_NOTIFY") && enabled("POCKETNT_RESOURCE_FALLBACK")) || viewport || boot;
+        const bool manager = eligible_trial && g_config.build == 15254 && windows_mobile() && dcomp::window_manager();
+        if (boot)
+            PN_DISPLAY_SAMPLE(16, "assetopen %u %u %u %u %u", access, share, options, attributes, unsigned(ea || ea_len));
+        auto denied = [&](unsigned reason, u64 generation = 0) {
+            if (boot) PN_DISPLAY_SAMPLE(16, "assetgate %u %llu", reason, static_cast<unsigned long long>(generation));
+            return s;
+        };
+        // FILE_OPEN uses no creation attributes. NORMAL is a benign ordinary
+        // open flag, not a permission grant; the sibling is still opened with
+        // the original requested access/sharing and verified on that same fd.
+        if (ea || ea_len) return denied(1);
+        if (!(boot ? resources::ordinary_open_attributes(attributes) : attributes == 0)) return denied(2);
+        if (!(share & 1) || (share & 2)) return denied(3);
+        if (!manager) return denied(4);
         u64 ticket;
         {
             win32k::UserGuard guard;
             auto& d = win32k::display();
             ticket = d.gate.ticket();
-            if (enabled("POCKETNT_LAB_VIEWPORT") &&
-                (d.live.phase != win32k::LiveTrial::Target || ticket != d.live.target ||
-                 d.live.manager != getpid())) return s;
-            if (d.ending || !resources::eligible(asset, d.w, d.h, access, options)) return s;
+            if (viewport && (d.live.phase != win32k::LiveTrial::Target || ticket != d.live.target ||
+                             d.live.manager != getpid())) return denied(5, ticket);
+            if (d.ending) return denied(6, ticket);
+            if (!resources::eligible(asset, d.w, d.h, access, options)) return denied(7, ticket);
             if (boot) {
-                // The first UIX load precedes any possible full present.
-                if (ticket != 1 || d.w != g_config.screen_w || d.h != g_config.screen_h) return s;
-            } else if (!d.notice.last || !d.gate.confirmed || ticket <= 1) return s;
+                if (ticket != 1 || d.w != g_config.screen_w || d.h != g_config.screen_h) return denied(8, ticket);
+            } else if (!d.notice.last || !d.gate.confirmed || ticket <= 1) return denied(9, ticket);
         }
         // Repeat the ordinary open on the real sibling, keeping its true path
         // and all normal access, sharing and subsequent image validation.

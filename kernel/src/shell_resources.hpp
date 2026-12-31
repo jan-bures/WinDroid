@@ -5,6 +5,9 @@
 
 namespace pn::resources {
 // Explicit display trials only. A selector for a sibling data file, never a general path rewrite.
+// FILE_OPEN of an existing read-only file ignores FILE_ATTRIBUTE_NORMAL.
+// This does not permit any create/overwrite or permission-changing attribute.
+inline bool ordinary_open_attributes(unsigned attributes) { return attributes == 0 || attributes == 0x80; }
 inline bool eligible(ShellAsset a, unsigned w, unsigned h, unsigned access, unsigned options) {
     constexpr unsigned read = 0x80120089;  // GENERIC_READ | FILE_GENERIC_READ
     constexpr unsigned flags = 0x70;       // synchronous I/O, non-directory
