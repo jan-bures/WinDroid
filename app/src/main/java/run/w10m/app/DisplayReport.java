@@ -86,7 +86,7 @@ final class DisplayReport {
                     case "capcaller": case "layoutselector": case "uixcaps": case "assetstat": case "asset": case "uixasset": case "resource": case "invalidate": case "rebind": fields = 4; break;
                     case "assetsection": case "assetmap": case "assetopen": case "uixquery": case "assetquery": case "viewport": case "candidate": case "other": case "release": case "opened": case "source":
                     case "path": case "choice": case "output": case "bindmiss": fields = 5; break;
-                    case "live": case "commit": fields = 5; break;
+                    case "livegate": case "live": case "commit": fields = 5; break;
                     case "arm": case "rangefail": case "lookup": case "store": case "unknowninfo": case "config": fields = 2; break;
                     case "range": case "panel": case "dpi": case "bound": case "enum": fields = 4; break;
                     case "request": case "mark": case "copies": case "client": case "allocation": case "full": case "partial": fields = 5; break;
@@ -103,7 +103,7 @@ final class DisplayReport {
                         || event.equals("termination") || event.equals("selector")
                         || event.equals("uixcaps") || event.equals("uixquery") || event.equals("assetquery") || event.equals("shellmode") || event.equals("assetstat") || event.equals("asset") || event.equals("uixasset") || event.equals("resource") || event.equals("watch") || event.equals("received") || event.equals("requery")
                         || event.equals("modes") || event.equals("invalidate") || event.equals("rebind")
-                        || event.equals("live") || event.equals("commit") || event.equals("arm") || event.equals("request") || event.equals("range") || event.equals("rangefail")
+                        || event.equals("livegate") || event.equals("live") || event.equals("commit") || event.equals("arm") || event.equals("request") || event.equals("range") || event.equals("rangefail")
                         || event.equals("mark") || event.equals("copies") || event.equals("lookup")
                         || event.equals("store") || event.equals("setdevice") || event.equals("setconfig")
                         || event.equals("unknowninfo") || match.group(2).charAt(0) >= '4';

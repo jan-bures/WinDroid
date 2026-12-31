@@ -122,15 +122,19 @@ int main() {
         assert(!pn::shell_asset(std::u16string(u"\\SYSTEMROOT\\SYSTEM32\\SHELLCHROMEASSETS") + tail).directory);
     pn::ProbeFrames probe;
     assert(probe.mark() && !probe.pid && !probe.whole);
-    for (int i = 0; i < 100; ++i) probe.copied(77, 1, false);
+    for (int i = 0; i < 100; ++i) probe.copied(77, 1, false, 15254);
     assert(probe.mark() && !probe.whole && probe.partial == 100);
-    for (int i = 0; i < 35; ++i) probe.copied(77, 1, true);
+    for (int i = 0; i < 35; ++i) probe.copied(77, 1, true, 15254);
     assert(probe.mark() && probe.whole == 35 && probe.partial == 100);
     assert(probe.mark() && probe.whole == 35);  // producer withheld
-    probe.copied(77, 2, false);
+    probe.copied(77, 2, false, 15254);
     assert(!probe.whole && probe.partial == 1 && probe.generation == 2);
-    probe.copied(78, 2, true);
-    assert(probe.whole == 1 && !probe.partial && probe.pid == 78);
+    probe.copied(78, 2, true, 15254);
+    assert(probe.whole == 1 && !probe.partial && probe.pid == 78 && probe.build == 15254);
+    probe.copied(79, 2, false, 19041);
+    assert(!probe.whole && probe.partial == 1 && probe.build == 19041);
+    probe.copied(79, 2, true, 15254);
+    assert(probe.whole == 1 && !probe.partial && probe.build == 15254);
     while (probe.mark()) {}
     assert(probe.checkpoints == 16 && !probe.mark());
     std::atomic<unsigned> budget{8}, accepted{0};

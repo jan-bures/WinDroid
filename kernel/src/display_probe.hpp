@@ -97,10 +97,12 @@ inline ShellAsset shell_asset(std::u16string_view path) {
 struct ProbeFrames {
     unsigned checkpoints = 0, whole = 0, partial = 0;
     int pid = 0;
+    unsigned build = 0;
     std::uint64_t generation = 0;
-    void copied(int producer, std::uint64_t allocation, bool full) {
-        if (producer != pid || allocation != generation) {
+    void copied(int producer, std::uint64_t allocation, bool full, unsigned actual_build) {
+        if (producer != pid || allocation != generation || actual_build != build) {
             pid = producer;
+            build = actual_build;
             generation = allocation;
             whole = partial = 0;
         }

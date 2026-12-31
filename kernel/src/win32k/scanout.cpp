@@ -252,7 +252,7 @@ NTSTATUS flip(const dxgk::Object* allocation, u64 binding, u64 submitted, u64 ge
         ++display().flips;
         if (display_probe_enabled() && dcomp::window_manager()) {
             auto& d = display();
-            d.probe.copied(getpid(), generation, full);
+            d.probe.copied(getpid(), generation, full, g_config.build);
             if (recovering)
                 PN_DISPLAY_SAMPLE(2, "resumed %d %d %llu %llu", w, h, static_cast<unsigned long long>(generation),
                                   static_cast<unsigned long long>(gate.ticket()));

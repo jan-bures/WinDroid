@@ -1269,3 +1269,23 @@ original captured native source, not 1440×2560. No automatic modes or
 persistent preference changes. A full new-generation guest frame, actual
 app layout and input/retained state followed by a confirmed return are
 necessary evidence; host tests alone cannot establish native reflow.
+
+[Measured, Lab42] Native inner boot and Calculator+ result 77, 492×522 DIP
+were confirmed. The Android cover-sized viewport offered the new explicit
+trial and the request was consumed, but all four timed screenshots retained
+the original letterboxed view. The report contained the request checkpoint
+and the original generation-1 compositor frames only; no live mode row or
+new-generation frame was observed. The original guest still responded to
+the Calculator menu, with the same result and DIP bounds. Normal shutdown
+succeeded. This was not an actual live resize or a demonstrated rollback.
+
+[Lab43 fix candidate] Source inspection explains the absent live row: the
+socket host enters session_init before calling boot and never reaches the
+assignment of g_config.build from ntdll; the launch-local build is zero.
+Pass the actual build alongside the successful registered-compositor copy
+in the existing session probe, resetting with producer/generation/build.
+The host uses this recorded build for the existing verified-profile check;
+all exact panel, ready, WNF, checkpoint, generation and presenter checks
+remain. Bounded numeric livegate reports show which condition refused a
+request, without process paths or user input. No file-access or resource
+policy changed. Actual reflow remains to be tested.

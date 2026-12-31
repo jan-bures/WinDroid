@@ -796,15 +796,26 @@ void take_line(const std::string& line, Client* from = nullptr) {
 #ifdef POCKETNT_TEST_RESOURCES
         const char* opt = std::getenv("POCKETNT_LAB_VIEWPORT");
         const char* native_opt = std::getenv("POCKETNT_LAB_NATIVE_VIEWPORT");
-        const bool stock = opt && std::string_view(opt) == "1" && !native_opt;
-        const bool native = !opt && native_opt && std::string_view(native_opt) == "1" &&
-            boot_panel::active(g_config.build, g_config.screen_w, g_config.screen_h) &&
-            native_panel(g_config.screen_w, g_config.screen_h);
-        if (!from || !(stock || native) || !display_probe_enabled() ||
-            scale_range_enabled() || scale_trial_active()) return;
+        if (!from || !display_probe_enabled()) return;
         UserGuard guard;
         auto& d = display();
         auto& live = d.live;
+        const bool stock = opt && std::string_view(opt) == "1" && !native_opt;
+        // The socket host never calls boot() and has build=0. Only use the
+        // actual build reported by the registered compositor's copied frame;
+        // the ordinary guest boot still determines it from ntdll.
+        const bool native = !opt && native_opt && std::string_view(native_opt) == "1" &&
+            boot_panel::active(d.probe.build, g_config.screen_w, g_config.screen_h) &&
+            native_panel(g_config.screen_w, g_config.screen_h);
+        auto gate_sample = [&](unsigned reason) {
+            static std::atomic<unsigned> budget{8};
+            if (display_sample(budget))
+                PN_INFO("[panel] %lld %d 0 livegate %u %u %u %llu %llu", display_probe_ms(), int(getpid()),
+                        reason, unsigned(stock) | (unsigned(native) << 1), d.probe.build,
+                        static_cast<unsigned long long>(d.gate.ticket()),
+                        static_cast<unsigned long long>(d.probe.generation));
+        };
+        if (!(stock || native) || scale_range_enabled() || scale_trial_active()) { gate_sample(1); return; }
         if (line == "?stock") {
             if (live.phase == LiveTrial::Target) live.until = 0;
             d.ev.notify_all();
@@ -812,16 +823,18 @@ void take_line(const std::string& line, Client* from = nullptr) {
         }
         const auto ticket = d.gate.ticket();
         int w = 0, h = 0;
-        if (std::sscanf(line.c_str(), "?live %4d %4d", &w, &h) == 2 &&
-            line == "?live " + std::to_string(w) + " " + std::to_string(h) + " " + std::to_string(ticket) &&
-            ready() && session_has(SLOT_WNF) && !d.ending &&
-            (native ? d.w == g_config.screen_w && d.h == g_config.screen_h : d.w == 1440 && d.h == 2560) &&
-            d.notice.last == ticket && d.probe.checkpoints &&
-            d.probe.whole && d.probe.generation == ticket &&
-            live.begin(w, h, ticket, d.gate, d.probe.pid, now_ms(), native)) {
+        unsigned reason = 0;
+        if (std::sscanf(line.c_str(), "?live %4d %4d", &w, &h) != 2 ||
+            line != "?live " + std::to_string(w) + " " + std::to_string(h) + " " + std::to_string(ticket)) reason = 2;
+        else if (!ready() || !session_has(SLOT_WNF) || d.ending) reason = 3;
+        else if (!(native ? d.w == g_config.screen_w && d.h == g_config.screen_h : d.w == 1440 && d.h == 2560)) reason = 4;
+        else if (d.notice.last != ticket || !d.probe.checkpoints || !d.probe.whole || d.probe.generation != ticket) reason = 5;
+        else if (!live.begin(w, h, ticket, d.gate, d.probe.pid, now_ms(), native)) reason = 6;
+        else {
             resize_screen(live.width, live.height);
             d.ev.notify_all();
         }
+        gate_sample(reason);
         log_live(d);
 #endif
         return;
