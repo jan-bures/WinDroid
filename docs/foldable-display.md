@@ -450,6 +450,21 @@ handles, private file names, or new permissions are recorded. No
 behavioral change from Lab32; compare stock and native mode before
 further changes.
 
+**Lab34 Mac result, measured.** The stock and alternate DWM create and
+map both original data assets with status 0. The alternate fallback
+also creates a section (`assetsection 1 0 285212672 2 0`) and maps it
+(`assetmap 1 0 1 2 0`) successfully with the original requested flags.
+No security/image failure is indicated. In both stock and alternate,
+all six later capcaller queries were class pair 2,2 (ShellChrome inside
+ShellChrome), while the direct UIX bootstrap was class 1,4. Lab35 tests
+only that known two-frame Chrome caller after a confirmed alternate
+boot with installed-family values. The actual panel, ordinary DWM,
+StartHost and other app queries remain genuine. `chromecap` records
+acceptance. This isolated experiment may produce incorrectly placed
+bars if these are physical layout queries: require real screen-edge
+placement, control operation and Start/app reflow; a visible but
+misplaced bar is not a pass. No asset, signature or permission change.
+
 Each kernel start gets a new Android drawing surface, native window and
 reader identity. A retired reader cannot publish to the new surface.
 If the one-shot panel asks for a restart, Lab stops for inspection before
