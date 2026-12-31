@@ -73,13 +73,13 @@ struct Calculator : App {
 
     // App-scoped public StatusBar and ApplicationView APIs. This measures a
     // real visibility request, not a workaround for the display driver.
-    bool chrome_busy = false;
+    bool chrome_busy = false, chrome_hide_next = false;
     void chrome_row(const char16_t* name, const Text& text) {
         set(p.find<IMenuFlyoutItem>(name), &IMenuFlyoutItem::put_Text, text.h);
     }
     static Text chrome_rect(HRESULT hr, Rect r) {
         if (hr < 0) return hex((u32)hr);
-        return Text::of((int)r.Width) + u"x" + Text::of((int)r.Height);
+        return Text::of((int)r.X) + u"," + Text::of((int)r.Y) + u" " + Text::of((int)r.Width) + u"x" + Text::of((int)r.Height);
     }
     void chrome_view() {
         auto view = ask(statics<IApplicationViewStatics2>(u"Windows.UI.ViewManagement.ApplicationView"), &IApplicationViewStatics2::GetForCurrentView);
@@ -108,16 +108,37 @@ struct Calculator : App {
         Rect before{}, after{};
         HRESULT b = bar->get_OccludedRect(&before);
         Ref<IAsyncAction> action;
-        HRESULT begin = bar->ShowAsync(action.out()), end = begin;
-        chrome_row(u"chrome_status", Text(u"Status call: ") + hex((u32)begin));
+        const bool hide = chrome_hide_next;
+        HRESULT begin = hide ? bar->HideAsync(action.out()) : bar->ShowAsync(action.out()), end = begin;
+        chrome_row(u"chrome_status", Text(hide ? u"Hide call: " : u"Show call: ") + hex((u32)begin));
         if (begin >= 0) {
             if (action) { auto result = co_await action; end = result.hr; }
             else end = E_FAIL;
         }
         co_await Pause{300};
         HRESULT a = bar->get_OccludedRect(&after);
-        chrome_row(u"chrome_status", Text(u"Status ") + hex((u32)begin) + u"/" + hex((u32)end));
+        chrome_row(u"chrome_status", Text(hide ? u"Hide " : u"Show ") + hex((u32)begin) + u"/" + hex((u32)end));
+        if (begin >= 0 && end >= 0) {
+            chrome_hide_next = !hide;
+            chrome_row(u"show_status", Text(chrome_hide_next ? tr(u"Hide status bar", u"隐藏状态栏") : tr(u"Show status bar", u"显示状态栏")));
+        }
         chrome_row(u"chrome_geometry", Text(u"Bar ") + chrome_rect(b, before) + u" > " + chrome_rect(a, after));
+        chrome_view();
+        chrome_busy = false;
+    }
+    Job<> toggle_chrome_fullscreen() {
+        if (chrome_busy) co_return;
+        chrome_busy = true;
+        auto view = as<IApplicationView3>(ask(statics<IApplicationViewStatics2>(u"Windows.UI.ViewManagement.ApplicationView"), &IApplicationViewStatics2::GetForCurrentView));
+        bool full = false, accepted = false;
+        HRESULT state = view ? view->get_IsFullScreenMode(&full) : E_NOINTERFACE;
+        HRESULT hr = state;
+        if (state >= 0) hr = full ? view->ExitFullScreenMode() : view->TryEnterFullScreenMode(&accepted);
+        chrome_row(u"chrome_overlays", Text(full ? u"Exit FS " : u"Enter FS ") + hex((u32)hr) + (full ? u"" : accepted ? u" yes" : u" no"));
+        co_await Pause{300};
+        bool after = false;
+        if (view && view->get_IsFullScreenMode(&after) >= 0)
+            chrome_row(u"fullscreen", Text(after ? tr(u"Exit full-screen", u"退出全屏") : tr(u"Enter full-screen", u"进入全屏")));
         chrome_view();
         chrome_busy = false;
     }
@@ -142,6 +163,7 @@ struct Calculator : App {
                 on(b, &IButtonBase::add_Click, [this](IInspectable* sender, IRoutedEventArgs*) { press(unbox(ask(sender, &IFrameworkElement::get_Tag))); });
             }
         on(p.find<IMenuFlyoutItem>(u"show_status"), &IMenuFlyoutItem::add_Click, [this] { show_status_bar().leave(); });
+        on(p.find<IMenuFlyoutItem>(u"fullscreen"), &IMenuFlyoutItem::add_Click, [this] { toggle_chrome_fullscreen().leave(); });
         on(p.find<IMenuFlyoutItem>(u"show_overlays"), &IMenuFlyoutItem::add_Click, [this] { show_system_overlays(); });
         on(p.find<IMenuFlyoutItem>(u"fit"), &IMenuFlyoutItem::add_Click, [this] { toggle_trial(); });
         on(p.find<IMenuFlyoutItem>(u"standard"), &IMenuFlyoutItem::add_Click, [this] { mode(false); });

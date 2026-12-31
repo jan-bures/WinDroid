@@ -22,6 +22,7 @@
       <MenuFlyoutItem x:Name='fit' Text='[[Try adaptive layout|试用自适应布局]]'/>
       <MenuFlyoutItem x:Name='bounds' IsEnabled='False' Text='[[View size|视图大小]]'/>
       <MenuFlyoutItem x:Name='show_status' Text='[[Show status bar|显示状态栏]]'/>
+      <MenuFlyoutItem x:Name='fullscreen' Text='[[Enter full-screen|进入全屏]]'/>
       <MenuFlyoutItem x:Name='show_overlays' Text='[[Show system overlays|显示系统覆盖层]]'/>
       <MenuFlyoutItem x:Name='chrome_status' IsEnabled='False' Text='[[Status result|状态栏结果]]'/>
       <MenuFlyoutItem x:Name='chrome_geometry' IsEnabled='False' Text='[[Status geometry|状态栏尺寸]]'/>

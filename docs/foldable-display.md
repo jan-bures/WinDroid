@@ -1567,3 +1567,56 @@ and versioned manifest, with unchanged existing icons and resource PRI.
 Built on the Surface with native LLVM/LLD 23.1.8 using private, verified
 Windows image metadata and import symbols; no original Windows files
 are checked into the repository. Actual guest execution is pending.
+[Measured, Lab49 Surface paired native controls] The identical blank Notes+
+editor on the migrated Surface VM rendered Start and the app list at
+1968x2184 (400%) and 1080x2520 (300%), with no original top or navigation
+bars. The focused editor changed toolbar y=498 to y=330 (inner 492x546
+preview) and y=713 to y=424 (cover 324x756 preview), yet the keyboard
+remained black. Checkpoint masks were respectively 268435200 and
+268435440, followed by three full 4294967295 masks in both profiles.
+Strides were 7872 and 4320. This reproduces the Mac behavior on the
+Surface without relying on host-specific native samples. No note was
+entered or saved. Both guest sessions shut down normally.
+
+[Measured, Lab50 Surface] The signed APK installed in place preserving
+the configured v0.7.6 image and Calculator+ result 77. All three profiles
+reached actual Start and Calculator+. Stock showed its genuine status
+and navigation bars; neither native profile did. A first stock app-list
+attempt accidentally launched News and Android terminated the WinDroid
+process for LOW_MEMORY in the 2048 MiB VM. The image was retained, stock
+boot was retried once, and subsequent single-gesture/wait/inspect steps
+successfully opened Calculator+ and finished the matched measurements.
+
+| Profile | StatusBar call / completion | Occlusion size before > after (DIP) | Overlay HRESULT | Suppress / fullscreen | Visible bounds (DIP) |
+| --- | --- | --- | --- | --- | --- |
+| Stock 1440x2560 | 0 / 0 | 360x24 > 360x24 | 0 | 0 / 0 | 360x568 |
+| Inner 1968x2184 | 0 / 0 | 492x24 > 492x24 | 0 | 0 / 0 | 492x522 |
+| Cover 1080x2520 | 0 / 0 | 360x0 > 360x24 | 0 | 0 / 0 | 360x816 |
+
+Each request was explicit and separate; after closing the menu, neither
+native view drew the original status or navigation bars. The cover
+occlusion changed despite no visual change; this is stronger evidence
+that the request reached the app-view state, not evidence that the shell
+composed the bar. Stock status was already visible. The standard overlay
+call is specified for a full-screen application; all three views reported
+not full-screen, and the stock call did not change visuals. Its successful
+native no-op is inconclusive, not proof of navigation bar behavior.
+Rectangle origins were not recorded. No guest settings, notes or
+calculator state were altered. Both native and stock sessions shut down
+normally, and Android was powered off after restoring the inner viewport.
+
+[Proposed Lab51] Keep the documented app-scoped status request and add an
+explicit reversible Hide/Show cycle based on the last completed request.
+Record integer-DIP rectangle origins as well as sizes, before/after
+occlusion and current visible bounds. Add an explicit app-only fullscreen
+enter/exit action using the verified original IApplicationView3 API and
+test the existing overlay call only when the view reports fullscreen.
+Report the actual HRESULT and accepted boolean, never set persistent
+windowing preference. Test stock hide/show and fullscreen exit as positive
+visual controls and compare both native modes. If the stock fullscreen
+request is declined, its overlay call remains inconclusive. The operator
+must restore status shown and exit fullscreen before stopping; no global
+settings or access controls change, no fabricated guest visual. These
+are app-level observations, not a claim of whole-shell repair. Public API
+references: https://learn.microsoft.com/uwp/api/windows.ui.viewmanagement.statusbar
+and https://learn.microsoft.com/uwp/api/windows.ui.viewmanagement.applicationview.tryenterfullscreenmode .
