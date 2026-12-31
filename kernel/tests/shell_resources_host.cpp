@@ -22,6 +22,10 @@ int main() {
     assert(boot_panel::uix_preference(boot_panel::uix_key,u"ResolutionOverrideHeight") == 2);
     assert(boot_panel::uix_preference(boot_panel::uix_key,u"PixelsPerViewPixelOverride") == 3);
     assert(!boot_panel::uix_preference(boot_panel::uix_key,u"WatchDogFailFast"));
+    assert(boot_panel::uix_temporary(boot_panel::uix_key,u"PixelsPerViewPixelOverride"));
+    assert(!boot_panel::uix_temporary(boot_panel::uix_key,u"ResolutionOverrideWidth"));
+    assert(!boot_panel::uix_temporary(boot_panel::uix_key,u"ResolutionOverrideHeight"));
+    assert(!boot_panel::uix_temporary(boot_panel::uix_key,u"WatchDogFailFast"));
     assert(!boot_panel::uix_preference(key,u"ResolutionOverrideWidth"));
     assert(!boot_panel::uix_preference(u"\\REGISTRY\\USER\\Software\\Microsoft\\UIX",u"ResolutionOverrideWidth"));
     assert(!boot_panel::temporary(u"\\Software\\Microsoft\\Shell\\LogicalResolution2",u"Width"));

@@ -120,5 +120,42 @@ int main() {
             assert(actual == (panel ? std::vector<u32>{77,300,1080,2520} : std::vector<u32>{77}));
         }
     }
+    // Current candidate supplies only the exact density DWORD. A normal
+    // restart must discard it, and other UIX properties remain persistent.
+    journal.clear();
+    auto density_record = [&](std::u16string_view name,u32 value) {
+        const bool temp = boot_panel::uix_temporary(boot_panel::uix_key,name);
+        put(regjournal::kSetValue | (temp ? unsigned(regjournal::kVolatile) : 0u));
+        put(4); text(boot_panel::uix_key); text(name); put(4); put(value);
+    };
+    density_record(u"Other",77);
+    const auto density_start=journal.size();
+    density_record(u"PixelsPerViewPixelOverride",300);
+    for (bool restart : {false,true}) {
+        index::Input input{journal.data(),journal.size(),1,restart ? journal.size() : density_start,0,{},{}};
+        const auto built=index::make(input);
+        auto get = [&](auto& out,u32 at) {
+            assert(at+sizeof out<=built.file.size());
+            std::memcpy(&out,built.file.data()+at,sizeof out);
+        };
+        index::Header header{};
+        get(header,0);
+        for (bool current : {false,true}) {
+            index::Key key{};
+            get(key,current ? header.of_session.root : header.lasting.root);
+            while(key.kid_count) { assert(key.kid_count==1); get(key,key.kids); }
+            const bool panel=current && !restart;
+            assert(key.value_count==(panel ? 2u : 1u));
+            std::vector<u32> actual;
+            for(unsigned i=0;i<key.value_count;++i) {
+                index::Value value{};
+                get(value,key.values+i*sizeof value);
+                u32 n; get(n,value.data+4);
+                assert(value.type==4); actual.push_back(n);
+            }
+            std::sort(actual.begin(),actual.end());
+            assert(actual==(panel ? std::vector<u32>{77,300} : std::vector<u32>{77}));
+        }
+    }
     std::puts("Trial cache and native UIX values visible only during the selected boot; unrelated values survive.");
 }

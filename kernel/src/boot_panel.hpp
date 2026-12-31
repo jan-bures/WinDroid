@@ -39,6 +39,11 @@ inline unsigned uix_preference(std::u16string_view key, std::u16string_view name
     for (unsigned i = 0; i < std::size(uix_names); ++i) if (same_name(name, uix_names[i])) return i + 1;
     return 0;
 }
+// Keep the exact resolution query names observable, but stage only the
+// density preference after the dimension override selected an absent family.
+inline bool uix_temporary(std::u16string_view key, std::u16string_view name) {
+    return uix_preference(key, name) == 3;
+}
 inline constexpr char16_t selector[] = u"\\REGISTRY\\MACHINE\\Software\\Microsoft\\Shell\\LogicalResolution";
 
 inline bool stock(unsigned type, const unsigned char* bytes, size_t count, unsigned expected) {

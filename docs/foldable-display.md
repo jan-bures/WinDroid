@@ -1752,3 +1752,42 @@ result (0 absent key, 1 existing configured value, 2 committed, 3 error) and
 actual DWM/Start reads for the three names. Compare to Lab 53, including
 stock recovery, system bars, original keyboard, Start, and app geometry.
 Do not infer success from the preference transaction alone.
+
+### Lab 53 Surface paired keyboard result
+
+The stock (1440x2560) and native cover (1080x2520) guest both loaded the
+same FingerKBAssets1440x2560 family during DWM startup. Attributes, open,
+section and map phases each returned success in both runs. Original chrome
+module open/map events and both ShellChrome/UIXMobile family maps also
+returned success. Stock Notes+ showed the actual keyboard upon focusing
+the blank editor; native cover Notes+ showed a caret and displaced its
+toolbar upward, but the reserved keyboard area remained black. Native
+Start and the app list otherwise worked at the full cover dimensions,
+with the native status/navigation visuals still missing. This excludes
+a failed or missing initial FingerKBAssets load as the immediate cause;
+it does not establish that the resource layout is appropriate at the new
+geometry or that the original visual tree was created.
+
+### Lab 54 Surface: real UIX geometry preference failed before Start
+
+The signed in-place update booted the installed Windows image normally with
+original stock Start and navigation. The subsequent native cover boot
+committed all three UIX preferences and DWM actually read width 1080,
+height 2520, density 300. The initial direct UIX GDI calls still returned
+the stock 1440x2560 bootstrap dimensions. Shortly after the overrides,
+DWM tried the absent ShellChromeAssets480x800 family four times
+(OBJECT_NAME_NOT_FOUND), reported hard error 4032121176 and terminated.
+The one-boot UI returned Windows is off, and the original drive remained
+installed. No app or chrome validation is possible in that failed session.
+This demonstrates why simply supplying native geometry at UIX initialization
+is not sufficient; the resource selector must be kept separate from it.
+There is no established independent selector setting. No loader, signature,
+or access policy is loosened. Lab 55 isolates the original density setting,
+without the dimension overrides, so the existing bootstrap resource choice
+can be compared against visible chrome and actual native window geometry.
+Only the exact density DWORD is session-volatile; the old name probes
+remain for both dimension settings. Stock recovery is required.
+Normal stock recovery was verified visually, with original Start and
+status/navigation bars, and the same installed image. DWM and Start both
+queried all three UIX values, each absent (actual 0, present 0). The stock
+resource maps and all four keyboard-resource phases succeeded again.
