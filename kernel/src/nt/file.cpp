@@ -437,7 +437,8 @@ static NTSTATUS open_file(u64 handle_out, u32 access, u64 attrs, u64 iosb, u32 d
             if (viewport && (d.live.phase != win32k::LiveTrial::Target || ticket != d.live.target ||
                              d.live.manager != getpid())) return denied(5, ticket);
             if (d.ending) return denied(6, ticket);
-            if (!resources::eligible(asset, d.w, d.h, access, options)) return denied(7, ticket);
+            if (!(boot ? resources::eligible_boot_open(asset, d.w, d.h, access, options, share) :
+                         resources::eligible(asset, d.w, d.h, access, options))) return denied(7, ticket);
             if (boot) {
                 if (ticket != 1 || d.w != g_config.screen_w || d.h != g_config.screen_h) return denied(8, ticket);
             } else if (!d.notice.last || !d.gate.confirmed || ticket <= 1) return denied(9, ticket);

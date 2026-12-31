@@ -17,6 +17,18 @@ inline bool eligible(ShellAsset a, unsigned w, unsigned h, unsigned access, unsi
                            (a.uix && a.width == 480 && a.height == 800));
 }
 
+// FILE_DISALLOW_EXCLUSIVE requires a write-access check only when the
+// caller omits FILE_SHARE_READ. The observed read-shared open already
+// meets that condition; never normalize this flag on exclusive opens.
+// Keep the original options on the actual open. This helper is limited
+// to the existing one-boot, verified read-only data-resource trial.
+inline bool eligible_boot_open(ShellAsset a, unsigned w, unsigned h, unsigned access,
+                                unsigned options, unsigned share) {
+    constexpr unsigned disallow_exclusive = 0x20000;
+    if (!(share & 1) || (share & 2)) return false;
+    return eligible(a, w, h, access, options & ~disallow_exclusive);
+}
+
 inline std::u16string sibling(std::u16string_view path, ShellAsset a) {
     std::u16string out(path.substr(0, path.find_last_of(u'\\') + 1));
     out += a.uix ? u"UIXMobileAssets1440x2560.dll" : u"ShellChromeAssets1440x2560.dll";

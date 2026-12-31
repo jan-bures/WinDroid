@@ -49,6 +49,18 @@ int main() {
     assert(!pn::resources::eligible(data_asset, 1968, 2184, 0x120089 | 0x20, 0x60));
     assert(!pn::resources::eligible(data_asset, 1968, 2184, 0x120089 | 2, 0x60));
     assert(!pn::resources::eligible(data_asset, 1968, 2184, 0x120089, 0x1000));
+    // Observed Lab31: GENERIC_READ | SYNCHRONIZE | READ_ATTRIBUTES,
+    // FILE_SHARE_READ | FILE_SHARE_DELETE, and DISALLOW_EXCLUSIVE.
+    constexpr unsigned observed_access = 0x80100080, observed_options = 0x20060;
+    assert(!pn::resources::eligible(data_asset, 1968, 2184, observed_access, observed_options));
+    assert(pn::resources::eligible_boot_open(data_asset, 1968, 2184, observed_access, observed_options, 5));
+    for (unsigned share : {0u, 2u, 3u, 4u, 6u, 7u})
+        assert(!pn::resources::eligible_boot_open(data_asset, 1968, 2184, observed_access, observed_options, share));
+    for (unsigned flag : {0x20u, 2u, 0x10000u, 0x40000000u, 0x10000000u})
+        assert(!pn::resources::eligible_boot_open(data_asset, 1968, 2184, observed_access | flag, observed_options, 5));
+    for (unsigned flag : {0x1000u, 0x4000u, 0x200000u, 0x10000u})
+        assert(!pn::resources::eligible_boot_open(data_asset, 1968, 2184, observed_access, observed_options | flag, 5));
+    assert(!pn::resources::eligible_boot_open(data_asset, 1080, 2520, observed_access, observed_options, 5));
     using pn::uix_boot::chrome_layout_value;
     constexpr auto chrome = " ntdll.dll+12 KernelBase.dll+34 ShellChromeAPI.dll+56 ShellChrome.dll+78";
     assert(pn::uix_boot::chrome_asset(1, 1, false, 1440, 2560, true));

@@ -405,6 +405,21 @@ failure or grant write, execute, delete or backup intent. If this is not
 the refused condition, use the measured reason rather than loosening
 checks indiscriminately.
 
+**Lab31 Mac result, measured.** Stock boot and bars work, inner native
+Start and full frames remain functional, but native bars are absent. Both
+missing asset opens recorded `assetopen 2148532352 5 131168 0 0` and
+`assetgate 7 1`: GENERIC_READ | SYNCHRONIZE | FILE_READ_ATTRIBUTES,
+FILE_SHARE_READ | FILE_SHARE_DELETE, synchronous nonalert/non-directory
+plus FILE_DISALLOW_EXCLUSIVE (0x20000). Microsoft documents that the
+latter requires checking write access only if FILE_SHARE_READ is absent;
+here the caller explicitly includes FILE_SHARE_READ. Lab32 recognizes
+this exact ordinary read-shared option in the one-boot eligibility test,
+while preserving the actual call flags, normal ACL/sharing checks,
+unchanged data digest and subsequent image validation. The nonboot trial
+remains unchanged; opens lacking read-sharing or with write-sharing,
+write/execute/delete access or other unsupported options still fail.
+This is a candidate, not evidence that the bars are restored.
+
 Each kernel start gets a new Android drawing surface, native window and
 reader identity. A retired reader cannot publish to the new surface.
 If the one-shot panel asks for a restart, Lab stops for inspection before
