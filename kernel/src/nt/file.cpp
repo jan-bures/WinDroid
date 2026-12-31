@@ -16,11 +16,12 @@
 
 #include "../debug.hpp"
 #include "../display_probe.hpp"
+#include "../boot_panel.hpp"
+#include "../uix_boot_metrics.hpp"
 #ifdef POCKETNT_TEST_RESOURCES
 #include "../dcomp/driver.hpp"
 #include "../win32k/window.hpp"
 #include "../shell_resources.hpp"
-#include "../boot_panel.hpp"
 #endif
 #include "../boot.hpp"
 #include "../console.hpp"
@@ -394,6 +395,10 @@ static NTSTATUS open_file(u64 handle_out, u32 access, u64 attrs, u64 iosb, u32 d
     if (display_probe_enabled() && disposition == FILE_OPEN) {
         const auto asset = shell_asset(upper);
         if (!asset.directory) return s;
+        if (boot_panel::active(g_config.build, g_config.screen_w, g_config.screen_h) &&
+            uix_boot::start_asset(display_role(process().image_path), asset.directory, asset.uix,
+                                  asset.width, asset.height, nt_success(s)))
+            uix_boot::start_assets_loaded.store(true, std::memory_order_relaxed);
         if (asset.uix)
             PN_DISPLAY_SAMPLE(16, "uixasset %u %u %u %u", asset.directory, asset.width, asset.height, static_cast<unsigned>(s));
         else

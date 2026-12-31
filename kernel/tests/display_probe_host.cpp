@@ -24,6 +24,20 @@ int main() {
     assert(bootstrap_cap(true, 1, 1, 0, false, 10, uix) == 2560);
     assert(!bootstrap_cap(false, 1, 1, 0, false, 8, uix));
     assert(!bootstrap_cap(true, 2, 1, 0, false, 8, uix));
+    // StartHost launches after DWM is already presenting. Its own original
+    // UIX asset open, and not the compositor's first frame, ends its allowance.
+    assert(bootstrap_cap(true, 3, 1, 1, false, 8, uix) == 1440);
+    assert(bootstrap_cap(true, 3, 1, 1, false, 10, uix) == 2560);
+    assert(!bootstrap_cap(true, 3, 1, 1, false, 8, uix, true));
+    assert(!bootstrap_cap(true, 3, 2, 1, false, 8, uix));
+    assert(!bootstrap_cap(true, 3, 1, 1, true, 8, uix));
+    assert(!bootstrap_cap(true, 3, 1, 1, false, 8, " gdi32.dll+1 App.dll+2 UIXMobile.dll+3"));
+    assert(!bootstrap_cap(true, 0, 1, 1, false, 8, uix));
+    assert(pn::uix_boot::start_asset(3, 1, true, 1440, 2560, true));
+    assert(!pn::uix_boot::start_asset(1, 1, true, 1440, 2560, true));
+    assert(!pn::uix_boot::start_asset(3, 1, false, 1440, 2560, true));
+    assert(!pn::uix_boot::start_asset(3, 1, true, 480, 800, true));
+    assert(!pn::uix_boot::start_asset(3, 1, true, 1440, 2560, false));
     assert(!bootstrap_cap(true, 1, 2, 0, false, 8, uix));
     assert(!bootstrap_cap(true, 1, 1, 1, false, 8, uix));
     assert(!bootstrap_cap(true, 1, 1, 0, true, 8, uix));
@@ -34,6 +48,7 @@ int main() {
 
     assert(pn::display_role(u"C:\\Windows\\System32\\DWM.EXE") == 1);
     assert(pn::display_role(u"siHost.exe") == 2);
+    assert(pn::display_role(u"C:\\Programs\\Start\\starthost.exe") == 3);
     assert(pn::display_role(u"other-dwm.exe") == 0);
     assert(pn::display_role(u"SystemSettings.Phone.exe") == 4);
     assert(pn::display_role(u"SystemSettingsBroker.exe") == 5);

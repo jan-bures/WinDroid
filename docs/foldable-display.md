@@ -325,6 +325,37 @@ arbitrary aspect ratios until measured. If the branch is not reached or
 fails to enable true layout, trace the actual resource qualifier path
 and use its narrower interface rather than extending a global metrics lie.
 
+**Lab27/28 Mac ARM64 Android16 VM, measured; Lab29 hypothesis.** The
+configured guest cold-boots and recovers at stock size. The native inner
+boot at 1968×2184 got past compositor initialization: DWM requested the
+1440×2560 qualifier in both direct GDI calls, opened both installed data
+asset families successfully, bound a 1968×2184 allocation with stride
+7872, and produced three full present samples. Android reported the same
+1968×2184 frame and no viewport fit, but the display stayed black and
+Start never appeared. The subsequent ordinary stock boot was responsive.
+
+The Lab28 report reads early and late complete numeric rows even when
+fatal traces overwhelm the ordinary log tail. It captured a *different*
+process requesting attributes of UIXMobileAssets480x800.dll in System32,
+with OBJECT_NAME_NOT_FOUND (0xC0000034); the repeating hard error
+0xF0554958 and termination 0xE0554958 were observed in the guest log.
+The earlier display role check named start.exe, not the actual
+Programs/Start/starthost.exe (see [shell notes](research/03-shell.md#4-how-start-is-drawn)).
+The unidentified process may be StartHost; this is a hypothesis, not a
+verified process identification. StartHost is a distinct UIX client and
+its initial qualifier query can happen after DWM's first present.
+
+Lab29 identifies that shell host and permits the same direct UIX query
+only during its own initial resource selection in the one-shot generation,
+ending when that process successfully opens the existing UIX data asset.
+The DWM gate, ordinary app metrics, real panel geometry, and file access
+rules stay unchanged. A hard-error sample records the numeric status in
+the caller's role; it does not change error handling. The report preserves
+first bootstrap samples as well as late events during a restart loop.
+Require target Start and app navigation without a host fit; if StartHost
+is not the failing role, identify the actual role rather than allowing all
+processes to use the bootstrap qualifier.
+
 Each kernel start gets a new Android drawing surface, native window and
 reader identity. A retired reader cannot publish to the new surface.
 If the one-shot panel asks for a restart, Lab stops for inspection before

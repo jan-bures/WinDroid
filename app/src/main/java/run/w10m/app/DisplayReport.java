@@ -71,6 +71,7 @@ final class DisplayReport {
     private static final class Accumulator {
         final StringBuilder out = new StringBuilder();
         final StringBuilder focus = new StringBuilder();
+        final StringBuilder startup = new StringBuilder();
         boolean trimmed = false, capped = false;
 
         void read(String log) {
@@ -78,7 +79,7 @@ final class DisplayReport {
             while (match.find()) {
                 int fields;
                 switch (match.group(3)) {
-                    case "setdevice": case "setconfig": case "manager": fields = 1; break;
+                    case "harderror": case "setdevice": case "setconfig": case "manager": fields = 1; break;
                     case "selector": case "watch": case "received": case "requery": fields = 2; break;
                     case "termination": case "shellmode": case "enumerate": case "modes": fields = 3; break;
                     case "retained": case "resumed": case "retreat": case "choices": case "attach": case "devmode": fields = 4; break;
@@ -106,7 +107,16 @@ final class DisplayReport {
                         || event.equals("mark") || event.equals("copies") || event.equals("lookup")
                         || event.equals("store") || event.equals("setdevice") || event.equals("setconfig")
                         || event.equals("unknowninfo") || match.group(2).charAt(0) >= '4';
-                if (relevant) {
+                boolean bootstrap = event.equals("shellmode") || event.equals("uixquery") || event.equals("uixcaps")
+                        || event.equals("assetquery") || event.equals("assetstat") || event.equals("asset")
+                        || event.equals("uixasset") || event.equals("resource") || event.equals("harderror");
+                // Preserve earliest resource/qualifier evidence while also retaining
+                // recent events, including later repeated errors. Bound both sections.
+                if (bootstrap && startup.length() + match.group(1).length() + 1 <= 6000) {
+                    startup.append(match.group(1)).append('\n');
+                    continue;
+                }
+                if (relevant || bootstrap) {
                     focus.append(match.group(1)).append('\n');
                     while (focus.length() > 12000) {
                         focus.delete(0, focus.indexOf("\n") + 1);
@@ -125,8 +135,9 @@ final class DisplayReport {
         }
 
         String result() {
-            if (focus.length() == 0) return out.toString();
+            if (startup.length() == 0 && focus.length() == 0) return out.toString();
             return (trimmed ? "[earlier scale samples dropped]\n" : "")
+                    + (startup.length() == 0 ? "" : "[first display bootstrap samples]\n" + startup)
                     + "[recent scale and checkpoint samples]\n" + focus + "[other samples]\n" + out;
         }
     }

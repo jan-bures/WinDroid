@@ -381,15 +381,16 @@ NTSYS(NtGdiSetBrushOrg) {
 // NtGdiGetDeviceCaps(hdc, index)
 NTSYS(NtGdiGetDeviceCaps) {
     const auto index = c.arg32(1);
+    const auto role = display_role(process().image_path);
     if ((index == 8 || index == 10) && boot_panel::active(g_config.build, g_config.screen_w, g_config.screen_h) &&
-        display_role(process().image_path) == 1) {
+        (role == 1 || role == 3)) {
         // Syscall dispatch holds UserGuard. UIX's legacy qualifier is not
         // the physical monitor: use the installed bootstrap family only
         // for its direct initial query, never for a real app or scanout.
         const auto& d = display();
         const auto frames = callers_of(*c.uc);
-        const auto value = uix_boot::bootstrap_cap(true, 1, d.gate.ticket(), d.gate.confirmed, d.ending != 0,
-                                                   index, frames);
+        const auto value = uix_boot::bootstrap_cap(true, role, d.gate.ticket(), d.gate.confirmed, d.ending != 0,
+                                                   index, frames, uix_boot::start_assets_loaded.load(std::memory_order_relaxed));
         // Measure denied as well as accepted bootstrap queries without logging stack addresses.
         PN_DISPLAY_SAMPLE(24, "uixquery %u %u %u %llu %llu", index, unsigned(value),
                           unsigned(uix_boot::direct_uix_caller(frames)),

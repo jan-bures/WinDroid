@@ -31,7 +31,7 @@ inline unsigned display_role(std::u16string_view path) {
         }
         return true;
     };
-    return matches(u"dwm.exe") ? 1u : matches(u"sihost.exe") ? 2u : matches(u"start.exe") ? 3u :
+    return matches(u"dwm.exe") ? 1u : matches(u"sihost.exe") ? 2u : (matches(u"start.exe") || matches(u"starthost.exe")) ? 3u :
            matches(u"systemsettings.phone.exe") ? 4u : matches(u"systemsettingsbroker.exe") ? 5u : 0u;
 }
 // Match only exact settings, never include registry paths or contents in the report.
