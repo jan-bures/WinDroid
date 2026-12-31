@@ -84,7 +84,6 @@ class SettingsActivity : Activity() {
     private var liveButton: Button? = null
     private var checkpoint: Button? = null
     private var guestStartButton: Button? = null
-    private var guestTaskButton: Button? = null
     private var trialControls: View? = null
     private var trialHelp: TextView? = null
 
@@ -238,12 +237,6 @@ class SettingsActivity : Activity() {
                     visibility = View.GONE
                     setText(R.string.guest_start_test)
                     setOnClickListener { if (session.sendGuestShortcut(DisplaySession.GuestShortcut.START)) openWindows() }
-                }, full(10))
-                addView(look.button(Look.Kind.TONAL).apply {
-                    guestTaskButton = this
-                    visibility = View.GONE
-                    setText(R.string.guest_task_test)
-                    setOnClickListener { if (session.tryGuestTaskSwitcher()) openWindows() }
                 }, full(10))
                 addView(look.button(Look.Kind.TONAL).apply {
                     checkpoint = this
@@ -478,7 +471,6 @@ class SettingsActivity : Activity() {
         checkpoint?.isEnabled = s == Session.State.Running && !session.settingUp
         val guestShortcutVisibility = if (session.canSendGuestShortcut()) View.VISIBLE else View.GONE
         guestStartButton?.visibility = guestShortcutVisibility
-        guestTaskButton?.visibility = guestShortcutVisibility
         val w = session.windows
         updatePanelAction()
         val trial = display?.trial == true

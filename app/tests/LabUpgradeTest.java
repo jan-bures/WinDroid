@@ -55,22 +55,6 @@ public final class LabUpgradeTest {
         DisplaySession.KeySink sink = (code, down) -> sent.add(down ? code : -code);
         DisplaySession.GuestShortcut.START.send(sink);
         check(sent.equals(java.util.Arrays.asList(0x5B, -0x5B)));
-        sent.clear();
-        DisplaySession.HeldBack<Object> hold = new DisplaySession.HeldBack<>();
-        check(hold.begin(null, sink) == null && !hold.pending());
-        DisplaySession.HeldBack.Press<Object> press = hold.begin(fold, sink);
-        check(press != null && hold.pending() && hold.begin(fold, sink) == null);
-        check(!hold.release(press, stock, sink) && hold.pending());
-        check(hold.release(press, fold, sink) && !hold.pending());
-        check(!hold.release(press, fold, sink));
-        DisplaySession.HeldBack.Press<Object> newer = hold.begin(fold, sink);
-        check(newer != null && !hold.release(press, fold, sink));
-        hold.releaseCurrent(fold, sink);
-        check(!hold.pending() && !hold.release(newer, fold, sink));
-        DisplaySession.HeldBack.Press<Object> retired = hold.begin(fold, sink);
-        hold.cancel();
-        check(!hold.pending() && !hold.release(retired, recovery, sink));
-        check(sent.equals(java.util.Arrays.asList(0xA6, -0xA6, 0xA6, -0xA6, 0xA6)));
         Map<String, String> env = new HashMap<>();
         for (int[] panel : new int[][]{{1968,2184},{1080,2520},{1080,1920}}) {
             int w = panel[0], h = panel[1];

@@ -445,27 +445,21 @@ NTSYS(NtQueryValueKey) {
     std::u16string name = read_ustr(c.arg(1));
     RegistryLock lk;
     const RegValue* v = reg_value(*k->node, name);
-    RegValue layout_value;
     if (display_probe_enabled()) {
         if (auto pref = scale_preference(k->name, name)) {
             PN_DISPLAY_SAMPLE(24, "lookup %u %d", pref, int(v != nullptr));
             if ((pref == 4 || pref == 5) && boot_panel::temporary(k->name, name)) {
                 const bool stock = v && boot_panel::stock(v->type, v->data.data(), v->data.size(), pref == 4 ? 1440 : 2560);
                 PN_DISPLAY_SAMPLE(8, "selector %u %d", pref, v ? int(stock) : -1);
-                if (boot_panel::active(g_config.build, g_config.screen_w, g_config.screen_h) &&
-                    display_role(process().image_path) == 1) {
-                    const bool loaded = uix_boot::chrome_assets_loaded.load(std::memory_order_relaxed);
-                    const auto frames = callers_of(*c.uc);
-                    const unsigned actual = uix_boot::chrome_layout_value(true, 1, loaded, stock,
-                        pref, g_config.screen_w, g_config.screen_h, frames);
-                    PN_DISPLAY_SAMPLE(24, "layoutselector %u %u %u %u", pref, actual, unsigned(loaded),
-                        unsigned(uix_boot::direct_chrome_caller(frames)));
-                    if (actual && v) {
-                        layout_value = *v; // only the result of this query, never the real hive or journal
-                        layout_value.data[0] = actual & 255;
-                        layout_value.data[1] = (actual >> 8) & 255;
-                        v = &layout_value;
-                    }
+                // Lab30's read-only size override did not restore Chrome and
+                // requested a missing family. Preserve the actual query now.
+                if (display_role(process().image_path) == 1) {
+                    unsigned actual = 0;
+                    if (v && v->type == 4 && v->data.size() == 4)
+                        std::memcpy(&actual, v->data.data(), sizeof actual);
+                    if (actual > 3840) actual = 0;
+                    const unsigned callers = uix_boot::chrome_callers(callers_of(*c.uc));
+                    PN_DISPLAY_SAMPLE(24, "chromereg %u %u %u", pref, actual, callers);
                 }
             }
         }

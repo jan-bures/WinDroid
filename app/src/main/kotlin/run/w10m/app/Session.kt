@@ -278,7 +278,7 @@ class Session private constructor(private val context: Context) : Link.Listener 
     fun canRestartPanel(w: Int, h: Int): Boolean {
         val current = link ?: return false
         val drawn = frame ?: return false
-        return state == State.Running && !settingUp && next == null && !panelRestart.pending() && !guestBack.pending() && panelReady() &&
+        return state == State.Running && !settingUp && next == null && !panelRestart.pending() && panelReady() &&
             current.display.samples && !current.display.range && !current.display.trial &&
             !current.display.pendingViewport() && !current.display.usedViewport() &&
             DisplaySession.panel(w, h) && (drawn.width != w || drawn.height != h)
@@ -293,11 +293,9 @@ class Session private constructor(private val context: Context) : Link.Listener 
         return true
     }
 
-    private val guestBack = DisplaySession.HeldBack<Link>()
-
     fun canSendGuestShortcut(): Boolean {
         val current = link ?: return false
-        return state == State.Running && !settingUp && next == null && !panelRestart.pending() && !guestBack.pending() &&
+        return state == State.Running && !settingUp && next == null && !panelRestart.pending() &&
             current.display.guestNavigation() && !current.display.pendingViewport() && !current.display.usedViewport()
     }
 
@@ -307,18 +305,6 @@ class Session private constructor(private val context: Context) : Link.Listener 
         // Ordinary Windows key events, from a finite set of explicit actions.
         // Android may intercept the physical Meta key. Never retry or replay.
         shortcut.send { code, down -> current.key(code, down) }
-        return true
-    }
-
-    // Mobile's documented long Back press opens the real task switcher.
-    // This is an explicit test of that ordinary hardware path, not a new shell.
-    fun tryGuestTaskSwitcher(): Boolean {
-        if (!canSendGuestShortcut()) return false
-        val current = link ?: return false
-        val press = guestBack.begin(current) { code, down -> current.key(code, down) } ?: return false
-        main.postDelayed({
-            if (current === link) guestBack.release(press, current) { code, down -> current.key(code, down) }
-        }, DisplaySession.HeldBack.MILLIS)
         return true
     }
 
@@ -450,7 +436,6 @@ class Session private constructor(private val context: Context) : Link.Listener 
     fun turnOff() {
         val link = link
         if (state != State.Running || link == null) return stop()
-        guestBack.releaseCurrent(link) { code, down -> link.key(code, down) }
         val mine = round
         become(State.Closing)
         awake.acquire(CLOSING + 10_000)
@@ -488,7 +473,6 @@ class Session private constructor(private val context: Context) : Link.Listener 
         camera.end()
         wifi.end()
         val old = link
-        guestBack.cancel() // the old guest is ending; never replay a key on a new one
         frames.detach()
         old?.close()
         sound?.stop()

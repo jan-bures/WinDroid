@@ -1371,3 +1371,53 @@ The original switcher must visibly appear and switch between two actual
 Windows apps before the action is useful. If not, remove the test.
 This is not a substitute for restoring the original status/navigation
 bars or Action Center. Mac validation remains pending.
+
+[Measured, Lab46] On both exact native restart modes, the original Windows
+Photos application opened Collection and Albums and responded to taps.
+Album text wrapped to two lines on the cover versus one on the inner.
+Original Microsoft Calculator (not Calculator+) evaluated 7×8=56 on the
+inner and 9×6=54 on the cover. Start and All apps were usable via the
+existing temporary Start shortcut. The long Back test did not visibly
+open the original task switcher on either; edge gestures showed neither
+Windows navigation/status bars nor Action Center. Cover display report
+confirmed a 1080×2520 guest primary and full frame, stride 4320, and a
+matching Android child/parent with 2587 frame posts. App-list search
+accepted forwarded keyboard typing and filtered to Settings; opening
+Settings, selecting System and Back to the Settings root worked. However,
+focusing the app-list search left the touch-keyboard area blank. Stock
+recovery showed the normal status/navigation bars and the actual Windows
+QWERTY keyboard on focus of the same search field. Thus a visible native
+SIP is not established by successful forwarded text. Stock and alternate
+boot shut down normally. No physical Fold changes.
+
+[Proposed Lab47] Remove the unsuccessful long Back test. Retire Lab30's
+post-resource-open logical-resolution **query override**, which did not
+restore any original chrome and induced a missing resource-family lookup.
+Keep the genuine selector read and existing temporary resolution journal
+behavior; don't change the registry or any authorization, image, mapping,
+resource-file verification, bootstrap qualifier, live resize or allocation
+gates. The earlier Lab29 already lacked bars, so this cleanup alone is
+not a predicted shell fix. Investigate actual FingerKB/HWRPanel/InputHost
+and MobileUI call paths as documented in [input research](research/08-input.md#the-on-screen-keyboard-needs-a-keyboard-that-is-enabled).
+The enabled-keyboard data is already functional in stock mode on this
+same configured guest; don't modify it to address this regression.
+
+Compare stock and alternate boot, with a display checkpoint immediately
+before tapping the original app-list search. Collect bounded numeric rows:
+
+| Event | Values |
+| --- | --- |
+| shellcap | GDI cap index, actual value returned, known Chrome/input caller bitmask, checkpoint |
+| chromereg | logical resolution preference index, actual bounded DWORD (0 absent/out-of-range), caller bitmask |
+| chromemodule | exact known system module code, operation (1 open, 2 map), returned status |
+
+Codes 1–11 are FingerKB, HWRPanel, InputHost, InputLocaleManager,
+TextInputFramework, MobileUI, ShellChrome, ShellChromeAPI, UIXMobile,
+UIXRender, MobileShellComponents. The mask uses bit (code−1), limited to
+nine observed frames. Unknown names, paths, raw addresses and registry
+contents other than these exact dimension preferences are not reported.
+Separate GDI budgets before/after checkpoint; these records do not
+influence the actual results. Require real keyboard appearance, typing
+and erasing with visible guest keys, dismissing the keyboard, and the
+original status/navigation bars, app switcher cards and Action Center on
+both panels. Forwarded keyboard input or app reflow is not shell parity.

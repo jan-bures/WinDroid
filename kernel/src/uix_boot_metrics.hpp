@@ -124,34 +124,26 @@ inline bool start_asset(unsigned role, unsigned directory, bool uix,
                         unsigned width, unsigned height, bool opened) {
     return role == 3 && directory != 0 && uix && width == 1440 && height == 2560 && opened;
 }
-// After ShellChrome has opened its installed resource family, its own
-// application-resolution query can use the real display dimensions. No
-// mutation of the registry value, no change to unrelated registry callers.
-inline bool direct_chrome_caller(std::string_view frames) {
-    while (!frames.empty()) {
+// Read-only categories for actual shell and touch-keyboard geometry queries.
+// A known module anywhere in the bounded stack is evidence of a call path,
+// not evidence of ownership or authorization. Unknown names are discarded.
+inline constexpr std::string_view chrome_modules[] = {"fingerkb.dll", "hwrpanel.dll", "inputhost.dll",
+    "inputlocalemanager.dll", "textinputframework.dll", "mobileui.dll", "shellchrome.dll",
+    "shellchromeapi.dll", "uixmobile.dll", "uixrender.dll", "mobileshellcomponents.dll"};
+inline unsigned chrome_callers(std::string_view frames) {
+    unsigned seen = 0;
+    for (unsigned n = 0; n < 9 && !frames.empty();) {
         if (frames.front() == ' ') { frames.remove_prefix(1); continue; }
+        ++n;
         auto split = frames.find(' ');
         auto frame = frames.substr(0, split);
-        auto plus = frame.find('+');
-        if (plus == std::string_view::npos || plus == 0 || plus + 1 == frame.size()) return false;
-        auto name = frame.substr(0, plus);
-        if (ascii_equal(name, "shellchromeapi.dll") || ascii_equal(name, "shellchrome.dll")) return true;
-        if (!ascii_equal(name, "ntdll.dll") && !ascii_equal(name, "kernelbase.dll") &&
-            !ascii_equal(name, "kernel32.dll") && !ascii_equal(name, "advapi32.dll") &&
-            !ascii_equal(name, "sechost.dll")) return false;
         frames = split == std::string_view::npos ? std::string_view{} : frames.substr(split + 1);
+        auto plus = frame.find('+');
+        if (plus == std::string_view::npos || plus == 0 || plus + 1 == frame.size()) continue;
+        auto name = frame.substr(0, plus);
+        for (unsigned i = 0; i < sizeof(chrome_modules) / sizeof(chrome_modules[0]); ++i)
+            if (ascii_equal(name, chrome_modules[i])) seen |= 1u << i;
     }
-    return false;
-}
-inline std::atomic<bool> chrome_assets_loaded{false};
-inline bool chrome_asset(unsigned role, unsigned directory, bool uix,
-                         unsigned width, unsigned height, bool opened) {
-    return role == 1 && directory != 0 && !uix && width == 1440 && height == 2560 && opened;
-}
-inline unsigned chrome_layout_value(bool active, unsigned role, bool loaded, bool stock,
-                                    unsigned pref, unsigned width, unsigned height, std::string_view frames) {
-    if (!active || role != 1 || !loaded || !stock || (pref != 4 && pref != 5) ||
-        !direct_chrome_caller(frames)) return 0;
-    return pref == 4 ? width : height;
+    return seen;
 }
 } // namespace pn::uix_boot

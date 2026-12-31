@@ -382,6 +382,20 @@ NTSYS(NtGdiSetBrushOrg) {
 NTSYS(NtGdiGetDeviceCaps) {
     const auto index = c.arg32(1);
     const auto role = display_role(process().image_path);
+    // Record actual GDI results for the known shell and touch-keyboard call
+    // path, at boot and again after the first explicit display checkpoint.
+    auto measured = [&](u64 value) -> u64 {
+        if (role == 1 && display_probe_enabled()) {
+            static std::atomic<unsigned> startup{40}, focused{40};
+            const unsigned checkpoint = display().probe.checkpoints;
+            if (display_sample(checkpoint ? focused : startup)) {
+                const auto callers = uix_boot::chrome_callers(callers_of(*c.uc));
+                PN_INFO("[panel] %lld %d 1 shellcap %u %u %u %u", display_probe_ms(), int(getpid()),
+                    index, unsigned(value), callers, checkpoint);
+            }
+        }
+        return value;
+    };
     if ((index == 8 || index == 10) && role == 1 && display_probe_enabled()) {
         const auto who = uix_boot::cap_callers(callers_of(*c.uc));
         const auto& d = display();
@@ -404,16 +418,16 @@ NTSYS(NtGdiGetDeviceCaps) {
                           static_cast<unsigned long long>(d.gate.confirmed));
         if (value) {
             PN_DISPLAY_SAMPLE(12, "uixcaps %u %u %u %u", index, unsigned(value), unsigned(d.w), unsigned(d.h));
-            return static_cast<u64>(value);
+            return measured(static_cast<u64>(value));
         }
     }
     switch (index) {
     case 0: return 0x4000;  // DRIVERVERSION
     case 2: return 1;     // TECHNOLOGY: DT_RASDISPLAY
-    case 4: return windows_mobile() ? panel().width_mm : 340;   // HORZSIZE mm
-    case 6: return windows_mobile() ? panel().height_mm : 190;  // VERTSIZE
-    case 8: return static_cast<u64>(screen()->width);   // HORZRES
-    case 10: return static_cast<u64>(screen()->height); // VERTRES
+    case 4: return measured(windows_mobile() ? panel().width_mm : 340);   // HORZSIZE mm
+    case 6: return measured(windows_mobile() ? panel().height_mm : 190);  // VERTSIZE
+    case 8: return measured(static_cast<u64>(screen()->width));   // HORZRES
+    case 10: return measured(static_cast<u64>(screen()->height)); // VERTRES
     case 12: return 32;   // BITSPIXEL
     case 14: return 1;    // PLANES
     case 16: case 18: return static_cast<u64>(-1);  // NUMBRUSHES, NUMPENS
@@ -426,13 +440,13 @@ NTSYS(NtGdiGetDeviceCaps) {
     case 40: case 42: return 36;  // ASPECTX, ASPECTY
     case 44: return 51;      // ASPECTXY
     case 121: return 2;      // COLORMGMTCAPS
-    case 88: return 96;   // LOGPIXELSX
-    case 90: return 96;   // LOGPIXELSY
+    case 88: return measured(96);   // LOGPIXELSX
+    case 90: return measured(96);   // LOGPIXELSY
     case 104: return 0;   // SIZEPALETTE
     case 108: return 24;  // COLORRES
     case 116: return 60;  // VREFRESH
-    case 117: return static_cast<u64>(screen()->height);  // DESKTOPVERTRES
-    case 118: return static_cast<u64>(screen()->width);   // DESKTOPHORZRES
+    case 117: return measured(static_cast<u64>(screen()->height));  // DESKTOPVERTRES
+    case 118: return measured(static_cast<u64>(screen()->width));   // DESKTOPHORZRES
     case 38: return 0x7E99;  // RASTERCAPS
     }
     return 0;

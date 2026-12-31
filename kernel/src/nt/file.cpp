@@ -393,14 +393,16 @@ static NTSTATUS open_file(u64 handle_out, u32 access, u64 attrs, u64 iosb, u32 d
     s = open_path(path, is_console_path(upper), handle_out, access, attrs, iosb, disposition, options, share,
                   ea, ea_len, attributes);
     if (display_probe_enabled() && disposition == FILE_OPEN) {
+        if (display_role(process().image_path) == 1) {
+            if (const auto module = chrome_module(upper))
+                PN_DISPLAY_SAMPLE(40, "chromemodule %u %u %u", module, 1u, static_cast<unsigned>(s));
+        }
         const auto asset = shell_asset(upper);
         if (!asset.directory) return s;
         if (boot_panel::active(g_config.build, g_config.screen_w, g_config.screen_h)) {
             const auto role = display_role(process().image_path);
             if (uix_boot::start_asset(role, asset.directory, asset.uix, asset.width, asset.height, nt_success(s)))
                 uix_boot::start_assets_loaded.store(true, std::memory_order_relaxed);
-            if (uix_boot::chrome_asset(role, asset.directory, asset.uix, asset.width, asset.height, nt_success(s)))
-                uix_boot::chrome_assets_loaded.store(true, std::memory_order_relaxed);
         }
         if (asset.uix)
             PN_DISPLAY_SAMPLE(16, "uixasset %u %u %u %u", asset.directory, asset.width, asset.height, static_cast<unsigned>(s));
@@ -1730,7 +1732,12 @@ static NTSTATUS map_view(u64 sh, u64 ph, u64 base_ptr, u64 zero_bits, u64 offset
         if (display_probe_enabled()) {
             const auto role = display_role(process().image_path);
             if (role == 1 || role == 3) {
-                const auto asset = shell_asset(upcase(sec->nt_path));
+                const auto path = upcase(sec->nt_path);
+                if (role == 1) {
+                    if (const auto module = chrome_module(path))
+                        PN_DISPLAY_SAMPLE(40, "chromemodule %u %u %u", module, 2u, static_cast<unsigned>(s));
+                }
+                const auto asset = shell_asset(path);
                 if (asset.directory) PN_DISPLAY_SAMPLE(32, "assetmap %u %u %u %u %u", asset.directory,
                     unsigned(asset.uix), unsigned(sec->image), prot, static_cast<unsigned>(s));
             }

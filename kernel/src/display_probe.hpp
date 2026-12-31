@@ -91,6 +91,25 @@ inline ShellAsset shell_asset(std::u16string_view path) {
     return {dir, w, h, uix};
 }
 
+// Only exact, known system shell modules. Neither the system path nor an
+// unrecognized filename is recorded, and this classification grants nothing.
+inline unsigned chrome_module(std::u16string_view path) {
+    auto consume = [&](std::u16string_view prefix) {
+        if (path.substr(0, prefix.size()) != prefix) return false;
+        path.remove_prefix(prefix.size());
+        return true;
+    };
+    if (!consume(u"\\SYSTEMROOT\\") && !consume(u"\\??\\C:\\WINDOWS\\") &&
+        !consume(u"C:\\WINDOWS\\") && !consume(u"\\DEVICE\\HARDDISKVOLUME3\\WINDOWS\\")) return 0;
+    if (!consume(u"SYSTEM32\\") && !consume(u"SYSARM32\\")) return 0;
+    constexpr std::u16string_view names[] = {u"FINGERKB.DLL", u"HWRPANEL.DLL", u"INPUTHOST.DLL",
+        u"INPUTLOCALEMANAGER.DLL", u"TEXTINPUTFRAMEWORK.DLL", u"MOBILEUI.DLL", u"SHELLCHROME.DLL",
+        u"SHELLCHROMEAPI.DLL", u"UIXMOBILE.DLL", u"UIXRENDER.DLL", u"MOBILESHELLCOMPONENTS.DLL"};
+    for (unsigned i = 0; i < sizeof(names) / sizeof(names[0]); ++i)
+        if (path == names[i]) return i + 1;
+    return 0;
+}
+
 // Under UserGuard. Checkpoints never change the guest, generation or frame counts.
 // Only count successful copies from the registered compositor, including after
 // the per-process startup log budgets are exhausted.

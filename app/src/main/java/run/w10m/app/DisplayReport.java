@@ -81,9 +81,9 @@ final class DisplayReport {
                 switch (match.group(3)) {
                     case "harderror": case "setdevice": case "setconfig": case "manager": fields = 1; break;
                     case "assetgate": case "selector": case "watch": case "received": case "requery": fields = 2; break;
-                    case "devicequery": case "termination": case "shellmode": case "enumerate": case "modes": fields = 3; break;
+                    case "chromereg": case "chromemodule": case "devicequery": case "termination": case "shellmode": case "enumerate": case "modes": fields = 3; break;
                     case "retained": case "resumed": case "retreat": case "choices": case "attach": case "devmode": fields = 4; break;
-                    case "capcaller": case "layoutselector": case "uixcaps": case "assetstat": case "asset": case "uixasset": case "resource": case "invalidate": case "rebind": fields = 4; break;
+                    case "shellcap": case "capcaller": case "layoutselector": case "uixcaps": case "assetstat": case "asset": case "uixasset": case "resource": case "invalidate": case "rebind": fields = 4; break;
                     case "assetsection": case "assetmap": case "assetopen": case "uixquery": case "assetquery": case "viewport": case "candidate": case "other": case "release": case "opened": case "source":
                     case "path": case "choice": case "output": case "bindmiss": fields = 5; break;
                     case "modecaller": case "modeargs": case "modescan": case "livegate": case "live": case "commit": fields = 5; break;
@@ -95,7 +95,7 @@ final class DisplayReport {
                 if (match.group(4).trim().split(" ").length != fields) continue;
                 // Keep late checks visible on the phone even when boot produced many lines.
                 String event = match.group(3);
-                boolean relevant = event.equals("modecaller") || event.equals("modeargs") || event.equals("modescan") || event.equals("devicequery") || event.equals("viewport") || event.equals("retained")
+                boolean relevant = event.equals("shellcap") || event.equals("chromereg") || event.equals("chromemodule") || event.equals("modecaller") || event.equals("modeargs") || event.equals("modescan") || event.equals("devicequery") || event.equals("viewport") || event.equals("retained")
                         || event.equals("retreat") || event.equals("resumed") || event.equals("candidate")
                         || event.equals("source") || event.equals("other") || event.equals("opened") || event.equals("release")
                         || event.equals("path") || event.equals("choice") || event.equals("output") || event.equals("bindmiss")
