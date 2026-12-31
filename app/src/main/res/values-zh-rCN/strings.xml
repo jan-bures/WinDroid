@@ -204,6 +204,7 @@
     <string name="scale_active" formatted="false">已请求单次启动试验。请在日志 → 内核 → 预览显示报告中检查实际缩放。正常关闭并重新启动 Windows 可恢复 400%。</string>
     <string name="scale_sent" formatted="false">请求已发送。请到日志 → 内核 → 预览显示报告中确认。</string>
     <string name="guest_start_test">返回 Windows 开始屏幕（临时快捷键）</string>
+    <string name="guest_task_test">测试 Windows 任务切换器（长按返回键）</string>
     <string name="guest_shortcut_tests">测试其他 Windows 快捷键</string>
     <string name="guest_search_test">Windows 搜索键（测试）</string>
     <string name="guest_action_center_test">Windows+A（操作中心测试）</string>

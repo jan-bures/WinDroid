@@ -49,6 +49,33 @@ public final class DisplaySession {
         }
     }
 
+    /** A single ordinary Back-button hold, scoped to the current guest link.
+     * A stale timer or a new connection cannot release another hold. */
+    static final class HeldBack<L> {
+        static final int KEY = 0xA6;
+        static final long MILLIS = 1000;
+        static final class Press<L> {
+            final L owner;
+            Press(L owner) { this.owner = owner; }
+        }
+        private Press<L> active;
+        boolean pending() { return active != null; }
+        Press<L> begin(L owner, KeySink sink) {
+            if (owner == null || active != null) return null;
+            active = new Press<>(owner);
+            sink.key(KEY, true);
+            return active;
+        }
+        boolean release(Press<L> press, L owner, KeySink sink) {
+            if (press == null || press != active || owner != press.owner) return false;
+            active = null;
+            sink.key(KEY, false);
+            return true;
+        }
+        void releaseCurrent(L owner, KeySink sink) { release(active, owner, sink); }
+        void cancel() { active = null; }
+    }
+
     /** In-memory, single-use, matching-link restart request. A timeout,
      * crash, or unsolicited Windows restart never starts the alternate boot. */
     static final class PanelRestart<L> {

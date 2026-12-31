@@ -1329,3 +1329,45 @@ The public contracts are described in [D3DKMTSetDisplayMode](https://learn.micro
 and [D3DKMTGetDisplayModeList](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/d3dkmthk/nf-d3dkmthk-d3dkmtgetdisplaymodelist).
 This instrumentation changes no selection, presentation, rollback,
 resource validation or authorization behavior; actual test pending.
+
+[Measured, Lab45] Signed code 45 on the isolated Mac ARM64 Android guest
+booted at 1968×2184. Calculator+ retained 77. At 212987 ms the explicit
+cover-size live request was accepted. The registered compositor received
+its notice at +1 ms, then queried the matching 1080×2520 paths, source
+name, preferred mode, monitor identity, target name and target base type.
+At +16 ms, the old primary returned mode-changed and was selected again:
+`modecaller 1 2 3 15 2`, `modeargs 1968 2184 1 1 2`. The boot path had
+`modecaller 1 2 3 7 1`, also D3D11/WARP/DXGI, but the live path additionally
+included DWMCORE. No registered-compositor mode-list requests were sampled.
+The protected source retreat occurred at +21 ms and phase 5 at +24 ms.
+The actual Calculator+ menu responded afterward, preserving 77 and
+492×522 DIP. No target frame committed. Normal shutdown preserved the
+image; Android restored its inner-size viewport and the test VM stopped.
+
+[Code review] The observed documented display-device queries already
+return the current preferred mode and the internal target technology;
+mode-list retrieval also derives from the current panel. No incorrect
+response was identified by these samples. Microsoft documents that
+[ResizeTarget](https://learn.microsoft.com/en-us/windows/win32/api/dxgi/nf-dxgi-idxgiswapchain-resizetarget)
+does not resize existing swap-chain buffers; that requires
+[ResizeBuffers](https://learn.microsoft.com/en-us/windows/desktop/api/dxgi/nf-dxgi-idxgiswapchain-resizebuffers).
+The existing mode-change status alone has not caused DWM to select a new
+primary here. This is a distinct unresolved compatibility problem, not
+proof that the visible path or the notification is incorrect. Do not
+alias a previous allocation to the new geometry. A separate next gate is
+wider acceptance of native restart-based display with unmodified Windows
+applications, beyond Calculator+; preserve the normal stock boot.
+
+[Proposed Lab46] Windows Mobile's documented hardware-button behavior
+([Microsoft](https://learn.microsoft.com/windows-hardware/drivers/gpiobtn/button-behavior))
+assigns the task switcher to a held Back button. The existing Android Back
+path already forwards VK_BROWSER_BACK as ordinary guest input. Add an
+explicit one-second hold test beside the proven Start shortcut, only for
+a running native Fold boot, with the key release owned by that session.
+Reject concurrent holds and release before normal shutdown; a timer
+cannot send a key to another guest or release a newer hold. No automatic
+input replay, fake task switcher, resource changes or stock-mode changes.
+The original switcher must visibly appear and switch between two actual
+Windows apps before the action is useful. If not, remove the test.
+This is not a substitute for restoring the original status/navigation
+bars or Action Center. Mac validation remains pending.
