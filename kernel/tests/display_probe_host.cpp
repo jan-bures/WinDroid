@@ -28,6 +28,11 @@ int main() {
     const auto unknown = pn::uix_boot::cap_callers(" GDI32.dll+1 unknown.dll+1 MobileUI.dll+2");
     assert(unknown.first == 0 && unknown.second == 4);
     assert(pn::uix_boot::cap_callers(" not-a-module").first == 0);
+    const auto graphics = pn::uix_boot::graphics_callers(" GDI32.dll+12 dxgi.dll+11 D3D11.DLL+2 unknown.dll+3 dwmcore.dll+99");
+    assert(graphics.first == 1 && graphics.second == 2 && graphics.seen == (1u | 2u | 8u));
+    const auto unknown_graphics = pn::uix_boot::graphics_callers(" private+12 fake_dxgi.dll+22 no-plus");
+    assert(!unknown_graphics.first && !unknown_graphics.second && !unknown_graphics.seen);
+
     assert(bootstrap_cap(true, 1, 1, 0, false, 8, uix) == 1440);
     assert(bootstrap_cap(true, 1, 1, 0, false, 10, uix) == 2560);
     assert(!bootstrap_cap(false, 1, 1, 0, false, 8, uix));

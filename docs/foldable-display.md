@@ -1306,3 +1306,26 @@ retained frame yielded no subsequent requery or allocations, so this is
 a controlled test of that one handoff. Preserve the historical stock
 grace window, actual primary selection, file and resource validations,
 full-frame gate, target dimensions, source return and no auto replay.
+
+[Measured, Lab44] At 233997 ms the accepted cover request published the
+mode change; the compositor actually received WNF stamp 1 at +1 ms,
+enumerated 1080×2520 and queried matching source/target paths at +2 ms.
+The first stale flip returned mode-changed at +22 ms. A valid original
+allocation was selected again, triggering the protected source retreat
+at +28 ms. WNF stamp 2 was received and source generation 3 restored.
+The menu reopened on the original Calculator+ with result 77 and
+492×522 DIP. No native target-sized frame or allocation was seen. This
+proves notice delivery and real target enumeration, not a live layout fix.
+
+[Proposed Lab45] Compare ordinary primary selection and display-mode-list
+requests at boot and during the live trial with bounded numeric caller
+classes (DXGI, D3D11/WARP, DWM, MobileUI, UIX, etc.). Count-only and
+short-buffer mode-list requests are distinguished from actual list
+retrieval, alongside the current mode and ticket. Record numeric
+scanline/rotation arguments only when the documented selection structure
+is readable, and the query type/size/ticket of actual DWM display-device
+queries. No addresses, unknown module names, or stack strings are kept.
+The public contracts are described in [D3DKMTSetDisplayMode](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/d3dkmthk/nf-d3dkmthk-d3dkmtsetdisplaymode)
+and [D3DKMTGetDisplayModeList](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/d3dkmthk/nf-d3dkmthk-d3dkmtgetdisplaymodelist).
+This instrumentation changes no selection, presentation, rollback,
+resource validation or authorization behavior; actual test pending.

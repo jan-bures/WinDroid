@@ -69,6 +69,41 @@ inline CapCallers cap_callers(std::string_view frames) {
     return result;
 }
 
+// GPU-mode diagnostics only: nearest two recognized non-wrapper frames and
+// a bit set of known graphics/shell modules across at most nine frames.
+// Never emit unknown names, raw addresses, paths or stack strings.
+struct GraphicsCallers { unsigned first = 0, second = 0, seen = 0; };
+inline GraphicsCallers graphics_callers(std::string_view frames) {
+    constexpr std::string_view known[] = {"dxgi.dll", "d3d11.dll", "d3d10warp.dll",
+        "dwmcore.dll", "dwmmobile.dll", "mobileui.dll", "uixrender.dll", "uixmobile.dll",
+        "shellchrome.dll", "dcomp.dll", "dwm.exe", "pntd3d.dll"};
+    GraphicsCallers result;
+    unsigned order = 0;
+    for (unsigned n = 0; n < 9 && !frames.empty();) {
+        if (frames.front() == ' ') { frames.remove_prefix(1); continue; }
+        ++n;
+        auto split = frames.find(' ');
+        auto frame = frames.substr(0, split);
+        frames = split == std::string_view::npos ? std::string_view{} : frames.substr(split + 1);
+        auto plus = frame.find('+');
+        if (plus == std::string_view::npos || plus == 0 || plus + 1 == frame.size()) continue;
+        auto name = frame.substr(0, plus);
+        if (ascii_equal(name, "gdi32.dll") || ascii_equal(name, "gdi32full.dll") ||
+            ascii_equal(name, "win32u.dll") || ascii_equal(name, "minuser.dll") ||
+            ascii_equal(name, "ntdll.dll")) continue;
+        for (unsigned i = 0; i < sizeof(known) / sizeof(known[0]); ++i) {
+            if (!ascii_equal(name, known[i])) continue;
+            const unsigned code = i + 1;
+            result.seen |= 1u << i;
+            if (order == 0) result.first = code;
+            else if (order == 1) result.second = code;
+            ++order;
+            break;
+        }
+    }
+    return result;
+}
+
 inline int bootstrap_cap(bool active, unsigned role, std::uint64_t ticket,
                          std::uint64_t confirmed, bool ending, unsigned index,
                          std::string_view frames, bool start_assets_loaded = false) {

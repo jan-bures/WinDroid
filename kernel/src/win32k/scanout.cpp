@@ -18,6 +18,9 @@
 #include "../dcomp/driver.hpp"
 #include "../log.hpp"
 #include "../display_probe.hpp"
+#include "../debug.hpp"
+#include "../uix_boot_metrics.hpp"
+#include "../vm.hpp"
 #include "../syscall.hpp"
 #include "draw.hpp"
 #include "dxgk.hpp"
@@ -352,6 +355,24 @@ NTSYS(NtGdiDdDDISetDisplayMode) {
     const bool switching = windows_mobile() && gate.blocked();
     if (switching && !dcomp::window_manager()) return st::ACCESS_DENIED;
     if (switching && gate.expired(now_ms())) return st::INVALID_PARAMETER;
+    if (display_probe_enabled() && dcomp::window_manager()) {
+        // Registered compositor only: compare first selection with live mode
+        // change. The existing allocation validation and return are unchanged.
+        static std::atomic<unsigned> samples{12}, live_samples{8};
+        if (display_sample(switching ? live_samples : samples)) {
+            const auto who = uix_boot::graphics_callers(callers_of(*c.uc));
+            PN_INFO("[panel] %lld %d 1 modecaller 1 %u %u %u %llu",
+                    display_probe_ms(), int(getpid()), who.first, who.second, who.seen,
+                    static_cast<unsigned long long>(gate.ticket()));
+            if (AddressSpace::get().readable(p, 24))
+                PN_INFO("[panel] %lld %d 1 modeargs %u %u %u %u %llu",
+                        display_probe_ms(), int(getpid()),
+                        primary ? unsigned(primary->what.width) : 0u,
+                        primary ? unsigned(primary->what.height) : 0u,
+                        *gp<u32>(p + 8), *gp<u32>(p + 12),
+                        static_cast<unsigned long long>(gate.ticket()));
+        }
+    }
     if (primary && primary->memory) {
         const auto& a = primary->what;
         const PrimaryMode mode{primary->generation, primary->size, primary->device,
@@ -427,6 +448,21 @@ NTSYS(NtGdiDdDDIGetDisplayModeList) {
     constexpr u32 kModes = 1;
     u64 list = *gp<u64>(p + 8);
     u32& count = *gp<u32>(p + 0x10);
+    if (display_probe_enabled() && dcomp::window_manager()) {
+        UserGuard guard;
+        const auto& d = display();
+        const auto kind = !list ? 2u : count < kModes ? 3u : 4u;
+        static std::atomic<unsigned> samples{12}, live_samples{8};
+        if (display_sample(d.gate.pending() ? live_samples : samples)) {
+            const auto who = uix_boot::graphics_callers(callers_of(*c.uc));
+            PN_INFO("[panel] %lld %d 1 modecaller %u %u %u %u %llu",
+                    display_probe_ms(), int(getpid()), kind, who.first, who.second, who.seen,
+                    static_cast<unsigned long long>(d.gate.ticket()));
+            PN_INFO("[panel] %lld %d 1 modescan %u %u %d %d %llu",
+                    display_probe_ms(), int(getpid()), kind, count, d.w, d.h,
+                    static_cast<unsigned long long>(d.gate.ticket()));
+        }
+    }
     if (!list) {
         count = kModes;
         return st::SUCCESS;

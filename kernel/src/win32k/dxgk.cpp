@@ -391,6 +391,14 @@ NTSYS(NtUserDisplayConfigGetDeviceInfo) {
     i32 type = *gp<i32>(p);
     u32 size = *gp<u32>(p + 4);
     if (size < 0x14) return st::INVALID_PARAMETER;
+    if (display_probe_enabled() && display_role(process().image_path) == 1) {
+        UserGuard guard;
+        const auto& d = display();
+        static std::atomic<unsigned> samples{12}, live_samples{12};
+        if (display_sample(d.gate.pending() ? live_samples : samples))
+            PN_INFO("[panel] %lld %d 1 devicequery %d %u %llu", display_probe_ms(), int(getpid()),
+                    int(type), size, static_cast<unsigned long long>(d.gate.ticket()));
+    }
     if (type == panel_detail::kGetSourceScale && display_probe_enabled() && windows_mobile()) {
         using namespace panel_detail;
         const bool enabled = scale_range_enabled();
