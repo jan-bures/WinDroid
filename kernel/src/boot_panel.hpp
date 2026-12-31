@@ -19,6 +19,26 @@ inline bool active(unsigned build, int w, int h) {
            permitted(build, w, h, request);
 }
 
+// Only Fold trial boots get the real UIX geometry preference. The standard
+// 9:16 control and ordinary stock boots remain unchanged.
+inline bool uix_native(unsigned build, int w, int h) {
+    return active(build, w, h) && ((w == 1968 && h == 2184) || (w == 1080 && h == 2520));
+}
+inline constexpr char16_t uix_key[] = u"\\REGISTRY\\MACHINE\\Software\\Microsoft\\UIX";
+inline constexpr const char16_t* uix_names[] = {
+    u"ResolutionOverrideWidth", u"ResolutionOverrideHeight", u"PixelsPerViewPixelOverride"
+};
+inline bool same_name(std::u16string_view a, std::u16string_view b) {
+    if (a.size() != b.size()) return false;
+    auto lower = [](char16_t ch) { return ch >= u'A' && ch <= u'Z' ? ch + 32 : int(ch); };
+    for (size_t i = 0; i < a.size(); ++i) if (lower(a[i]) != lower(b[i])) return false;
+    return true;
+}
+inline unsigned uix_preference(std::u16string_view key, std::u16string_view name) {
+    if (!same_name(key, uix_key)) return 0;
+    for (unsigned i = 0; i < std::size(uix_names); ++i) if (same_name(name, uix_names[i])) return i + 1;
+    return 0;
+}
 inline constexpr char16_t selector[] = u"\\REGISTRY\\MACHINE\\Software\\Microsoft\\Shell\\LogicalResolution";
 
 inline bool stock(unsigned type, const unsigned char* bytes, size_t count, unsigned expected) {

@@ -18,6 +18,12 @@ int main() {
     constexpr auto key = u"\\REGISTRY\\MACHINE\\Software\\Microsoft\\Shell\\LogicalResolution";
     for (auto name : {u"Width",u"HEIGHT",u"Resolution"}) assert(boot_panel::temporary(key,name));
     assert(!boot_panel::temporary(key,u"Width2"));
+    assert(boot_panel::uix_preference(boot_panel::uix_key,u"RESOLUTIONOVERRIDEWIDTH") == 1);
+    assert(boot_panel::uix_preference(boot_panel::uix_key,u"ResolutionOverrideHeight") == 2);
+    assert(boot_panel::uix_preference(boot_panel::uix_key,u"PixelsPerViewPixelOverride") == 3);
+    assert(!boot_panel::uix_preference(boot_panel::uix_key,u"WatchDogFailFast"));
+    assert(!boot_panel::uix_preference(key,u"ResolutionOverrideWidth"));
+    assert(!boot_panel::uix_preference(u"\\REGISTRY\\USER\\Software\\Microsoft\\UIX",u"ResolutionOverrideWidth"));
     assert(!boot_panel::temporary(u"\\Software\\Microsoft\\Shell\\LogicalResolution2",u"Width"));
     assert(!boot_panel::temporary(u"\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Scaling",u"MobileScaleSetting"));
     assert(!boot_panel::temporary(u"\\REGISTRY\\USER\\Software\\Microsoft\\Shell\\LogicalResolution",u"Width"));

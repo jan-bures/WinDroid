@@ -1727,3 +1727,28 @@ selection, or fallback eligibility. This distinguishes a missing/failed
 keyboard data family from a loaded keyboard whose visual tree is absent.
 Compare stock and native at the same Notes+ focus checkpoint before changing
 keyboard layout behavior. No protected library bytes are included.
+
+### Native UIX geometry preference (next experiment)
+
+Further narrow inspection identifies the exact original registry key
+HKLM\\Software\\Microsoft\\UIX. The original UIXMobile startup routine opens
+this key and reads ResolutionOverrideWidth, ResolutionOverrideHeight and
+PixelsPerViewPixelOverride using RegQueryValueExW. The first two substitute the
+GDI dimensions; the third is an integer percentage divided by 100. The stock
+image has the UIX key but none of these three values. This is separate from
+the ShellChrome ResolutionOverride/ResolutionOverrideABTest read path, which
+passes Resolution and SelectedSeed to a telemetry event on the examined path,
+not a demonstrated enable switch. EnableResolutionIndependentLayout occurs
+as a length-tagged string in both original modules' compiled _DATATABLE.UIB,
+not an established registry toggle.
+
+Lab 54 stage: an opt-in one-boot native Fold profile transaction supplies
+the actual width, height and computed native panel scale to the original
+UIX setting. No existing entry is overwritten; an incomplete transaction is
+rolled back. Only these three exact UIX values are session-volatile; stock
+and 1080x1920 control boots remain unchanged. The original ShellChrome
+selector and resource-load rules are unchanged. Report the configuration
+result (0 absent key, 1 existing configured value, 2 committed, 3 error) and
+actual DWM/Start reads for the three names. Compare to Lab 53, including
+stock recovery, system bars, original keyboard, Start, and app geometry.
+Do not infer success from the preference transaction alone.

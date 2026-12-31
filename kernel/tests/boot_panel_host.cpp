@@ -74,5 +74,51 @@ int main() {
             }
         }
     }
-    std::puts("Trial cache visible in current registry only. Stock pair and unrelated write survived restart.");
+    // Second independent fixture: three original UIX display settings are
+    // present together in the native session and absent in the next boot.
+    journal.clear();
+    auto uix_record = [&](std::u16string_view name, u32 value) {
+        const bool temp = boot_panel::uix_preference(boot_panel::uix_key, name) != 0;
+        put(regjournal::kSetValue | (temp ? unsigned(regjournal::kVolatile) : 0u));
+        put(4); text(boot_panel::uix_key); text(name); put(4); put(value);
+    };
+    uix_record(u"Other", 77);
+    const auto uix_start = journal.size();
+    put(regjournal::kTogether);
+    const auto uix_size_at = journal.size();
+    put(0); put(0); put(0); put(0);
+    uix_record(u"ResolutionOverrideWidth",1080);
+    uix_record(u"ResolutionOverrideHeight",2520);
+    uix_record(u"PixelsPerViewPixelOverride",300);
+    const u32 uix_bytes = journal.size() - uix_start - 20;
+    std::memcpy(journal.data() + uix_size_at, &uix_bytes, sizeof uix_bytes);
+    for (bool restart : {false,true}) {
+        index::Input input{journal.data(),journal.size(),1,restart ? journal.size() : uix_start,0,{},{}};
+        const auto built = index::make(input);
+        auto get = [&](auto& out,u32 at) {
+            assert(at + sizeof out <= built.file.size());
+            std::memcpy(&out,built.file.data()+at,sizeof out);
+        };
+        index::Header header{};
+        get(header,0);
+        for (bool current : {false,true}) {
+            index::Key key{};
+            get(key,current ? header.of_session.root : header.lasting.root);
+            while (key.kid_count) {
+                assert(key.kid_count == 1); get(key,key.kids);
+            }
+            const bool panel = current && !restart;
+            assert(key.value_count == (panel ? 4u : 1u));
+            std::vector<u32> actual;
+            for (unsigned i=0;i<key.value_count;++i) {
+                index::Value value{};
+                get(value,key.values + i * sizeof value);
+                u32 n; get(n,value.data + 4);
+                assert(value.type == 4); actual.push_back(n);
+            }
+            std::sort(actual.begin(),actual.end());
+            assert(actual == (panel ? std::vector<u32>{77,300,1080,2520} : std::vector<u32>{77}));
+        }
+    }
+    std::puts("Trial cache and native UIX values visible only during the selected boot; unrelated values survive.");
 }

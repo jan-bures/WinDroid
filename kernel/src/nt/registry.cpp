@@ -446,6 +446,16 @@ NTSYS(NtQueryValueKey) {
     RegistryLock lk;
     const RegValue* v = reg_value(*k->node, name);
     if (display_probe_enabled()) {
+        const unsigned role = display_role(process().image_path);
+        if (role == 1 || role == 3) {
+            if (const auto pref = boot_panel::uix_preference(k->name, name)) {
+                unsigned actual = 0;
+                if (v && v->type == 4 && v->data.size() == 4)
+                    std::memcpy(&actual, v->data.data(), sizeof actual);
+                if (actual > 3840) actual = 0;
+                PN_DISPLAY_SAMPLE(24, "uixsetting %u %u %u %u", pref, actual, role, unsigned(v != nullptr));
+            }
+        }
         if (auto pref = scale_preference(k->name, name)) {
             PN_DISPLAY_SAMPLE(24, "lookup %u %d", pref, int(v != nullptr));
             if ((pref == 4 || pref == 5) && boot_panel::temporary(k->name, name)) {

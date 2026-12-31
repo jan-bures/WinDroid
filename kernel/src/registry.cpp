@@ -21,6 +21,7 @@
 
 #include "boot.hpp"
 #include "boot_panel.hpp"
+#include "win32k/panel_metrics.hpp"
 #include "fs.hpp"
 #include "owner.hpp"
 #include "log.hpp"
@@ -392,7 +393,9 @@ void journal(u32 op, const RegNode& n, const std::u16string& name, u32 type, con
     std::u16string path = reg_path(n);
     if ((op == kSetValue || op == kDeleteValue) &&
         boot_panel::active(g_config.build, g_config.screen_w, g_config.screen_h) &&
-        boot_panel::temporary(path, name)) op |= kVolatile;
+        (boot_panel::temporary(path, name) ||
+         (boot_panel::uix_native(g_config.build, g_config.screen_w, g_config.screen_h) &&
+          boot_panel::uix_preference(path, name)))) op |= kVolatile;
     std::vector<u8> rec;
     auto put32 = [&](u32 v) { rec.insert(rec.end(), reinterpret_cast<u8*>(&v), reinterpret_cast<u8*>(&v) + 4); };
     auto putstr = [&](const std::u16string& s) {
@@ -1934,6 +1937,28 @@ static unsigned inspect_boot_panel() {
     return is_stock(u"Width", 1440) && is_stock(u"Height", 2560) ? 4 : 1;
 }
 
+// These three DWORDs are consumed by the original UIXMobile geometry setup
+// (HKLM Software\\Microsoft\\UIX). The pixels-per-view-pixel setting is
+// expressed as a percentage. Supply the actual native panel, not the
+// bootstrap asset dimensions, for this isolated one-boot comparison.
+static unsigned configure_native_uix(unsigned w, unsigned h, unsigned scale) {
+    RegistryLock lock;
+    std::shared_ptr<RegNode> key;
+    if (!nt_success(reg_open(boot_panel::uix_key, true, key)) || !key->link.empty() ||
+        !boot_panel::same_name(reg_path(*key), boot_panel::uix_key)) return 0;
+    for (const auto* name : boot_panel::uix_names) if (reg_value(*key, name)) return 1;
+    const u32 values[] = {w, h, scale};
+    RegTransaction trial;
+    {
+        RegTransaction::Scope scope(trial);
+        for (unsigned i = 0; i < std::size(values); ++i) {
+            if (!nt_success(reg_set_value(*key, boot_panel::uix_names[i], reg::REG_DWORD,
+                                          reinterpret_cast<const u8*>(&values[i]), sizeof(u32)))) return 3;
+        }
+    }
+    return nt_success(trial.commit()) ? 2 : 3;
+}
+
 void registry_init(const std::string& root) {
     std::lock_guard lk(registry_mutex());
     const u64 begin = system_time_100ns();
@@ -1978,6 +2003,12 @@ void registry_init(const std::string& root) {
         const auto result = inspect_boot_panel();
         logf("[panel] %lld %d 0 shellmode %d %d %u", display_probe_ms(), int(getpid()),
                 g_config.screen_w, g_config.screen_h, result);
+    }
+    if (first && boot_panel::uix_native(g_config.build, g_config.screen_w, g_config.screen_h)) {
+        const unsigned w = g_config.screen_w, h = g_config.screen_h;
+        const unsigned scale = win32k::panel_detail::metrics({w, h}).scale;
+        const unsigned result = configure_native_uix(w, h, scale);
+        logf("[panel] %lld %d 0 uixnative %u %u %u %u", display_probe_ms(), int(getpid()), w, h, scale, result);
     }
     if (first) camera_registry();  // what is as it has to be stays as it is
     if (first) count_triggers(u"SensorService");
