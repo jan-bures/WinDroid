@@ -422,6 +422,7 @@ NTSYS(NtGdiDdDDISetSyncRefreshCountWaitTarget) {
 // D3DKMT_SETVIDPNSOURCEOWNER {hDevice, types*, sources*, count}, D3DKMT_CHECKVIDPNEXCLUSIVEOWNERSHIP {hAdapter, source}
 // and D3DKMT_CHECKMONITORPOWERSTATE {hAdapter, source}. The window manager is the only one who takes the display, and
 // the display is always on.
+static NTSTATUS for_device(u64 p) { return p && find(*gp<u32>(p), Object::Device) ? st::SUCCESS : st::INVALID_PARAMETER; }
 static NTSTATUS source_owner(u64 p) {
     if (!p || !find(*gp<u32>(p), Object::Device)) return st::INVALID_PARAMETER;
     UserGuard guard;
