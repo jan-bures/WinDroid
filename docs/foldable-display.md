@@ -2003,3 +2003,33 @@ normally, the image was preserved, and the emulator was powered off.
 This verifies the native Quick Actions layout and settings rendering,
 not every action's function or live fold-to-fold resize. Wide Start
 tile placement and Continuum remain independent work.
+
+### Native Start tile placement experiment and projection foundation
+
+On Lab61, the native unfolded Start screen accepted a normal long-press
+on the Phone tile, followed by a drag into the first unused right-half
+column (small column 6). After leaving edit mode, the tile remained on
+that column, while the other visible pinned tiles retained their positions.
+A second native edit restored the Phone tile to its original column 0,
+row 0. No pin was added or removed. The guest and Android VM shut down
+normally. This proves native placement beyond six columns, not automatic
+repacking or persistent per-panel layout separation.
+
+Read-only inspection of the original local image identifies a real
+shared Start layout resolver, tile-grid model, position-change logic and
+curated collection transformer in startmenu.dll and StartTileData.dll.
+The original DefaultLayouts.xml has nine phone variants including three
+stock eight-small-column layouts; the observed 12-column UI is wider
+than those templates. Public WinRT tile APIs do not expose the global
+position model in the installed metadata. The existing native persistence
+path must be preserved; do not overwrite or duplicate the whole EDB or
+reprovision an existing user just to arrange tiles.
+
+A project-owned pure layout projection now validates a bounded top-level
+layout, returns the original coordinates unchanged for the phone width,
+and produces deterministic row-major, size/identity-preserving wide
+coordinates with overlap checks. Test fixtures cover 6-to-12 expansion,
+right-half use, less vertical extent, size/identity retention, input-order
+invariance and rejection of invalid input. No guest integration exists
+yet: an adapter must use the genuine native tile model (not a synthetic
+Android overlay) and retain canonical phone placement plus user edits.
