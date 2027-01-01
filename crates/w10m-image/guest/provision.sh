@@ -16,7 +16,7 @@ cargo run --quiet --release --manifest-path "$here/../Cargo.toml" -- accounts --
 $adb shell "mkdir -p $remote/c/t && rm -f $remote/c/t/accounts.out"
 $adb push "$tmp/provision.exe" "$tmp/accounts.in" "$remote/c/t/"
 # PocketNT's exit status is the program's.
-$adb shell "cd $remote && timeout -s KILL 100 ./pocketnt --root c --log provision.log -v --system 'C:\\t\\provision.exe' 'C:\\t\\accounts.in' 'C:\\t\\accounts.out'"
+$adb shell "cd $remote && POCKETNT_IMAGE_PROVISIONING=1 timeout -s KILL 100 ./pocketnt --root c --log provision.log -v --system 'C:\\t\\provision.exe' 'C:\\t\\accounts.in' 'C:\\t\\accounts.out'"
 $adb pull "$remote/c/t/accounts.out" "$tmp/"
 [ "$(tail -1 "$tmp/accounts.out" | tr -d '\r')" = end ]
 cat "$tmp/inputs.tsv" "$tmp/accounts.out" > "$here/../accounts.tsv"

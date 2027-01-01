@@ -2374,3 +2374,28 @@ remain unchanged. Verify opt-in cold boots at both full Fold sizes,
 preservation of the prior Calculator+ state, and an explicit stock
 start with the preference still on. This is native boot-time layout
 selection rather than seamless live resizing.
+
+### Lab73 measured native cold start (Jan 1)
+
+Ordinary cold launch with the preference enabled selected the full native
+1968 x 2184 and 1080 x 2520 panels in the isolated ARM64 emulator. Both
+reported matching parent, content, child, proposed and drawn dimensions and
+matching guest shell mode, with two native allocations and bindings and
+eight flips. The automatic inner-to-cover restart produced real Start and
+system bars. Explicit Settings Start with the preference still on retained
+stock recovery. The original guest was shut down normally, with the
+preference off. This does not establish seamless live reflow.
+
+### Full image account-generation consistency
+
+A complete matching 15254 ARM64 source set plans three original Docking
+packages in the full profile. The separate bare build and its unmodified
+verification succeeded. Normal isolated account generation completed, but
+the final assembler correctly refused a policy mismatch. The guest kernel
+unconditionally overrode the image's blank-password restriction at registry
+setup, so the generated account metadata did not match the manifest policy.
+Preserve the original image policy only for the documented image-provisioning
+command, retaining normal app behavior and all existing assembler checks.
+Re-run account generation on a fresh isolated drive and
+verify the full pack; then test normal boot and the independent external
+monitor. No original Windows packages or generated account data are tracked.

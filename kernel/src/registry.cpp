@@ -1746,8 +1746,11 @@ static void mount_all() {
         set_sz(name, u"ComputerName", owner().computer);
     }
 
-    // The user has no password, and nobody can log on from elsewhere.
-    set_dword(ensure(ensure(ensure(*system, widen(set), false), u"Control", false), u"Lsa", false), u"LimitBlankPasswordUse", 0);
+    // Keep the existing runtime behavior, but the fresh-image provisioning
+    // helper must preserve the manifest's policy so its output can be verified.
+    const char* provisioning = std::getenv("POCKETNT_IMAGE_PROVISIONING");
+    if (!provisioning || std::strcmp(provisioning, "1") != 0)
+        set_dword(ensure(ensure(ensure(*system, widen(set), false), u"Control", false), u"Lsa", false), u"LimitBlankPasswordUse", 0);
 
     // The Program Compatibility Assistant: its service does not run here, and starting an administrator's
     // program waits five seconds for it.
