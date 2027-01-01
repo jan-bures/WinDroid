@@ -33,7 +33,20 @@ public final class UiXQualifierTrialTest {
         refused(()->UiXQualifierTrial.transform(unknown,spec,true));
         Path dir=Files.createTempDirectory("uix-display-test");
         Path target=dir.resolve("fixture.dll"), backup=dir.resolve("fixture.original");
+        Path chrome=dir.resolve("ShellChrome.dll");
         try {
+            check(UiXQualifierTrial.findShellChrome(dir).equals(chrome));
+            Files.write(chrome,source);
+            check(UiXQualifierTrial.findShellChrome(dir).equals(chrome));
+            // Names other than the exact case-folded DLL are not candidates.
+            Files.write(dir.resolve("ShellChrome.dll.bak"),source);
+            Path alternate=dir.resolve("shellchrome.dll");
+            if(!Files.exists(alternate)) {
+                Files.write(alternate,source);
+                try { refused(()->UiXQualifierTrial.findShellChrome(dir)); }
+                finally { Files.deleteIfExists(alternate); }
+            }
+            check(UiXQualifierTrial.findShellChrome(dir).equals(chrome));
             Files.write(target,source);
             check(UiXQualifierTrial.stage(target,backup,pair,true));
             check(Arrays.equals(Files.readAllBytes(target),multi));
@@ -78,6 +91,7 @@ public final class UiXQualifierTrialTest {
             check(Arrays.equals(Files.readAllBytes(target),changed));
         } finally {
             Files.deleteIfExists(backup); Files.deleteIfExists(target);
+            Files.deleteIfExists(chrome); Files.deleteIfExists(dir.resolve("ShellChrome.dll.bak"));
             Files.delete(dir);
         }
         System.out.println("Local qualifier trial: exact transformation, atomic staging, recovery and mismatches pass");

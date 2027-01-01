@@ -4,6 +4,7 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.nio.file.Files;
+import java.nio.file.DirectoryStream;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
@@ -63,11 +64,26 @@ final class UiXQualifierTrial {
         Path system=base.resolve("Windows").resolve("System32");
         if (!Files.isDirectory(system, LinkOption.NOFOLLOW_LINKS) ||
             !system.toRealPath().equals(system)) throw new IOException("Unexpected UIX system directory");
-        Path target=system.resolve(filename);
+        // The authorized pack retains mixed filename casing. Resolve only
+        // the one known ShellChrome name within the app-owned directory;
+        // reject ambiguous case variants rather than choosing an unknown file.
+        Path target=filename.equals("shellchrome.dll") ? findShellChrome(system) : system.resolve(filename);
         if (Files.exists(target, LinkOption.NOFOLLOW_LINKS) &&
             (!Files.isRegularFile(target, LinkOption.NOFOLLOW_LINKS) || !target.toRealPath().equals(target)))
             throw new IOException("Unexpected UIX image path");
         return target;
+    }
+
+    static Path findShellChrome(Path system) throws IOException {
+        Path found=null;
+        try (DirectoryStream<Path> paths=Files.newDirectoryStream(system,
+                p -> p.getFileName().toString().equalsIgnoreCase("ShellChrome.dll"))) {
+            for(Path path:paths) {
+                if(found!=null) throw new IOException("Ambiguous local ShellChrome filename");
+                found=path;
+            }
+        }
+        return found!=null?found:system.resolve("ShellChrome.dll");
     }
 
     interface PermissionCopy {
@@ -153,7 +169,7 @@ final class UiXQualifierTrial {
     static boolean stage(Path target,Path backup,Spec spec,boolean apply,PermissionCopy permissions) throws IOException {
         boolean saved=Files.exists(backup,LinkOption.NOFOLLOW_LINKS);
         if(!Files.exists(target,LinkOption.NOFOLLOW_LINKS)) {
-            if(saved||apply) throw new IOException("UIX trial image is missing");
+            if(saved||apply) throw new IOException("Display trial image is missing: "+target.getFileName());
             return false;
         }
         // Stock boots using unrelated images should remain untouched.

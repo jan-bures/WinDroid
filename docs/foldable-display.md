@@ -1969,3 +1969,17 @@ journaled only for that explicit session so the phone layout returns.
 Numerical quicksetting/quickstore samples report only the two known count
 values, not any personal pin identities. Real expanded/collapsed layout,
 all actions, correct native input and normal/cover recovery must be tested.
+
+### Lab 60 pre-boot refusal and Lab 61 filename correction
+
+The signed in-place Lab60 update ran ordinary stock Start and the original
+four-action stock tray. The explicit unfolded attempt refused with a local
+trial image missing exception before the guest started. No seven-slot
+result can be inferred. The original extracted image retains the filename
+ShellChrome.dll, whereas the new app trial initially used shellchrome.dll
+on Android's case-sensitive filesystem. Ordinary stock Start recovered,
+and drive v0.7.6 remains installed. Lab61 resolves only the unique
+case-insensitive ShellChrome filename in the app-owned system directory,
+rejects ambiguous matches and still requires the exact original digest.
+The ordinary UIX file path and all native count changes are unchanged.
+The local synthetic filename, transform, restoration and report tests pass.
