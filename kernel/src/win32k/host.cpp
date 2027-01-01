@@ -886,7 +886,8 @@ void take_line(const std::string& line, Client* from = nullptr) {
             // These virtual interfaces are already in the real device enumeration.
             // Notify actual subscribers without manufacturing a second store entry.
             devices::notify_present_interface(devices::guid("e6f07b5f-ee97-4a90-b076-33f57bf4eaa7"), kExternalMonitorInterface);
-            devices::notify_present_interface(devices::guid("4d1e55b2-f16f-11cf-88cb-001111000030"), kExternalTouchInterface);
+            if (kExternalTouchTrialEnabled)
+                devices::notify_present_interface(devices::guid("4d1e55b2-f16f-11cf-88cb-001111000030"), kExternalTouchInterface);
             display().external.changed.notify_all();
             display().ev.notify_all();
         }

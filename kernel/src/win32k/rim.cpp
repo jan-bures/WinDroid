@@ -495,7 +495,7 @@ void touch_line(const char* text, unsigned source) {
         if (std::sscanf(text, " %u %c %d %d%n", &f.id, &f.state, &f.x, &f.y, &used) != 4 || !std::strchr("dmuc", f.state)) return;
     }
     UserGuard g;
-    if (source > 1 || (source && !display().external.facilities.ready())) return;
+    if (source > 1 || (source && (!kExternalTouchTrialEnabled || !display().external.facilities.ready()))) return;
     const auto& gate = source ? display().external.gate : display().gate;
     unsigned long long generation = gate.ticket();  // legacy test clients omit the suffix
     if (text[used] && std::sscanf(text + used, " g %llu", &generation) != 1) return;
@@ -571,7 +571,7 @@ NTSYS(NtRIMRegisterForInput) {
     m->changed = changed;
     bool device = false;
     for (int i = 0; has_touch_screen() && i < kDevices; ++i) {
-        if (i == kExternalTouch && current_display_topology().count != 2) continue;
+        if (i == kExternalTouch && (!kExternalTouchTrialEnabled || current_display_topology().count != 2)) continue;
         const auto& d = kKnown[i];
         m->wants[i] = types & d.type;
         if (d.type == 0x20) {

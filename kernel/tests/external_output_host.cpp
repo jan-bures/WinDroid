@@ -1,4 +1,14 @@
 #include "../src/win32k/external_output.hpp"
+#include "../src/win32k/external_inventory.hpp"
+
+static_assert(pn::win32k::terminal_device_visible(1, false));
+static_assert(pn::win32k::terminal_device_visible(2, false));
+static_assert(!pn::win32k::terminal_device_visible(3, false));
+static_assert(!pn::win32k::terminal_device_visible(4, false));
+static_assert(pn::win32k::terminal_device_visible(3, true));
+static_assert(!pn::win32k::terminal_device_visible(4, true));
+static_assert(pn::win32k::terminal_device_visible(4, true, true));
+static_assert(!pn::win32k::terminal_device_visible(5, true, true));
 #include <cassert>
 #include <array>
 using namespace pn::win32k;

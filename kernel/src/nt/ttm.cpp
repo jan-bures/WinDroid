@@ -115,7 +115,7 @@ bool publish_external_arrival() {
         auto q = weak.lock();
         if (!q || q->sees_external) continue;
         q->sees_external = true;
-        for (const auto& device : g_devices) if (device.id > 2) {
+        for (const auto& device : g_devices) if (device.id > 2 && win32k::terminal_device_visible(device.id, true)) {
             auto m = describe(device);
             m.what = Arrived;
             put(*q, m);
@@ -226,7 +226,7 @@ static NTSTATUS terminal_request(u32 what, u64 in, u32 in_len, u64 out, u32 out_
             auto q = std::make_shared<Queue>();
             {
                 std::lock_guard<std::mutex> lock(wait_mutex());
-                for (auto& d : g_devices) if (d.id <= 2 || external) put(*q, describe(d));
+                for (auto& d : g_devices) if (win32k::terminal_device_visible(d.id, external)) put(*q, describe(d));
                 put(*q, {AllPresent});
                 q->sees_external = external;
                 g_queues.push_back(q);
@@ -238,7 +238,7 @@ static NTSTATUS terminal_request(u32 what, u64 in, u32 in_len, u64 out, u32 out_
         case Assign: {
             std::lock_guard<std::mutex> lock(wait_mutex());
             for (auto& d : g_devices) {
-                if (d.id != *gp<u32>(in + 0x10) || (d.id > 2 && !external)) continue;
+                if (d.id != *gp<u32>(in + 0x10) || !win32k::terminal_device_visible(d.id, external)) continue;
                 d.terminal = t->id;
                 tell_all({Assigned, d.id, d.terminal});
                 if (external) PN_DISPLAY_SAMPLE(12, "extterminal %u %u %u %u", 1u, d.id, d.terminal, d.kind);

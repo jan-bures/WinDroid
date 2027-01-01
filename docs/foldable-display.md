@@ -2309,3 +2309,36 @@ a single real dock attachment; absence of a sample or a pending result
 is not itself proof the property returned false.
 
 Reference: https://learn.microsoft.com/en-us/uwp/api/windows.ui.viewmanagement.projectionmanager
+
+### Lab71 measured app projection availability (Jan 1)
+
+Signed Lab71 stock boot and Calculator+ 1.0.16 were verified, with
+prior result 77 retained. In the deferred 720p session the app's
+public projection-display property returned false. The numeric sample
+counter advanced from 4 to 12 across an Android Lab Settings open/back
+control without attachment. The single subsequent dock attachment
+froze the actual Calculator+ picture, including after a menu tap, with
+no second frame. The actual TTM assignment and DisplayManager queries
+repeated the Lab70 trace; there were no post-attachment compositor
+present or mode-entry samples. Normal shutdown and stock recovery
+succeeded. Reopening Calculator+ without rearming the check displayed
+"P 59: no (seen no)" and preserved 77. The app dispatcher and ordinary
+public availability calls therefore continued despite the frozen
+compositor; projection availability never became true in the sampled
+window. That is not evidence that the whole OS had stopped, nor that
+a separate desktop session ever existed.
+
+### Lab72 proposed monitor-only control
+
+Keep the same 1280 x 720 display, backing and ordinary notification
+contract, but omit the optional external virtual touch device from
+HID enumeration, terminal inventory and arrival, raw input
+registration, and host notification/injection. The actual internal
+phone touch path and existing keyboard input are unchanged. The
+original Microsoft Continuum design originally did not support
+external pen or touch; this is a bounded compatibility control, not
+a decision to remove touch from the eventual Fold experience.
+Observe whether Windows starts a separate terminal and renders real
+frames; retain recovery and avoid forced assignment.
+
+Reference: https://learn.microsoft.com/en-us/windows-hardware/design/device-experiences/continuum-phone

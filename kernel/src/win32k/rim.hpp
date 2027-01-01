@@ -3,6 +3,7 @@
 #include <string>
 
 #include "../nt.hpp"
+#include "external_inventory.hpp"
 
 namespace pn::win32k {
 

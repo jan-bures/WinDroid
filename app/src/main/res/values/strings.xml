@@ -202,7 +202,7 @@
     <string name="panel_ended">Fold test ended. Save the Kernel report, then use Start Windows for the standard display. Your drive is unchanged by recovery.</string>
     <string name="panel_boot">Start Windows at Fold size once</string>
     <string name="continuum_boot">Start external display experiment once</string>
-    <string name="continuum_warning">Prepares a second, independent 1280 x 720 landscape reference display but starts Windows on the phone display only. When the Windows Start screen is ready, open Lab Settings and select Attach external display once. The desktop shell may not start; this experiment stops rather than retrying. Your existing drive is retained.</string>
+    <string name="continuum_warning">Prepares a second 1280 x 720 landscape reference monitor (external touch omitted for this test) but starts Windows on the phone display only. When the Windows Start screen is ready, open Lab Settings and select Attach external display once. The desktop shell may not start; this experiment stops rather than retrying. Your existing drive is retained.</string>
     <string name="continuum_attach">Attach external display once</string>
     <string name="continuum_phone">Show phone display</string>
     <string name="continuum_desktop">Show external display</string>

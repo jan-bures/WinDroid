@@ -47,7 +47,7 @@ static std::u16string monitor_names() {
 static std::u16string hid_names() {
     if (!win32k::has_touch_screen()) return u"";
     std::u16string names = win32k::kTouchInterface + std::u16string(1, u'\0');
-    if (win32k::current_display_topology().count == 2)
+    if (win32k::kExternalTouchTrialEnabled && win32k::current_display_topology().count == 2)
         names += win32k::kExternalTouchInterface + std::u16string(1, u'\0');
     return names;
 }
