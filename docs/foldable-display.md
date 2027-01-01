@@ -2266,3 +2266,46 @@ post-attachment compositor allocation/bind/present and returned statuses
 with independent budgets from the startup samples. The separate PnP and
 TTM arrival paths remain intact. No unsupported display configuration
 request or ownership permission is faked.
+
+### Lab69 and Lab70 measured terminal assignment (Jan 1)
+
+Signed Lab69 and Lab70 stock and deferred Start sessions reached the
+original Windows shell with the existing guest image retained. In both
+trials the monitor was attached only after Start was visible. Lab69 used
+1968 x 2184; Lab70 used a 1280 x 720 landscape reference mode, consistent
+with the documented wired dock minimum. The existing native Fold modes
+were not changed. Before the Lab70 attachment, a left swipe opened the
+genuine app list and the reverse swipe returned to Start. The same
+gesture after attachment did not change the displayed frame.
+
+In both runs the actual terminal manager consumed Arrived for the
+monitor and input and assigned both to terminal zero (extterminal
+1 3 0 1 and 1 4 0 2). No separate terminal creation/switch was observed.
+DisplayManager queried two paths and both source names, but its sampled
+target queries concerned the phone target. The native phone frame
+remained unchanged at 8 and 75 seconds and after the matching swipe.
+Lab70's independently bounded early-present and mode-entry diagnostics
+recorded no new DWM samples or external present after attachment. This
+rules out the Fold aspect ratio as the sole cause; it does not prove a
+particular shell component is responsible. Both experiments shut down
+normally and recovered to stock Start.
+
+The stock image exposes Connect in its expanded Action Center and a
+wireless display link in Display settings. Neither opened a visible
+projection panel in the isolated stock observation. No external
+device was selected, nor were system settings changed.
+
+### Lab71 proposed app-scoped projection observation
+
+Calculator+ 1.0.16 has an opt-in two-minute availability check using
+the public Windows.UI.ViewManagement.ProjectionManager property.
+It keeps only a short sample number, pending/completed result and
+whether availability ever became true in its own local state so a
+later ordinary restart can expose the last sample even if the display
+stalls. It does not create, assign, or force terminals, change display
+mode, or request projection of a view. Normal Calculator+ behavior
+and saved values are unchanged. Compare the property before and after
+a single real dock attachment; absence of a sample or a pending result
+is not itself proof the property returned false.
+
+Reference: https://learn.microsoft.com/en-us/uwp/api/windows.ui.viewmanagement.projectionmanager

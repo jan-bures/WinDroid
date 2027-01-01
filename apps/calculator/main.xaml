@@ -19,6 +19,8 @@
   <Button x:Name='menu' Style='{StaticResource Bar}' Content='&#xE700;' HorizontalAlignment='Left' AutomationProperties.Name='[[Mode|模式]]'>
     <Button.Flyout><MenuFlyout>
       <MenuFlyoutItem x:Name='standard' Text='[[Standard|标准]]'/><MenuFlyoutItem x:Name='scientific' Text='[[Scientific|科学]]'/>
+      <MenuFlyoutItem x:Name='projection_check' Text='Check projection availability'/>
+      <MenuFlyoutItem x:Name='projection_result' Text='Projection not checked' IsEnabled='False'/>
       <MenuFlyoutItem x:Name='fit' Text='[[Try adaptive layout|试用自适应布局]]'/>
       <MenuFlyoutItem x:Name='bounds' IsEnabled='False' Text='[[View size|视图大小]]'/>
       <MenuFlyoutItem x:Name='show_status' Text='[[Show status bar|显示状态栏]]'/>

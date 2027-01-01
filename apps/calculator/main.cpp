@@ -71,6 +71,50 @@ struct Calculator : App {
         resize();
     }
 
+    // Opt-in app-scoped observation of the documented ProjectionManager API.
+    // Save only the probe's own short numeric/status record in this app's local store.
+    Ref<IDispatcherTimer> projection_timer;
+    int projection_count = 0;
+    bool projection_seen = false;
+    i64 projection_deadline = 0;
+    void projection_record(const Text& status) {
+        store.put(u"projection_probe", status);
+        store.save();
+        chrome_row(u"projection_result", status);
+    }
+    void projection_sample() {
+        if (!projection_deadline) return;
+        if (now() >= projection_deadline || projection_count >= 61) {
+            projection_deadline = 0;
+            set(projection_timer, &IDispatcherTimer::Stop);
+            chrome_row(u"projection_check", u"Check projection availability");
+            return;
+        }
+        const Text label = Text(u"P ") + Text::of(++projection_count) + u": ";
+        projection_record(label + u"pending");
+        auto projection = statics<IProjectionManagerStatics>(u"Windows.UI.ViewManagement.ProjectionManager");
+        bool available = false;
+        HRESULT hr = projection ? projection->get_ProjectionDisplayAvailable(&available) : E_NOINTERFACE;
+        if (hr >= 0 && available) projection_seen = true;
+        projection_record(label + (hr < 0 ? hex((u32)hr) : Text(available ? u"yes" : u"no")) +
+                          (projection_seen ? u" (seen yes)" : u" (seen no)"));
+    }
+    void toggle_projection_probe() {
+        if (projection_deadline) {
+            projection_deadline = 0;
+            set(projection_timer, &IDispatcherTimer::Stop);
+            chrome_row(u"projection_check", u"Check projection availability");
+            return;
+        }
+        projection_count = 0;
+        projection_seen = false;
+        projection_deadline = now() + 120;
+        chrome_row(u"projection_check", u"Stop projection check");
+        if (!projection_timer) projection_timer = every(2000, [this] { projection_sample(); });
+        else set(projection_timer, &IDispatcherTimer::Start);
+        projection_sample();
+    }
+
     // App-scoped public StatusBar and ApplicationView APIs. This measures a
     // real visibility request, not a workaround for the display driver.
     bool chrome_busy = false, chrome_hide_next = false;
@@ -165,6 +209,8 @@ struct Calculator : App {
         on(p.find<IMenuFlyoutItem>(u"show_status"), &IMenuFlyoutItem::add_Click, [this] { show_status_bar().leave(); });
         on(p.find<IMenuFlyoutItem>(u"fullscreen"), &IMenuFlyoutItem::add_Click, [this] { toggle_chrome_fullscreen().leave(); });
         on(p.find<IMenuFlyoutItem>(u"show_overlays"), &IMenuFlyoutItem::add_Click, [this] { show_system_overlays(); });
+        chrome_row(u"projection_result", store.get(u"projection_probe", Text(u"Projection not checked")));
+        on(p.find<IMenuFlyoutItem>(u"projection_check"), &IMenuFlyoutItem::add_Click, [this] { toggle_projection_probe(); });
         on(p.find<IMenuFlyoutItem>(u"fit"), &IMenuFlyoutItem::add_Click, [this] { toggle_trial(); });
         on(p.find<IMenuFlyoutItem>(u"standard"), &IMenuFlyoutItem::add_Click, [this] { mode(false); });
         on(p.find<IMenuFlyoutItem>(u"scientific"), &IMenuFlyoutItem::add_Click, [this] { mode(true); });
