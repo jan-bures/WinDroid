@@ -598,8 +598,9 @@ bool signalled(const char16_t* event) {
         UserGuard g;
         ev = &display().ev;
     }
-    // The test boots a genuinely extended topology only if the Android
-    // renderer has negotiated the second stream before Windows starts.
+    // The test prepares a distinct output when the Android renderer negotiates
+    // it. The guest initially boots internal-only; a later explicit dock
+    // request can publish the backed output after real primary presentation.
     const bool waiting_for_external = display().external.facilities.prepared();
     const u64 external_deadline = now_ms() + 3000;
     bool boot_released = !waiting_for_external;
@@ -629,7 +630,7 @@ bool signalled(const char16_t* event) {
                     other.facilities.mark(ExternalFacilities::Host);
                     other.facilities.mark(ExternalFacilities::Input);
                     boot_released = true;
-                    PN_INFO("[display] external output negotiated before guest boot");
+                    PN_INFO("[display] external output negotiated and hidden before guest boot");
                     if (display_probe_enabled())
                         PN_INFO("[panel] %lld %d 0 externalstate %u %u %llu %llu %u", display_probe_ms(), int(getpid()),
                                 other.facilities.installed, other.flips.load(),
@@ -842,6 +843,41 @@ void shut_down() {
 
 void take_line(const std::string& line, Client* from = nullptr) {
     if (line.empty()) return;
+    if (line == "?dock") {
+#ifdef POCKETNT_TEST_RESOURCES
+        const char* armed = std::getenv("POCKETNT_CONTINUUM_FRAME");
+        if (!from || !from->known || !from->external || from->view || from->gone ||
+            !armed || std::strcmp(armed, "1") || !display_probe_enabled()) return;
+        unsigned reason = 0, mask = 0, count = 1, primary = 0;
+        {
+            UserGuard guard;
+            auto& d = display();
+            auto& other = d.external;
+            primary = d.gate.confirmed == d.gate.ticket() && d.flips.load() &&
+                d.probe.pid && d.probe.generation == d.gate.ticket() && d.probe.build == 15254;
+            if (other.facilities.ready()) reason = 1;
+            else if (!other.facilities.backed()) reason = 2;
+            else if (!primary || !ready() || d.ending || d.services != 3) reason = 3;
+            else if (!other.facilities.attach()) reason = 4;
+            mask = other.facilities.installed;
+            count = other.facilities.topology({u32(d.w), u32(d.h)}).count;
+            // Publish the real prepared shared monitor before notifying subscribers.
+            if (!reason) current_display_topology();
+        }
+        static std::atomic<unsigned> samples{8};
+        if (display_sample(samples))
+            PN_INFO("[panel] %lld %d 0 extattach %u %u %u %u", display_probe_ms(), int(getpid()), reason, mask, count, primary);
+        if (!reason) {
+            // These virtual interfaces are already in the real device enumeration.
+            // Notify actual subscribers without manufacturing a second store entry.
+            devices::notify_present_interface(devices::guid("e6f07b5f-ee97-4a90-b076-33f57bf4eaa7"), kExternalMonitorInterface);
+            devices::notify_present_interface(devices::guid("4d1e55b2-f16f-11cf-88cb-001111000030"), kExternalTouchInterface);
+            display().external.changed.notify_all();
+            display().ev.notify_all();
+        }
+#endif
+        return;
+    }
     if (line.starts_with("?live ") || line == "?stock") {
 #ifdef POCKETNT_TEST_RESOURCES
         const char* opt = std::getenv("POCKETNT_LAB_VIEWPORT");

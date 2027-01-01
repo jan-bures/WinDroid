@@ -17,13 +17,21 @@ struct ExternalFacilities {
     static constexpr std::uint32_t all = Frame | Monitor | Pnp | Terminal | Graphics | Host | Input;
     PanelMode mode{};
     std::uint32_t installed = 0;
+    bool published = false;
     constexpr bool prepared() const { return (installed & Frame) != 0; }
-    constexpr bool ready() const { return installed == all; }
-    constexpr bool prepare(PanelMode candidate) {
+    constexpr bool backed() const { return installed == all; }
+    constexpr bool ready() const { return backed() && published; }
+    constexpr bool prepare(PanelMode candidate, bool deferred = false) {
         if (installed || !candidate.width || !candidate.height ||
             candidate.width > 3840 || candidate.height > 3840) return false;
         mode = candidate;
         installed = Frame;
+        published = !deferred;
+        return true;
+    }
+    constexpr bool attach() {
+        if (!backed() || published) return false;
+        published = true;
         return true;
     }
     constexpr bool mark(Facility f) {

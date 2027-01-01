@@ -124,6 +124,8 @@ public final class LabUpgradeTest {
         check(continuum.continuum && continuum.stopAfterExit() && continuum.width == 1440 && continuum.height == 2560);
         check("1".equals(env.get("POCKETNT_CONTINUUM_FRAME")) && env.containsKey("POCKETNT_DISPLAY_PROBE"));
         check(!continuum.nativeViewport && !continuum.viewport && !continuum.armViewport(100) && !continuum.guestNavigation());
+        check(continuum.canAttachDock() && continuum.consumeDock() && !continuum.canAttachDock() && !continuum.consumeDock());
+        check(!new DisplaySession(true,false,false,true).consumeDock());
         for (DisplaySession rejected : new DisplaySession[]{
                 new DisplaySession(true,false,false,true,1080,2520,true),
                 new DisplaySession(true,true,false,true,1968,2184,true),
@@ -132,7 +134,7 @@ public final class LabUpgradeTest {
                 new DisplaySession(true,false,true,true,1968,2184,true),
                 new DisplaySession(true,false,false,true)}) {
             rejected.configure(env);
-            check(!rejected.continuum && !env.containsKey("POCKETNT_CONTINUUM_FRAME"));
+            check(!rejected.continuum && !rejected.consumeDock() && !env.containsKey("POCKETNT_CONTINUUM_FRAME"));
         }
         DisplaySession allowed = new DisplaySession(false, true, false, true);
         check(allowed.samples && allowed.canArm());

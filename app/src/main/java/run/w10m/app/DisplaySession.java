@@ -8,6 +8,14 @@ public final class DisplaySession {
     final int width, height;
     private long until;
     private boolean spent;
+    private boolean dockSpent;
+
+    boolean canAttachDock() { return continuum && !dockSpent; }
+    boolean consumeDock() {
+        if (!canAttachDock()) return false;
+        dockSpent = true;
+        return true;
+    }
 
     DisplaySession(boolean record, boolean range, boolean requested, boolean setupComplete) {
         this(record, range, requested, setupComplete, 1440, 2560);

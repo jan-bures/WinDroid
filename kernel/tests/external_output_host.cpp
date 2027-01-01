@@ -19,6 +19,17 @@ int main() {
     assert(ext.topology({1080,2520}).count == 2);
     assert(ext.topology({1080,2520}).outputs[1].mode.width == 1968);
     assert(ext.topology({0,0}).count == 1);
+    // A dock prepared before boot must stay invisible until actual attach,
+    // even when all backed facilities are negotiated. Attachment is one-shot.
+    ExternalFacilities dock;
+    assert(!dock.attach());
+    assert(dock.prepare({1968,2184}, true) && !dock.attach());
+    for (auto facility : {ExternalFacilities::Monitor, ExternalFacilities::Pnp, ExternalFacilities::Terminal,
+                          ExternalFacilities::Graphics, ExternalFacilities::Host, ExternalFacilities::Input})
+        assert(dock.mark(facility) && !dock.ready());
+    assert(dock.backed() && dock.topology({1440,2560}).count == 1);
+    assert(dock.attach() && dock.ready() && !dock.attach());
+    assert(dock.topology({1440,2560}).count == 2);
     // Two independent planes. Dirty copy and conversion affect only target.
     std::array<std::uint32_t,6> first{1,2,3,4,5,6}, out{9,9,9,9,9,9};
     std::array<std::uint32_t,8> src{0xFF112233,2,3,0,4,5,6,0};

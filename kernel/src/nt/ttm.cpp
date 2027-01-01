@@ -9,9 +9,14 @@
 #include "ttm.hpp"
 
 #include <cstring>
+#include <cstdlib>
 #include <deque>
+#include <mutex>
+#include <thread>
 
 #include "../log.hpp"
+#include "../display_probe.hpp"
+#include "../win32k/window.hpp"
 #include "../syscall.hpp"
 #include "../win32k/panel.hpp"
 #include "../win32k/rim.hpp"
@@ -40,7 +45,7 @@ struct Message {
     char16_t name[0x104] = {};
 };
 static_assert(sizeof(Message) == 0x21C);
-enum What : u32 { Present = 0, AllPresent = 1, Switched = 2, Assigned = 4 };  // 3 arrived later, 5 gone
+enum What : u32 { Present = 0, AllPresent = 1, Switched = 2, Arrived = 3, Assigned = 4 };  // 5 gone
 
 constexpr char kTerminal[] = "Terminal", kQueue[] = "TerminalEventQueue";
 constexpr u32 kOff = 1, kOn = 3;  // 2 is dimmed
@@ -57,6 +62,7 @@ struct Queue : Object {
     bool waitable() const override { return true; }
     bool signaled(Thread*) const override { return !messages.empty(); }
     std::deque<Message> messages;
+    bool sees_external = false;  // initial Present or a single real Arrived event
 };
 
 // All below with wait_mutex() held.
@@ -94,6 +100,46 @@ Message describe(const Device& d) {
     std::u16string_view name = d.name;
     name.copy(m.name, std::size(m.name) - 1);
     return m;
+}
+
+// Read the actual shared topology before taking the process-local wait lock.
+// Queue creation and the watcher both recheck: either initial Present or one
+// Arrived per device, never both. The shell still chooses its own terminal.
+bool publish_external_arrival() {
+    {
+        win32k::UserGuard guard;
+        if (!win32k::display().external.facilities.ready()) return false;
+    }
+    std::lock_guard<std::mutex> lock(wait_mutex());
+    for (auto& weak : g_queues) {
+        auto q = weak.lock();
+        if (!q || q->sees_external) continue;
+        q->sees_external = true;
+        for (const auto& device : g_devices) if (device.id > 2) {
+            auto m = describe(device);
+            m.what = Arrived;
+            put(*q, m);
+            PN_DISPLAY_SAMPLE(8, "extarrival %u %u %u %u", 0u, m.a, m.c, m.what);
+        }
+    }
+    return true;
+}
+
+void watch_external_arrival() {
+    const char* armed = std::getenv("POCKETNT_CONTINUUM_FRAME");
+    if (!armed || std::strcmp(armed, "1")) return;
+    if (publish_external_arrival()) return;
+    static std::once_flag once;
+    std::call_once(once, [] {
+        auto& changed = win32k::display().external.changed;
+        std::thread([&changed, seq = u32{changed.seq}]() mutable {
+            for (;;) {
+                if (publish_external_arrival()) return;
+                changed.wait(seq, 3'600'000);
+                seq = changed.seq;
+            }
+        }).detach();
+    });
 }
 
 }  // namespace
@@ -149,7 +195,9 @@ static NTSTATUS terminal_request(u32 what, u64 in, u32 in_len, u64 out, u32 out_
         if (!q) return s;
         std::lock_guard<std::mutex> lock(wait_mutex());
         if (q->messages.empty()) return st::NO_MORE_ENTRIES;
-        std::memcpy(gp<void>(out), &q->messages.front(), sizeof(Message));
+        const auto& m = q->messages.front();
+        std::memcpy(gp<void>(out), &m, sizeof(Message));
+        if (m.what == Arrived) PN_DISPLAY_SAMPLE(8, "extarrival %u %u %u %u", 1u, m.a, m.c, m.what);
         q->messages.pop_front();
         return st::SUCCESS;
     }
@@ -179,9 +227,11 @@ static NTSTATUS terminal_request(u32 what, u64 in, u32 in_len, u64 out, u32 out_
                 std::lock_guard<std::mutex> lock(wait_mutex());
                 for (auto& d : g_devices) if (d.id <= 2 || external) put(*q, describe(d));
                 put(*q, {AllPresent});
+                q->sees_external = external;
                 g_queues.push_back(q);
             }
             *gp<u64>(out) = handles().insert(q, 0x1F0000);
+            watch_external_arrival();
             return st::SUCCESS;
         }
         case Assign: {

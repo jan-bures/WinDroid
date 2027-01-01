@@ -415,6 +415,10 @@ class SettingsActivity : Activity() {
             return
         }
         val bounds = windowManager.currentWindowMetrics.bounds
+        if (!isInMultiWindowMode && !isInPictureInPictureMode && session.canAttachContinuum(bounds.width(), bounds.height())) {
+            if (session.attachContinuum(bounds.width(), bounds.height())) openWindows()
+            return
+        }
         if (isInMultiWindowMode || !session.canBootContinuum(bounds.width(), bounds.height())) return
         AlertDialog.Builder(this).setTitle(R.string.continuum_boot).setMessage(R.string.continuum_warning)
             .setNegativeButton(android.R.string.cancel, null)
@@ -476,8 +480,9 @@ class SettingsActivity : Activity() {
         }
         continuumButton?.let { button ->
             val swap = session.canSwapOutput()
-            button.visibility = if (swap || (!isInMultiWindowMode && session.canBootContinuum(w, h))) View.VISIBLE else View.GONE
-            button.setText(if (!swap) R.string.continuum_boot else if (session.frame?.source == 1)
+            val attach = !isInMultiWindowMode && !isInPictureInPictureMode && session.canAttachContinuum(w, h)
+            button.visibility = if (swap || attach || (!isInMultiWindowMode && session.canBootContinuum(w, h))) View.VISIBLE else View.GONE
+            button.setText(if (attach) R.string.continuum_attach else if (!swap) R.string.continuum_boot else if (session.frame?.source == 1)
                 R.string.continuum_phone else R.string.continuum_desktop)
         }
         val display = session.link?.display

@@ -111,6 +111,12 @@ class Link(private val name: String, private var width: Int, private var height:
         return true
     }
 
+    fun attachDock(): Boolean {
+        if (!display.consumeDock()) return false
+        send("?dock")
+        return true
+    }
+
     fun restoreStock() {
         display.cancelViewport()
         if (display.usedViewport()) send("?stock")

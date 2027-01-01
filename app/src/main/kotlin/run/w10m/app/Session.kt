@@ -280,6 +280,15 @@ class Session private constructor(private val context: Context) : Link.Listener 
         start(false, w, h, true)
         return true
     }
+    fun canAttachContinuum(w: Int, h: Int): Boolean {
+        val f = frame ?: return false
+        return state == State.Running && !settingUp && next == null && w == 1968 && h == 2184 &&
+            link?.display?.canAttachDock() == true && f.source == 0 && f.width == 1440 && f.height == 2560
+    }
+    fun attachContinuum(w: Int, h: Int): Boolean {
+        if (!canAttachContinuum(w, h)) return false
+        return link?.attachDock() == true
+    }
     fun canSwapOutput() = state == State.Running && link?.display?.continuum == true && frames.hasExternal()
     fun swapOutput(): Boolean {
         if (!canSwapOutput()) return false

@@ -2207,3 +2207,38 @@ ordinary controls remain available. Host fixture checks include fold
 bounce, stale link, backgrounding, unsupported geometry and the two
 supported panels; isolated physical viewport transitions still need
 verification. Save work before enabling automatic restarts.
+
+### Lab67 measured automatic fold cycle (Jan 1)
+
+Signed persistent Lab67 installed in place. Stock Start stayed at the
+original resolution after enabling the new preference. From an explicit
+native 1968x2184 boot, changing only the isolated Android window size to
+1080x2520 initiated ordinary Windows shutdown (observed by eight seconds)
+and genuine native cover Start (observed at 123 seconds). A reverse size
+change produced ordinary shutdown and the full 1968x2184 Start again.
+Both reports recorded parent and drawn sizes equal to the respective
+panel, two source-0 allocations and binds, eight sampled actual flips,
+and the original native densities (300% cover, 250% inner). The existing
+Windows drive was retained; seven genuine Quick Actions were visible
+after automatic unfolding. The preference was restored to off and normal
+1440x2560 stock recovery was verified, followed by orderly shutdown.
+These are emulator-simulated viewport changes, not physical Fold testing
+or seamless live reflow.
+
+### Deferred external attachment candidate
+
+The armed external session prepares its independent framebuffer and
+monitor/input state but initially publishes only the phone monitor even
+when all the backing facilities are installed. The user first sees real
+stock Start, then requests Attach external display once in Lab Settings.
+The host admits that request only from the negotiated local external
+renderer, after a real registered 15254 compositor primary frame, while
+the session is ready and not shutting down. On attachment it publishes
+the actual backed monitor topology, notifies existing PnP subscribers of
+the already-enumerable virtual monitor and touch interfaces, and wakes
+local terminal queues with one Arrived event per new device. The guest
+still decides terminal assignment. Neither the old empty mode state
+notification nor an invented projection success is used. Report samples
+extattach and extarrival distinguish admission, enqueue and guest fetch.
+This candidate needs an isolated boot, attachment, and actual verified
+external present and native shell before claiming Continuum works.

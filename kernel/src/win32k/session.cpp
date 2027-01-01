@@ -425,7 +425,7 @@ void session_init(int w, int h, const std::string& socket, const std::vector<std
     display_init(w, h);
     if (external_frame) {
         auto& f = display().external.facilities;
-        if (f.prepare(external_mode)) {
+        if (f.prepare(external_mode, true)) {
             f.mark(ExternalFacilities::Pnp);
             f.mark(ExternalFacilities::Terminal);
         }

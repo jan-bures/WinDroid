@@ -439,6 +439,7 @@ struct Display {
     // Secondary source has its own lifecycle, pixels and present generation.
     struct ExternalScanout {
         ExternalFacilities facilities;
+        ShmEvent changed;  // actual one-time attachment, separate from frame updates
         PresentGate gate;
         Rect dirty;
         std::atomic<u32> flips{0};
