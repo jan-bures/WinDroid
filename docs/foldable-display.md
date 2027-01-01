@@ -1983,3 +1983,23 @@ case-insensitive ShellChrome filename in the app-owned system directory,
 rejects ambiguous matches and still requires the exact original digest.
 The ordinary UIX file path and all native count changes are unchanged.
 The local synthetic filename, transform, restoration and report tests pass.
+
+### Lab 61 measured Quick Actions result
+
+The persistent signed Lab61 in-place update from Lab60 retained image
+v0.7.6. Normal Start rendered before the trial. The native 1968x2184
+profile rendered at 250% with 12 small Start columns, and the original
+Action Center displayed seven collapsed actions. Expansion displayed all
+14 actions in two rows of seven. Tapping the actual All settings tile
+opened Windows Settings; System > Notifications & actions showed its own
+seven-by-two native Quick Actions arrangement. No action was toggled or
+pin changed. Numeric samples included quickstore 2 7 1 0, quickstore 1 7 1 0,
+and quicksetting 1 7 5 1 (the settings process read the seven-slot value).
+The framebuffer report remained 1968x2184, stride 7872, and panel 250/250.
+The phone cover boot at 1080x2520 rendered Start and the original four
+collapsed actions. The subsequent ordinary 1440x2560 stock boot also
+rendered Start and four collapsed actions. All three guests shut down
+normally, the image was preserved, and the emulator was powered off.
+This verifies the native Quick Actions layout and settings rendering,
+not every action's function or live fold-to-fold resize. Wide Start
+tile placement and Continuum remain independent work.
