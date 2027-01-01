@@ -25,6 +25,11 @@ public final class DisplaySession {
         return (w == 1968 && h == 2184) || (w == 1080 && h == 2520);
     }
 
+    /** A cold start may choose a verified Fold geometry only on the opt-in ordinary full-window launch. */
+    static boolean autoColdPanel(boolean enabled, boolean ready, boolean fullWindow, int w, int h) {
+        return enabled && ready && fullWindow && panel(w, h);
+    }
+
     static boolean controlPanel(int w, int h) { return w == 1080 && h == 1920; }
 
     static boolean bootPanel(int w, int h) { return panel(w, h) || controlPanel(w, h); }

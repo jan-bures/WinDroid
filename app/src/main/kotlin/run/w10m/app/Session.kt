@@ -99,7 +99,7 @@ class Session private constructor(private val context: Context) : Link.Listener 
     var stayOff = false
 
     /** Whether there is a view that shows the screen. Windows starts with the first one. */
-    fun seen(yes: Boolean) {
+    fun seen(yes: Boolean, viewWidth: Int = 0, viewHeight: Int = 0, fullWindow: Boolean = false) {
         link?.let { if (yes) it.size(it.display.width, it.display.height) else it.size(0, 0) }
         camera.seen(yes)
         wifi.seen(yes)
@@ -109,7 +109,13 @@ class Session private constructor(private val context: Context) : Link.Listener 
         val stay = stayOff
         stayOff = false
         when (state) {
-            State.Off -> if (!stay) start()
+            State.Off -> if (!stay) {
+                // A visible cold launch may choose the verified native panel. The explicit
+                // Settings Start/Retry path remains the unmodified stock recovery.
+                val automatic = windows.autoFoldLayout && DisplaySession.autoColdPanel(true,
+                    canBootPanel(), fullWindow, viewWidth, viewHeight)
+                if (!automatic || !bootPanel(viewWidth, viewHeight)) start()
+            }
             State.Limited, is State.Choose, is State.Failed -> {}
             // If the user had left while it was started, Android refused it. Without it Android ends all of Windows in the
             // background, for the processor time that its processes take (02-kernel.md, section 5).

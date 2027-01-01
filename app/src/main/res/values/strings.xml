@@ -209,7 +209,7 @@
     <string name="guest_start_test">Go to Windows Start (temporary shortcut)</string>
     <string name="panel_control">Boot 1080 × 1920 diagnostic once</string>
     <string name="auto_fold_layout">Automatically switch Fold layouts</string>
-    <string name="auto_fold_about">Off by default. When a native Fold session is running in front, folding or unfolding restarts Windows normally to fit the other screen. Save your work first. Stock recovery and external display tests are unaffected.</string>
+    <string name="auto_fold_about">Off by default. With display samples enabled, opening WinDroid on a full Fold screen starts Windows at that native size. Folding or unfolding an active native session restarts Windows to fit the other screen. Save your work first. Settings Start still uses stock recovery; external display tests are unchanged.</string>
     <string name="auto_fold_switching">Switching layout: restarting Windows normally.</string>
     <string name="panel_restart">Restart Windows to fit this screen</string>
     <string name="panel_restart_warning">Save your work. Windows will shut down normally, then start once at %1$d × %2$d. Keep the screen in this position. This is experimental: Windows system bars may be missing. If shutdown fails, Lab will not restart automatically. Your installed drive is retained.</string>

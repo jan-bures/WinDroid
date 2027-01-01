@@ -2342,3 +2342,35 @@ Observe whether Windows starts a separate terminal and renders real
 frames; retain recovery and avoid forced assignment.
 
 Reference: https://learn.microsoft.com/en-us/windows-hardware/design/device-experiences/continuum-phone
+
+### Lab72 measured monitor-only deployment (Jan 1)
+
+Signed Lab72 stock Start and phone touch/app list worked. Before the
+deferred monitor-only control, Calculator+ advanced from P4:no to
+P12:no through the matched no-attach Settings/menu interaction. The
+single dock attachment published only monitor 3: its actual Arrived
+event and assignment to terminal 0 were recorded, with no external
+touch arrival or assignment. Both display paths were queried again.
+The phone picture was unchanged at 8 and 100 seconds and after the
+menu tap; no post-attachment compositor present or mode entry and
+no external frame were observed. Normal recovery succeeded, and the
+app's persisted result again read P59:no (seen no) and retained 77.
+External touch is therefore not the sole cause. The authorized image's
+missing DockingController remains a plausible blocker, not proof of
+the sole cause. Avoid further geometry/input variations absent new
+evidence of a projection activation contract.
+
+### Lab73 proposed native automatic cold start
+
+The existing automatic Fold layout preference now also chooses the
+known full-window native Fold panel at an ordinary cold launch with
+the configured image and display sampling enabled. Only the exact
+1968 x 2184 and 1080 x 2520 panels qualify; unknown or multi-window
+geometry falls back to stock. No automatic external display trial is
+started. The off-from-Settings stay-off condition and explicit
+Settings Start/Retry stock recovery are retained. The existing
+foreground-only debounce and orderly restart for later fold changes
+remain unchanged. Verify opt-in cold boots at both full Fold sizes,
+preservation of the prior Calculator+ state, and an explicit stock
+start with the preference still on. This is native boot-time layout
+selection rather than seamless live resizing.

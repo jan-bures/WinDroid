@@ -173,7 +173,11 @@ class MainActivity : Activity() {
     private fun bindScreen() {
         screen.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> placeMenu(); queueViewport() }
         screen.onFirstDraw = ::queueViewport
-        screen.onSeen = session::seen
+        screen.onSeen = { yes ->
+            val bounds = windowManager.currentWindowMetrics.bounds
+            session.seen(yes, bounds.width(), bounds.height(), yes && root.isAttachedToWindow &&
+                !isInMultiWindowMode && !isInPictureInPictureMode)
+        }
         screen.onTouch = { ms, fingers, generation, source -> session.link?.touch(ms, fingers, generation, source) }
         session.subscribeScreen(screen::show)
     }

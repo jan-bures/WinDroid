@@ -69,6 +69,14 @@ public final class LabUpgradeTest {
         DisplaySession.PanelRestart.Target second = resize.consume(fold,true,true);
         check(second != null && second.width == 1080 && second.height == 2520);
 
+        check(DisplaySession.autoColdPanel(true, true, true, 1968, 2184));
+        check(DisplaySession.autoColdPanel(true, true, true, 1080, 2520));
+        check(!DisplaySession.autoColdPanel(false, true, true, 1968, 2184));
+        check(!DisplaySession.autoColdPanel(true, false, true, 1968, 2184));
+        check(!DisplaySession.autoColdPanel(true, true, false, 1968, 2184));
+        check(!DisplaySession.autoColdPanel(true, true, true, 1080, 1920));
+        check(!DisplaySession.autoColdPanel(true, true, true, 1968, 2100));
+        check(!DisplaySession.autoColdPanel(true, true, true, 1440, 2560));
         DisplaySession.AutoPanel<Object> automatic = new DisplaySession.AutoPanel<>();
         check(!automatic.observe(stock,true,1968,2184,1440,2560,0) && !automatic.pending()); // stock recovery
         check(!automatic.observe(fold,true,1080,2520,1968,2184,10) && automatic.pending());
