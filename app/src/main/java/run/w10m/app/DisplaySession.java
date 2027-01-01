@@ -80,6 +80,35 @@ public final class DisplaySession {
     }
 
 
+    /** A foreground-only debounce for the two verified native phone panels.
+     * A stale link, a transient size, or leaving the foreground clears the
+     * candidate. The existing matching-link orderly restart handles shutdown. */
+    static final class AutoPanel<L> {
+        static final long STABLE_MS = 1200;
+        private L owner;
+        private int width, height;
+        private long since;
+        boolean pending() { return owner != null; }
+        void cancel() { owner = null; width = height = 0; since = 0; }
+        boolean observe(L link, boolean eligible, int w, int h, int drawnW, int drawnH, long now) {
+            if (!eligible || link == null || !panel(w,h) || !panel(drawnW,drawnH) ||
+                    (w == drawnW && h == drawnH) || now < 0) {
+                cancel();
+                return false;
+            }
+            if (owner != link || width != w || height != h || now < since) {
+                owner = link;
+                width = w;
+                height = h;
+                since = now;
+                return false;
+            }
+            if (now - since < STABLE_MS) return false;
+            cancel();
+            return true;
+        }
+    }
+
     // A generation is local to one kernel. Serialize detachment with delivery,
     // including the callback, so an old reader cannot reach the next surface.
     static final class Frames<L,F> {

@@ -69,6 +69,26 @@ public final class LabUpgradeTest {
         DisplaySession.PanelRestart.Target second = resize.consume(fold,true,true);
         check(second != null && second.width == 1080 && second.height == 2520);
 
+        DisplaySession.AutoPanel<Object> automatic = new DisplaySession.AutoPanel<>();
+        check(!automatic.observe(stock,true,1968,2184,1440,2560,0) && !automatic.pending()); // stock recovery
+        check(!automatic.observe(fold,true,1080,2520,1968,2184,10) && automatic.pending());
+        check(!automatic.observe(fold,true,1080,2520,1968,2184,1209));
+        check(automatic.observe(fold,true,1080,2520,1968,2184,1210) && !automatic.pending());
+        check(!automatic.observe(fold,true,1080,2520,1968,2184,1211));
+        check(!automatic.observe(fold,true,1968,2184,1968,2184,1300) && !automatic.pending()); // folded back
+        check(!automatic.observe(fold,true,1080,2520,1968,2184,1301));
+        check(!automatic.observe(fold,true,1200,2184,1968,2184,1800) && !automatic.pending()); // transient size
+        check(!automatic.observe(fold,true,1080,2520,1968,2184,1801));
+        check(!automatic.observe(fold,false,1080,2520,1968,2184,3002) && !automatic.pending()); // background
+        check(!automatic.observe(fold,true,1080,2520,1968,2184,3003));
+        check(!automatic.observe(recovery,true,1080,2520,1968,2184,5000)); // new link, not stale
+        check(!automatic.observe(recovery,true,1080,2520,1968,2184,6199));
+        check(automatic.observe(recovery,true,1080,2520,1968,2184,6200));
+        check(!automatic.observe(recovery,true,1968,2184,1080,2520,7000));
+        automatic.cancel();
+        check(!automatic.observe(recovery,true,1968,2184,1080,2520,9000));
+        check(automatic.observe(recovery,true,1968,2184,1080,2520,10200));
+
         java.util.List<Integer> sent = new java.util.ArrayList<>();
         DisplaySession.KeySink sink = (code, down) -> sent.add(down ? code : -code);
         DisplaySession.GuestShortcut.START.send(sink);

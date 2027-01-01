@@ -39,6 +39,39 @@ class MainActivity : Activity() {
     private var night = false
 
     private var viewportQueued = false
+    private val autoPanel = DisplaySession.AutoPanel<Link>()
+    private var autoQueued = false
+    private val tryAutoPanel = Runnable { checkAutoPanel() }
+
+    private fun cancelAutoPanel() {
+        root.removeCallbacks(tryAutoPanel)
+        autoPanel.cancel()
+    }
+
+    private fun queueAutoPanel() {
+        if (autoQueued || !::root.isInitialized) return
+        autoQueued = true
+        root.postOnAnimation {
+            autoQueued = false
+            checkAutoPanel()
+        }
+    }
+
+    private fun checkAutoPanel() {
+        root.removeCallbacks(tryAutoPanel)
+        val link = session.link
+        val drawn = screen.drawnFrame()
+        val bounds = windowManager.currentWindowMetrics.bounds
+        val w = bounds.width()
+        val h = bounds.height()
+        val eligible = session.windows.autoFoldLayout && resumed && root.isAttachedToWindow &&
+            root.hasWindowFocus() && !isInMultiWindowMode && !isInPictureInPictureMode &&
+            link?.display?.nativeViewport == true && drawn != null && drawn === session.frame &&
+            session.canRestartPanel(w, h)
+        if (autoPanel.observe(link, eligible, w, h, drawn?.width ?: 0, drawn?.height ?: 0, SystemClock.elapsedRealtime())) {
+            if (session.restartPanel(w, h)) Toast.makeText(this, R.string.auto_fold_switching, Toast.LENGTH_SHORT).show()
+        } else if (autoPanel.pending()) root.postDelayed(tryAutoPanel, DisplaySession.AutoPanel.STABLE_MS)
+    }
 
     private val tryViewport = Runnable {
         val link = session.link ?: return@Runnable
@@ -56,10 +89,13 @@ class MainActivity : Activity() {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (hasFocus && ::root.isInitialized) queueViewport()
+        if (::root.isInitialized) {
+            if (hasFocus) queueViewport() else cancelAutoPanel()
+        }
     }
 
     private fun queueViewport() {
+        queueAutoPanel()
         if (viewportQueued || session.link?.display?.samples != true) return
         viewportQueued = true
         root.postOnAnimation {
@@ -105,6 +141,7 @@ class MainActivity : Activity() {
             // SurfaceView may retain the last posted buffer across a guest shutdown.
             // Replace its queue, dirty state, touch stream and native window together.
             root.removeCallbacks(tryViewport)
+            cancelAutoPanel()
             screen.onSeen = {}
             screen.release()
             root.removeView(screen)
@@ -188,6 +225,7 @@ class MainActivity : Activity() {
 
     override fun onConfigurationChanged(c: Configuration) {
         super.onConfigurationChanged(c)
+        queueViewport()
         if (Look.night(c) == night) return
         pages()
         show(session.state)
@@ -199,6 +237,7 @@ class MainActivity : Activity() {
         super.onPause()
         resumed = false
         root.removeCallbacks(tryViewport)
+        cancelAutoPanel()
     }
 
     override fun onResume() {
@@ -305,6 +344,7 @@ class MainActivity : Activity() {
 
     override fun onDestroy() {
         super.onDestroy()
+        cancelAutoPanel()
         session.onState = {}
         session.onSoundHint = {}
         session.camera.onAsk = {}
@@ -316,7 +356,7 @@ class MainActivity : Activity() {
 
     private fun show(s: Session.State) {
         val windows = s == Session.State.Running
-        if (windows) queueViewport()
+        if (windows) queueViewport() else cancelAutoPanel()
         guide.show(s == Session.State.Limited)
         panel.animate().cancel()
         if (!windows) {

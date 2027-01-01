@@ -57,6 +57,12 @@ class Windows(private val context: Context) {
         get() = choices.getBoolean("displaySamples", false)
         set(on) = choices.edit().putBoolean("displaySamples", on).apply()
 
+    // Opt-in native layout switching uses a normal shutdown, never a live
+    // graphics trial or an automatic restart from the stock recovery boot.
+    var autoFoldLayout: Boolean
+        get() = choices.getBoolean("autoFoldLayout", false)
+        set(on) = choices.edit().putBoolean("autoFoldLayout", on).apply()
+
     var readScaleRange: Boolean
         get() = choices.getBoolean("readScaleRange", false)
         set(on) = choices.edit().putBoolean("readScaleRange", on).apply()

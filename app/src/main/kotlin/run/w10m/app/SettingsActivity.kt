@@ -198,6 +198,11 @@ class SettingsActivity : Activity() {
             addView(windowsCard())
             addView(look.switchRow(R.drawable.ic_log, R.string.display_samples,
                 R.string.display_samples_about, session.windows.displaySamples) { session.windows.displaySamples = it; showWindows() }.first)
+            addView(look.switchRow(R.drawable.ic_shortcut_settings, R.string.auto_fold_layout,
+                R.string.auto_fold_about, session.windows.autoFoldLayout) { on ->
+                    session.windows.autoFoldLayout = on
+                    showWindows()
+                }.first)
             addView(look.column().apply {
                 addView(look.switchRow(R.drawable.ic_shortcut_settings, R.string.scale_range,
                     R.string.scale_range_about, session.windows.readScaleRange) { on ->

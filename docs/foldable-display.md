@@ -2178,3 +2178,32 @@ The next diagnostic labels only allowlisted graphics modules from the
 existing stack classifier at the display-info and buffer-count calls,
 and at a genuine compositor heap-failure exception or termination.
 It must not change exception dispatch, display flags, or guest data.
+
+### Lab66 caller classification (Jan 1)
+
+The persistent Lab66 signed update retains the existing Windows image,
+boots normally before and after the external trial, and again exits the
+external boot before a frame. Actual display-info requests -2 and -11
+originate in DXGI (the latter also includes DWMCore in the recognized
+stack). Buffer-count requests originate in DWMCore; both native monitor
+callbacks succeed, and no QueryDisplayConfig call or source-1 present is
+sampled. DWM's real terminate syscall reports 0xC0000374, with no known
+graphics caller captured at that late stage. This is not a Continuum
+success. A dock-style attachment after normal initialization is worth
+investigating separately from the failing boot-time topology.
+
+### Automatic native Fold layout switch (restart-based candidate)
+
+The settings switch is off by default. It applies only after a genuine
+native Fold panel boot, when the foreground screen has focus, is not
+in multi-window or picture-in-picture, and its exact full window size
+is the other supported Fold panel. A 1.2 second stable candidate on the
+same guest link revalidates the currently drawn frame and normal restart
+eligibility. Transient or unknown sizes, stock recovery, live/scale or
+external experiments, focus loss and closing cancel the pending switch.
+It uses the existing normal shutdown acknowledgement and reboots once;
+this is not yet a live Windows resize, nor is Continuum proven. The
+ordinary controls remain available. Host fixture checks include fold
+bounce, stale link, backgrounding, unsupported geometry and the two
+supported panels; isolated physical viewport transitions still need
+verification. Save work before enabling automatic restarts.
