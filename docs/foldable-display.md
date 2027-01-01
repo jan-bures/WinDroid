@@ -2070,3 +2070,31 @@ sourcealloc/sourcebind/sourceflip samples contain numeric IDs and geometry
 and preserve the existing bind/present decisions, so the real guest's
 source associations can be verified before implementing independent
 scanout. No extra source is advertised or accepted by this change.
+
+### Lab62 measured source association
+
+The persistent signed Lab62 updated the existing v0.7.6 drive in place.
+Stock 1440x2560 (400%), native unfolded 1968x2184 (250%), and native
+cover 1080x2520 (300%) each produced two declared primary allocations
+and two bindings for source 0, plus eight sampled flips with both the
+packet source and declared allocation source equal to 0. The real Start,
+inner seven/14 Quick Actions and native Settings page, cover four actions,
+and final ordinary four-action stock recovery all rendered correctly.
+The guest and emulator were shut down normally. This validates the source
+association used for routing, not a second output or live mode reflow.
+
+### External scanout backing candidate
+
+The explicit internal kernel preparation flag reserves an independent
+1968x2184 external framebuffer with its own descriptor and present gate;
+normal boots reserve an empty descriptor with no pixel storage. No Android
+UI currently arms this flag. The secondary source has separate primary
+binding and checked scanout routing, including matching declared and
+packet source IDs, fixed mode/capacity checks, and dirty-region copies.
+A secondary path is published only after the actual frame, monitor, PnP,
+terminal, graphics, host and input facilities have all been prepared.
+At this stage only frame preparation is implemented and the topology still
+advertises one output. Host tests verify no partial publication, distinct
+pixel planes, clipping, channel conversion and invalid buffer refusal.
+The next steps are real device and monitor identities, display mode and
+DPI queries, TTM registration, host descriptor selection and input routing.

@@ -1,0 +1,38 @@
+#include "../src/win32k/external_output.hpp"
+#include <cassert>
+#include <array>
+using namespace pn::win32k;
+int main() {
+    ExternalFacilities ext;
+    assert(!ext.mark(ExternalFacilities::Host));
+    assert(!ext.prepare({0,1080}) && !ext.prepare({3841,1080}));
+    assert(ext.prepare({1968,2184}) && !ext.ready());
+    assert(ext.pixel_bytes() == 1968u*2184u*4u);
+    assert(!ext.prepare({1920,1080}));
+    assert(ext.topology({1080,2520}).count == 1);
+    for (auto f : {ExternalFacilities::Monitor, ExternalFacilities::Pnp, ExternalFacilities::Terminal,
+                   ExternalFacilities::Graphics, ExternalFacilities::Host}) {
+        assert(ext.mark(f) && !ext.ready());
+        assert(ext.topology({1080,2520}).count == 1);
+    }
+    assert(ext.mark(ExternalFacilities::Input) && ext.ready());
+    assert(ext.topology({1080,2520}).count == 2);
+    assert(ext.topology({1080,2520}).outputs[1].mode.width == 1968);
+    assert(ext.topology({0,0}).count == 1);
+    // Two independent planes. Dirty copy and conversion affect only target.
+    std::array<std::uint32_t,6> first{1,2,3,4,5,6}, out{9,9,9,9,9,9};
+    std::array<std::uint32_t,8> src{0xFF112233,2,3,0,4,5,6,0};
+    const auto untouched = first;
+    assert(copy_output_rect(out.data(),sizeof out,src.data(),sizeof src,16,{3,2},{-1,0,2,1},true));
+    assert(out[0] == 0xFF332211 && out[1] == 0x20000 && out[2] == 9 && out[3] == 9);
+    assert(first == untouched);
+    const auto copied = out;
+    assert(!copy_output_rect(out.data(),sizeof out,src.data(),sizeof src,8,{3,2},{0,0,3,2},false));
+    assert(!copy_output_rect(out.data(),sizeof out-1,src.data(),sizeof src,16,{3,2},{0,0,3,2},false));
+    assert(!copy_output_rect(out.data(),sizeof out,src.data(),sizeof src-8,16,{3,2},{0,0,3,2},false));
+    assert(!copy_output_rect(out.data(),sizeof out,src.data(),sizeof src,16,{3,2},{8,0,9,1},false));
+    assert(out == copied);
+    assert(copy_output_rect(out.data(),sizeof out,src.data(),sizeof src,16,{3,2},{0,0,3,2},false));
+    const std::array<std::uint32_t,6> expected{0xFF112233,2,3,4,5,6};
+    assert(out == expected && first == untouched);
+}

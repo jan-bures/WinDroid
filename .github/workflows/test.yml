@@ -95,6 +95,8 @@ jobs:
           "$RUNNER_TEMP/panel-mode"
           c++ -std=c++17 -Wall -Wextra -Werror kernel/tests/display_topology_host.cpp -o "$RUNNER_TEMP/display-topology"
           "$RUNNER_TEMP/display-topology"
+          c++ -std=c++17 -Wall -Wextra -Werror kernel/tests/external_output_host.cpp -o "$RUNNER_TEMP/external-output"
+          "$RUNNER_TEMP/external-output"
           c++ -std=c++17 -Wall -Wextra -Werror kernel/tests/start_tile_layout_host.cpp -o "$RUNNER_TEMP/start-tile-layout"
           "$RUNNER_TEMP/start-tile-layout"
           c++ -std=c++17 -Wall -Wextra -Werror kernel/tests/present_gate_host.cpp -o "$RUNNER_TEMP/present-gate"

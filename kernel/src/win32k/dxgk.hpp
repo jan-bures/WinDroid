@@ -17,6 +17,7 @@ namespace pn::win32k::dxgk {
 
 struct Object;
 extern PrimaryBinding<Object> primary_binding;
+extern PrimaryBinding<Object> secondary_binding;
 
 // A texture, a fence or a keyed mutex that processes share (dxgk_share.cpp, dxgk_mutex.cpp): in the session's memory, while one of them has it.
 struct SharedThing {

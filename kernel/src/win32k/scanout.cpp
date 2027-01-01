@@ -34,6 +34,7 @@ namespace pn::win32k {
 
 using namespace dxgk;
 PrimaryBinding<dxgk::Object> dxgk::primary_binding;
+PrimaryBinding<dxgk::Object> dxgk::secondary_binding;
 
 namespace {
 
@@ -160,6 +161,54 @@ FlipStats& flip_stats() {
 }
 
 }  // namespace
+
+// Source 1 owns a disjoint frame plane; never fall back to source 0.
+NTSTATUS flip_external(const dxgk::Object* allocation, u64 binding, u64 submitted, const u8* pixels,
+                       u32 pitch, i32 w, i32 h, const std::vector<Rect>& parts, bool rgba) {
+    UserGuard guard;
+    auto& out = display().external;
+    if (!out.facilities.ready() || !dcomp::window_manager() || !allocation ||
+        allocation->source_id != 1 || w <= 0 || h <= 0) return st::INVALID_PARAMETER;
+    const auto mode = out.facilities.mode;
+    const auto& a = allocation->what;
+    const PrimaryMode primary{allocation->generation, allocation->size, allocation->device,
+                              a.width, a.height, a.pitch, a.format};
+    if (!secondary_binding.stock_source(binding, primary, out.gate.confirmed, out.gate.ticket(),
+                                        static_cast<i32>(mode.width), static_cast<i32>(mode.height)))
+        return st::INVALID_PARAMETER;
+    const auto bytes = out.facilities.pixel_bytes();
+    // Geometry is immutable for this experimental secondary session.
+    static u8* frame = nullptr;
+    if (!frame) {
+        void* p = mmap(nullptr, kFrameHeader + bytes, PROT_READ | PROT_WRITE, MAP_SHARED, kExternalFrameFd, 0);
+        if (p == MAP_FAILED) return st::INVALID_PARAMETER;
+        frame = static_cast<u8*>(p);
+    }
+    const Rect bounds{0, 0, w, h};
+    const bool full = parts.empty() || (parts.size() == 1 && parts[0].left == 0 && parts[0].top == 0 &&
+                                        parts[0].right == w && parts[0].bottom == h);
+    Rect dirty;
+    auto copy = [&](Rect r) {
+        r = intersect(r, bounds);
+        if (!copy_output_rect(reinterpret_cast<u32*>(frame + kFrameHeader), bytes,
+                              reinterpret_cast<const u32*>(pixels), allocation->size, pitch, mode,
+                              {r.left, r.top, r.right, r.bottom}, rgba)) return false;
+        dirty = unite(dirty, r);
+        return true;
+    };
+    if (!out.gate.present(submitted, allocation->generation, w, h, int(mode.width), int(mode.height), full,
+                          [&](bool whole) {
+                              if (whole) return copy(bounds);
+                              bool changed = false;
+                              for (auto r : parts) changed |= copy(r);
+                              return changed;
+                          })) return st::INVALID_PARAMETER;
+    out.dirty = unite(out.dirty, dirty);
+    ++out.flips;
+    reinterpret_cast<std::atomic<u64>*>(frame + 16)->fetch_add(1, std::memory_order_release);
+    display().ev.notify_all();
+    return st::SUCCESS;
+}
 
 NTSTATUS flip(const dxgk::Object* allocation, u64 binding, u64 submitted, u64 generation, const u8* pixels, u32 pitch, i32 w, i32 h, const std::vector<Rect>& parts, bool rgba, u32 count) {
     const bool measure = flip_stats().on;
@@ -359,6 +408,16 @@ NTSYS(NtGdiDdDDISetDisplayMode) {
     auto primary = find(*gp<u32>(p + 4), Object::Allocation);
     UserGuard guard;
     auto& gate = display().gate;
+    if (primary && primary->source_id == 1) {
+        auto& out = display().external;
+        if (!out.facilities.ready() || !dcomp::window_manager() || !primary->memory) return st::INVALID_PARAMETER;
+        const auto& a = primary->what;
+        const auto size = out.facilities.mode;
+        const PrimaryMode mode{primary->generation, primary->size, primary->device,
+                               a.width, a.height, a.pitch, a.format};
+        return secondary_binding.bind(primary, mode, out.gate.ticket(), device, int(size.width), int(size.height))
+            ? st::SUCCESS : st::INVALID_PARAMETER;
+    }
     // Preserve the legacy one-mode path outside a live switch. Some callers
     // have no scanout allocation (e.g. adapter setup).
     const bool switching = windows_mobile() && gate.blocked();

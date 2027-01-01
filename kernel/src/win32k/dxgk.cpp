@@ -307,7 +307,7 @@ static bool valid_query(u32 flags) { return flags & 7 && !(flags & 7 & ((flags &
 NTSYS(NtUserGetDisplayConfigBufferSizes) {
     if (!c.arg(1) || !c.arg(2) || !valid_query(c.arg32(0))) return st::INVALID_PARAMETER;
     UserGuard guard;
-    const auto config = DisplayTopology::internal(current_panel_mode());
+    const auto config = display().external.facilities.topology(current_panel_mode());
     *gp<u32>(c.arg(1)) = config.count;
     *gp<u32>(c.arg(2)) = config.mode_count();
     return st::SUCCESS;
@@ -325,7 +325,7 @@ NTSYS(NtUserQueryDisplayConfig) {
     // exposed before its own scanout, monitor and device backing exist.
     UserGuard guard;
     const auto mode = current_panel_mode();
-    const auto config = DisplayTopology::internal(mode);
+    const auto config = display().external.facilities.topology(mode);
     const bool fits = *gp<u32>(c.arg(1)) >= config.count && *gp<u32>(c.arg(3)) >= config.mode_count();
     *gp<u32>(c.arg(1)) = config.count;
     *gp<u32>(c.arg(3)) = config.mode_count();
@@ -586,6 +586,8 @@ NTSYS(NtGdiDdDDICreateAllocation) {
         // Read only if available, and never infer an output from a non-primary allocation.
         if (AddressSpace::get().readable(a + 0x1C, 8))
             o->source_id = declared_present_source(*gp<u32>(a + 0x20), *gp<u32>(a + 0x1C));
+        if (o->source_id == 1 && display().external.facilities.ready())
+            o->generation = display().external.gate.ticket();
         if (data && *gp<u32>(a + 0x18) >= sizeof o->what) std::memcpy(&o->what, gp<void>(data), sizeof o->what);
         o->size = o->what.size;
         o->memory = *gp<u64>(a + 8);
@@ -593,7 +595,7 @@ NTSYS(NtGdiDdDDICreateAllocation) {
                  o->what.pitch, o->what.size);
         if (shared && !o->memory) {
             o->shared = resource->shared;
-            o->memory = add_part(*shared, generation, o->source_id, o->size ? o->size : 4096, data, *gp<u32>(a + 0x18));
+            o->memory = add_part(*shared, o->generation, o->source_id, o->size ? o->size : 4096, data, *gp<u32>(a + 0x18));
             if (!o->memory) {
                 for (u32 h : made) drop(h);
                 return st::NO_MEMORY;
@@ -804,8 +806,11 @@ NTSYS(NtGdiDdDDIPresent) {
     }
     Rect to = *gp<Rect>(p + 0x20), from = *gp<Rect>(p + 0x30);
     PN_TRACE("    from %d,%d,%d,%d to %d,%d,%d,%d", from.left, from.top, from.right, from.bottom, to.left, to.top, to.right, to.bottom);
-    const u64 submitted = display().gate.ticket();
-    const u64 binding = primary_binding.serial.load(std::memory_order_acquire);
+    const bool screen_flip = (flags & 4) && !*gp<u64>(p + 8) && !*gp<u32>(p + 0x168);
+    const bool external = screen_flip && (*gp<u32>(p + 0x10) == 1 || src->source_id == 1);
+    if (external && (*gp<u32>(p + 0x10) != 1 || src->source_id != 1)) return st::INVALID_PARAMETER;
+    const u64 submitted = external ? display().external.gate.ticket() : display().gate.ticket();
+    const u64 binding = (external ? secondary_binding : primary_binding).serial.load(std::memory_order_acquire);
     wait_until_finished(ctx);
     if (flags & 4 && !*gp<u64>(p + 8) && !*gp<u32>(p + 0x168)) {  // Flip, without a window or a token: the window manager's
         std::vector<Rect> parts;
@@ -823,8 +828,11 @@ NTSYS(NtGdiDdDDIPresent) {
         for (auto& r : parts) PN_TRACE("    part %d,%d,%d,%d", r.left, r.top, r.right, r.bottom);
         if (display_probe_enabled() && dcomp::window_manager())
             PN_DISPLAY_SAMPLE(8, "sourceflip %u %u %u %u", *gp<u32>(p + 0x10), src->source_id, a.width, a.height);
-        const NTSTATUS status = flip(src.get(), binding, submitted, src->generation, gp<u8>(src->memory), a.pitch,
-                                     static_cast<i32>(a.width), static_cast<i32>(a.height), parts, rgba, *gp<u32>(p + 0x50));
+        const NTSTATUS status = external
+            ? flip_external(src.get(), binding, submitted, gp<u8>(src->memory), a.pitch,
+                            static_cast<i32>(a.width), static_cast<i32>(a.height), parts, rgba)
+            : flip(src.get(), binding, submitted, src->generation, gp<u8>(src->memory), a.pitch,
+                   static_cast<i32>(a.width), static_cast<i32>(a.height), parts, rgba, *gp<u32>(p + 0x50));
         if (status != st::SUCCESS) return status;
         frame_done(p);
         return st::SUCCESS;

@@ -18,6 +18,7 @@ constexpr u64 kFrameSize = kFrameHeader + u64(kScreenMost) * kScreenMost * 4;
 struct Rect;
 namespace dxgk { struct Object; }
 NTSTATUS flip(const dxgk::Object* allocation, u64 binding, u64 submitted, u64 generation, const u8* pixels, u32 pitch, i32 w, i32 h, const std::vector<Rect>& parts, bool rgba, u32 count);
+NTSTATUS flip_external(const dxgk::Object* allocation, u64 binding, u64 submitted, const u8* pixels, u32 pitch, i32 w, i32 h, const std::vector<Rect>& parts, bool rgba);
 void flip_statistics(u64 at);  // for D3DKMTGetDeviceState
 
 // Sets up the screen and the desktop's own picture (view.cpp), before anything runs.

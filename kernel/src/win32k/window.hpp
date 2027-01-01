@@ -8,6 +8,7 @@
 #include "live_trial.hpp"
 #include "mode_notice.hpp"
 #include "scale_trial.hpp"
+#include "external_output.hpp"
 #include "../display_probe.hpp"
 #include "internal.hpp"
 #include "session.hpp"
@@ -435,6 +436,13 @@ void write_msg(u64 p, const Msg& m);
 constexpr u32 kAccountsMaking = 1, kAccountsReady = 2;  // lsass makes its databases; the user is logged on
 struct Display {
     PresentGate gate;
+    // Secondary source has its own lifecycle, pixels and present generation.
+    struct ExternalScanout {
+        ExternalFacilities facilities;
+        PresentGate gate;
+        Rect dirty;
+        std::atomic<u32> flips{0};
+    } external;
     LiveTrial live;
     ModeNotice notice;
     ProbeFrames probe;

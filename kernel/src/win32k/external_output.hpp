@@ -1,0 +1,69 @@
+#pragma once
+
+#include <algorithm>
+#include <cstddef>
+#include <cstdint>
+#include "display_topology.hpp"
+
+namespace pn::win32k {
+
+// External topology may be advertised only after every actual subsystem owns
+// its backing. A descriptor or prepared memory plane alone is not a display.
+struct ExternalFacilities {
+    enum Facility : std::uint32_t {
+        Frame = 1, Monitor = 2, Pnp = 4, Terminal = 8,
+        Graphics = 16, Host = 32, Input = 64
+    };
+    static constexpr std::uint32_t all = Frame | Monitor | Pnp | Terminal | Graphics | Host | Input;
+    PanelMode mode{};
+    std::uint32_t installed = 0;
+    constexpr bool prepared() const { return (installed & Frame) != 0; }
+    constexpr bool ready() const { return installed == all; }
+    constexpr bool prepare(PanelMode candidate) {
+        if (installed || !candidate.width || !candidate.height ||
+            candidate.width > 3840 || candidate.height > 3840) return false;
+        mode = candidate;
+        installed = Frame;
+        return true;
+    }
+    constexpr bool mark(Facility f) {
+        if (!prepared() || f == Frame || !(all & f) || (f & (f - 1))) return false;
+        installed |= f;
+        return true;
+    }
+    constexpr DisplayTopology topology(PanelMode internal) const {
+        auto primary = DisplayTopology::internal(internal);
+        if (!ready()) return primary;
+        auto pair = primary.extended(mode);
+        return pair ? *pair : primary;
+    }
+    constexpr std::size_t pixel_bytes() const {
+        return prepared() ? std::size_t(mode.width) * mode.height * 4 : 0;
+    }
+};
+
+// Copy only an independently backed output, preserving the existing frame
+// outside the requested dirty rectangle. Caller publishes after a successful
+// validated copy. Exact source/destination capacity is checked before writes.
+struct PlaneRect { int left, top, right, bottom; };
+inline bool copy_output_rect(std::uint32_t* to, std::size_t to_bytes,
+                             const std::uint32_t* from, std::size_t from_bytes,
+                             unsigned pitch, PanelMode mode, PlaneRect r, bool rgba) {
+    if (!to || !from || !mode.width || !mode.height || mode.width > 3840 || mode.height > 3840 ||
+        pitch % 4 || pitch < 4ull * mode.width ||
+        from_bytes < std::uint64_t(mode.height - 1) * pitch + 4ull * mode.width ||
+        to_bytes < std::uint64_t(mode.width) * mode.height * 4) return false;
+    r.left = std::max(r.left, 0); r.top = std::max(r.top, 0);
+    r.right = std::min(r.right, static_cast<int>(mode.width));
+    r.bottom = std::min(r.bottom, static_cast<int>(mode.height));
+    if (r.left >= r.right || r.top >= r.bottom) return false;
+    for (int y = r.top; y < r.bottom; ++y) {
+        const auto* in = from + std::size_t(y) * (pitch / 4);
+        auto* out = to + std::size_t(y) * mode.width;
+        if (!rgba) std::copy(in + r.left, in + r.right, out + r.left);
+        else for (int x = r.left; x < r.right; ++x)
+            out[x] = (in[x] & 0xFF00FF00u) | ((in[x] >> 16) & 0xFFu) | ((in[x] & 0xFFu) << 16);
+    }
+    return true;
+}
+} // namespace pn::win32k
