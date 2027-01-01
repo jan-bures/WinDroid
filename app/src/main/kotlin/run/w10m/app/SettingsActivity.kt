@@ -832,6 +832,10 @@ class SettingsActivity : Activity() {
             setText(R.string.display_report)
             setOnClickListener { previewDisplayReport() }
         }, full(6))
+        addView(look.button(Look.Kind.TONAL).apply {
+            setText(R.string.docking_report)
+            setOnClickListener { previewDockingReport() }
+        }, full(6))
         logText = look.text(10.5f).apply {
             typeface = Typeface.MONOSPACE
             setTextIsSelectable(true)
@@ -909,6 +913,25 @@ class SettingsActivity : Activity() {
                 dialog.show()
             }
         }, "display-report").start()
+    }
+
+    // Only the stopped guest's own package metadata. No user identifiers, files,
+    // arbitrary queries, raw database output, or registration changes.
+    private fun previewDockingReport() {
+        if (!session.canPlacePackage()) {
+            AlertDialog.Builder(this).setTitle(R.string.docking_report)
+                .setMessage(R.string.docking_report_off).setPositiveButton(android.R.string.ok, null).show()
+            return
+        }
+        Thread({
+            val report = DockingReport.inspect(session.windows.drive, cacheDir)
+            main.post {
+                if (isFinishing || isDestroyed) return@post
+                AlertDialog.Builder(this).setTitle(R.string.docking_report)
+                    .setMessage(if (session.canPlacePackage()) report else getString(R.string.docking_report_off))
+                    .setPositiveButton(android.R.string.ok, null).show()
+            }
+        }, "docking-report").start()
     }
 
     /** From Android 13 on Android says itself that something was copied. */

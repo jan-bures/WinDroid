@@ -195,6 +195,8 @@
     <string name="display_samples">Record display samples</string>
     <string name="display_samples_about">Collect numerical display events on next Windows start. Scale range queries also enable sampling.</string>
     <string name="display_report">Preview display report</string>
+    <string name="docking_report">Preview docking package report</string>
+    <string name="docking_report_off">Finish setup and turn off Windows before inspecting docking package state.</string>
     <string name="scale_mark">Record display checkpoint</string>
     <string name="scale_range">Answer display scale range queries</string>
     <string name="scale_range_about">Off by default. Takes effect on the next Windows start. Reports available steps without changing scale.</string>
