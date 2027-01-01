@@ -695,6 +695,7 @@ NTSYS(NtUserEnumDisplayMonitors) {
             monitors[i] = monitor_for_source(i);
             const auto v = topology.outputs[i].rectangle();
             rectangles[i] = count == 1 ? desktop()->rect() : Rect{v[0], v[1], v[2], v[3]};
+            if (count == 2) PN_DISPLAY_SAMPLE(12, "extenum %u %u %u %u", i, count, u32(rectangles[i].width()), u32(rectangles[i].height()));
         }
         auto& d = display();
         if (d.live.phase == LiveTrial::Target && d.live.manager == getpid())

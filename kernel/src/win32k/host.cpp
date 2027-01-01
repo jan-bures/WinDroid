@@ -630,6 +630,12 @@ bool signalled(const char16_t* event) {
                     other.facilities.mark(ExternalFacilities::Input);
                     boot_released = true;
                     PN_INFO("[display] external output negotiated before guest boot");
+                    if (display_probe_enabled())
+                        PN_INFO("[panel] %lld %d 0 externalstate %u %u %llu %llu %u", display_probe_ms(), int(getpid()),
+                                other.facilities.installed, other.flips.load(),
+                                static_cast<unsigned long long>(other.gate.ticket()),
+                                static_cast<unsigned long long>(other.gate.confirmed),
+                                other.facilities.topology({u32(d.w), u32(d.h)}).count);
                 } else if (now_ms() >= external_deadline) {
                     boot_released = true;
                     PN_INFO("[display] no external renderer; keeping internal output only");

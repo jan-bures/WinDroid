@@ -37,9 +37,13 @@ public class DisplayReportTest {
             if (!DisplayReport.samples(prefix + invalid + "\n").isEmpty()) throw new AssertionError(invalid);
         String host = "   5.123 [panel] 5123 78 0 ";
         String external = host + "externalstate 127 4 1 1 2\n" + prefix + "externalpresent 1968 2184 4 1\n" + host + "externalinput 1 1 1\n";
+        external += prefix + "extpaths 1 2 2 4\n" + prefix + "extquery -11 1 2032 2\n" +
+            prefix + "extoutput 1 1968 2184 4\n" + prefix + "extenum 1 2 1968 2184\n";
         String externalReport = DisplayReport.samples(external);
         if (!externalReport.contains("externalstate 127 4 1 1 2") || !externalReport.contains("externalpresent 1968 2184 4 1") ||
-            !externalReport.contains("externalinput 1 1 1")) throw new AssertionError(externalReport);
+            !externalReport.contains("externalinput 1 1 1") || !externalReport.contains("extpaths 1 2 2 4") ||
+            !externalReport.contains("extquery -11 1 2032 2") || !externalReport.contains("extoutput 1 1968 2184 4") ||
+            !externalReport.contains("extenum 1 2 1968 2184")) throw new AssertionError(externalReport);
         for (String invalid : new String[]{prefix + "externalstate 127 4 1 1 2", host + "externalstate 128 4 1 1 2",
                 host + "externalstate 127 4 1 2 2", host + "externalpresent 1968 2184 4 1",
                 prefix + "externalpresent 1968 2184 0 1", prefix + "externalpresent 3841 2184 4 1",

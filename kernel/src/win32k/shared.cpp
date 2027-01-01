@@ -2,6 +2,7 @@
 #include <cstring>
 
 #include "../boot.hpp"
+#include "../display_probe.hpp"
 #include "../log.hpp"
 #include "../nls.hpp"
 #include "../syscall.hpp"
@@ -181,6 +182,13 @@ u64 the_monitor() {
             if (newly_ready) {
                 fill_screen_metrics(s.server_info);
                 sync_desktop_geometry();
+                if (display_probe_enabled()) {
+                    const auto& out = display().external;
+                    PN_INFO("[panel] %lld %d 0 externalstate %u %u %llu %llu %u", display_probe_ms(), int(getpid()),
+                            facilities.installed, out.flips.load(),
+                            static_cast<unsigned long long>(out.gate.ticket()),
+                            static_cast<unsigned long long>(out.gate.confirmed), 2u);
+                }
             }
         } else {
             *gp<u64>(primary + 0x10) = 0;

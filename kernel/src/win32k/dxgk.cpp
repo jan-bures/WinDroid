@@ -308,6 +308,7 @@ NTSYS(NtUserGetDisplayConfigBufferSizes) {
     const auto config = current_display_topology();
     *gp<u32>(c.arg(1)) = config.count;
     *gp<u32>(c.arg(2)) = config.mode_count();
+    if (config.count == 2) PN_DISPLAY_SAMPLE(12, "extpaths %u %u %u %u", 0u, c.arg32(0), config.count, config.mode_count());
     return st::SUCCESS;
 }
 
@@ -328,6 +329,11 @@ NTSYS(NtUserQueryDisplayConfig) {
     *gp<u32>(c.arg(1)) = config.count;
     *gp<u32>(c.arg(3)) = config.mode_count();
     if (!fits) return st::BUFFER_TOO_SMALL;
+    if (config.count == 2) {
+        PN_DISPLAY_SAMPLE(12, "extpaths %u %u %u %u", 1u, flags, config.count, config.mode_count());
+        if (!AddressSpace::get().writable(paths, config.count * 0x48) ||
+            !AddressSpace::get().writable(modes, config.mode_count() * 0x40)) return st::ACCESS_VIOLATION;
+    }
     for (unsigned i = 0; i < config.count; ++i) {
         const auto path = config.path(i, luid, kLuidHigh);
         const auto source = config.source(i, luid, kLuidHigh);
@@ -430,6 +436,7 @@ NTSYS(NtUserDisplayConfigGetDeviceInfo) {
     const auto config = current_display_topology();
     const u32 id = *gp<u32>(p + 0x10);
     const bool external = id == 1 && config.count == 2;
+    if (config.count == 2) PN_DISPLAY_SAMPLE(40, "extquery %d %d %u %u", int(type), i32(id), size, config.count);
     const auto selected = config.outputs[external ? 1 : 0];
     const auto name = external ? u"\\\\.\\DISPLAY2" : u"\\\\.\\DISPLAY1";
     if ((type == 1 || type == 2 || type == 3 || type == 6 || type == -7) && id >= config.count)
@@ -489,6 +496,7 @@ NTSYS(NtUserDisplayConfigGetDeviceInfo) {
         *gp<u32>(p + 0x798) = 1;  // not rotated,
         *gp<u32>(p + 0x79C) = 1;  // line by line
         *gp<u32>(p + 0x7EC) = external ? 4 : 6;  // independently extended, not cloned
+        if (config.count == 2) PN_DISPLAY_SAMPLE(24, "extoutput %u %u %u %u", id, mode.width, mode.height, external ? 4u : 6u);
         std::memcpy(gp<void>(p + 0x7A0), gp<void>(p + 0x66C), 16);
         *gp<u64>(p + 0x7B0) = monitor_for_source(id);
         if (display().live.phase == LiveTrial::Target && display().live.manager == getpid())

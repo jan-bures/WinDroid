@@ -2137,3 +2137,22 @@ then inspect the numerical report (externalstate, externalpresent,
 externalinput and source association samples). A ready topology with no
 source-1 present or no desktop shell is not a successful Continuum test.
 Shut down, then verify ordinary stock recovery with the original drive.
+
+### Lab63 measured external boot (Jan 1)
+
+The signed persistent Lab63 installed over Lab62, retaining v0.7.6. A
+normal stock boot showed the genuine Start and four Quick Actions, then
+shut down cleanly. The explicit two-output boot exited automatically
+before Start. The filtered report recorded the compositor's initial
+1440x2560 DPI query, repeated display-info types -2 and -11 (2032 bytes),
+and termination 5 / 29696 / 0xC0000374 (heap corruption), before any
+sampled primary allocation or external present. No actual secondary
+desktop or accepted input was observed. This does not isolate a cause.
+
+A diagnostic follow-up records the negotiated facilities mask, published
+monitor count, source/target query IDs and selected output geometry,
+monitor enumeration, and buffer-size/path counts. Diagnostics are bounded
+numeric samples, not guest log contents. The existing capacity check is
+also paired with writable-range checks for the two-output query packet.
+Do not declare Continuum working until the actual compositor presents
+source 1 and the resulting native shell can be used.
