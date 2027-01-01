@@ -628,14 +628,21 @@ static void put_text(u64 at, std::u16string_view s, size_t room) {
 // with a name the monitors on that one. EDD_GET_DEVICE_INTERFACE_NAME (1) asks for the monitor's interface as its id
 NTSYS(NtUserEnumDisplayDevices) {
     u64 out = c.arg(2);
-    if (c.arg32(1) != 0 || !out) return 0xC0000001u;  // nothing more
-    bool monitor = c.arg(0) && *gp<u16>(c.arg(0)) != 0;
+    if (!out) return 0xC0000001u;
+    const auto topology = current_display_topology();
+    const bool monitor = c.arg(0) && *gp<u16>(c.arg(0)) != 0;
+    const u32 index = c.arg32(1);
+    if ((monitor && index) || (!monitor && index >= topology.count)) return 0xC0000001u;
+    const bool external = monitor ? topology.count == 2 && read_ustr(c.arg(0)) == u"\\\\.\\DISPLAY2" : index == 1;
     u32 cb = *gp<u32>(out);
-    put_text(out + 4, monitor ? u"\\\\.\\DISPLAY1\\Monitor0" : u"\\\\.\\DISPLAY1", 32);
-    if (cb >= 0x144) put_text(out + 0x44, monitor ? u"Generic PnP Monitor" : u"PocketNT Display", 128);
-    if (cb >= 0x148) *gp<u32>(out + 0x144) = monitor ? 3 : 5;  // active, attached / attached, primary
+    put_text(out + 4, monitor ? (external ? u"\\\\.\\DISPLAY2\\Monitor0" : u"\\\\.\\DISPLAY1\\Monitor0")
+                              : (external ? u"\\\\.\\DISPLAY2" : u"\\\\.\\DISPLAY1"), 32);
+    if (cb >= 0x144) put_text(out + 0x44, monitor ? u"Generic PnP Monitor" :
+                                         external ? u"PocketNT External Display" : u"PocketNT Display", 128);
+    if (cb >= 0x148) *gp<u32>(out + 0x144) = monitor ? 3 : external ? 1 : 5;
     if (cb >= 0x248)
-        put_text(out + 0x148, !monitor ? u"ROOT\\DISPLAY" : c.arg32(3) & 1 ? kMonitorInterface : u"MONITOR\\Default_Monitor", 128);
+        put_text(out + 0x148, !monitor ? u"ROOT\\DISPLAY" : c.arg32(3) & 1 ?
+                 (external ? kExternalMonitorInterface : kMonitorInterface) : u"MONITOR\\Default_Monitor", 128);
     if (cb >= 0x348) put_text(out + 0x248, u"", 128);
     return 0;
 }
@@ -656,7 +663,15 @@ NTSYS(NtUserEnumDisplaySettings) {
     *gp<u16>(dm + 0xA6) = 96;         // dmLogPixels
     *gp<u32>(dm + 0xA8) = 32;
     UserGuard guard;
-    const auto panel_mode = current_panel_mode();
+    const auto topology = current_display_topology();
+    const bool external = topology.count == 2 && c.arg(0) && read_ustr(c.arg(0)) == u"\\\\.\\DISPLAY2";
+    const auto output = topology.outputs[external ? 1 : 0];
+    const auto panel_mode = output.mode;
+    if (external) {
+        gp<i32>(dm + 0x4C)[0] = output.left;
+        gp<i32>(dm + 0x4C)[1] = output.top;
+        *gp<u16>(dm + 0xA6) = 144;
+    }
     if (display().live.phase == LiveTrial::Target && display().live.manager == getpid())
         PN_DISPLAY_SAMPLE(8, "devmode %d %u %u %llu", mode, panel_mode.width, panel_mode.height,
                           static_cast<unsigned long long>(display().gate.ticket()));
@@ -669,27 +684,42 @@ NTSYS(NtUserEnumDisplaySettings) {
 // NtUserEnumDisplayMonitors(hdc, RECT*, callback, data)
 NTSYS(NtUserEnumDisplayMonitors) {
     HeapBlock r(sizeof(Rect));
-    u64 monitor;
+    std::array<u64, 2> monitors{};
+    std::array<Rect, 2> rectangles{};
+    unsigned count;
     {
         UserGuard guard;
-        monitor = the_monitor();
-        *gp<Rect>(r.p) = desktop()->rect();
+        const auto topology = current_display_topology();
+        count = topology.count;
+        for (unsigned i = 0; i < count; ++i) {
+            monitors[i] = monitor_for_source(i);
+            const auto v = topology.outputs[i].rectangle();
+            rectangles[i] = count == 1 ? desktop()->rect() : Rect{v[0], v[1], v[2], v[3]};
+        }
         auto& d = display();
         if (d.live.phase == LiveTrial::Target && d.live.manager == getpid())
-            PN_DISPLAY_SAMPLE(8, "enumerate %d %d %llu", gp<Rect>(r.p)->width(), gp<Rect>(r.p)->height(),
+            PN_DISPLAY_SAMPLE(8, "enumerate %d %d %llu", rectangles[0].width(), rectangles[0].height(),
                               static_cast<unsigned long long>(d.gate.ticket()));
     }
-    if (c.arg(1) && intersect(*gp<Rect>(c.arg(1)), *gp<Rect>(r.p)).empty()) return 1;
-    if (windows_mobile()) {  // MinUser.dll calls it; for a 32-bit program wow64win.dll takes that over
-        constexpr u32 kClientMonitorEnumProc = 1;
-        const struct { u64 monitor, dc; Rect rect; u64 data, callback; } in = {monitor, c.arg(0), *gp<Rect>(r.p), c.arg(3), c.arg(2)};
-        static_assert(sizeof in == 0x30);
-        std::vector<u8> out;
-        u32 more = 0;
-        if (nt_success(user_callback(c, kClientMonitorEnumProc, &in, sizeof in, &out)) && out.size() >= 4) std::memcpy(&more, out.data(), 4);
-        return more;
+    u64 more = 1;
+    for (unsigned i = 0; i < count; ++i) {
+        const auto monitor = monitors[i];
+        if (!monitor) return 0;
+        *gp<Rect>(r.p) = rectangles[i];
+        if (c.arg(1) && intersect(*gp<Rect>(c.arg(1)), *gp<Rect>(r.p)).empty()) continue;
+        if (windows_mobile()) {  // same genuine callback for each backed monitor
+            constexpr u32 kClientMonitorEnumProc = 1;
+            const struct { u64 monitor, dc; Rect rect; u64 data, callback; } in = {monitor, c.arg(0), *gp<Rect>(r.p), c.arg(3), c.arg(2)};
+            static_assert(sizeof in == 0x30);
+            std::vector<u8> out;
+            u32 next = 0;
+            if (nt_success(user_callback(c, kClientMonitorEnumProc, &in, sizeof in, &out)) && out.size() >= 4)
+                std::memcpy(&next, out.data(), 4);
+            more = next;
+        } else more = guest_call(c, c.arg(2), {monitor, c.arg(0), r.p, c.arg(3)});
+        if (!more) return 0;
     }
-    return guest_call(c, c.arg(2), {monitor, c.arg(0), r.p, c.arg(3)});
+    return more;
 }
 
 NTSYS(NtUserGetDoubleClickTime) { return 500; }

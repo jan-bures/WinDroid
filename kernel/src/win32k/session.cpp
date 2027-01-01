@@ -423,7 +423,13 @@ void session_init(int w, int h, const std::string& socket, const std::vector<std
     log_share(&r->log);
     setenv("POCKETNT_SESSION", "1", 1);
     display_init(w, h);
-    if (external_frame) display().external.facilities.prepare(external_mode);
+    if (external_frame) {
+        auto& f = display().external.facilities;
+        if (f.prepare(external_mode)) {
+            f.mark(ExternalFacilities::Pnp);
+            f.mark(ExternalFacilities::Terminal);
+        }
+    }
     budget::init();
     zygote_start(!socket.empty());
 

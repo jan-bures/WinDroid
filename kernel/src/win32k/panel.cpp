@@ -36,6 +36,11 @@ bool tablet_density_active() {
     return boot_panel::tablet_start(g_config.build, g_config.screen_w, g_config.screen_h);
 }
 Panel panel() { return panel_detail::effective(current_panel_mode(), scale_trial_active(), tablet_density_active()); }
+DisplayTopology current_display_topology() {
+    UserGuard guard;
+    if (display().external.facilities.prepared()) the_monitor();
+    return display().external.facilities.topology(current_panel_mode());
+}
 
 // NtGdiGetCurrentDpiInfo(monitor, info*): an NTSTATUS
 NTSYS(NtGdiGetCurrentDpiInfo) {
@@ -54,13 +59,15 @@ NTSYS(NtGdiGetCurrentDpiInfo) {
     // Others: 1 shown twice, 2 at least twice the pixels the panel has, 8 no monitor, 0x40 no size, 0x80 turned by 90 degrees
     constexpr u32 kInternal = 4, kPrimary = 0x20;
     UserGuard guard;
-    if (c.arg(0) != the_monitor()) {
+    const int source = monitor_source(c.arg(0));
+    if (source < 0) {
         set_last_error(c, 1461);  // ERROR_INVALID_MONITOR_HANDLE
         return st::INVALID_HANDLE;
     }
     if (!c.arg(1)) return st::ACCESS_VIOLATION;
-    const auto mode = current_panel_mode();
-    const auto d = panel_detail::effective(mode, scale_trial_active(), tablet_density_active());
+    const auto mode = source == 0 ? current_panel_mode() : display().external.facilities.mode;
+    const auto d = source == 0 ? panel_detail::effective(mode, scale_trial_active(), tablet_density_active())
+                               : panel_detail::external_metrics(mode);
     Info i{};
     i.unscaled[0] = i.unscaled[1] = 100;
     i.scale = d.scale;
@@ -72,12 +79,12 @@ NTSYS(NtGdiGetCurrentDpiInfo) {
     std::memcpy(i.dpi, d.dpi, sizeof i.dpi);
     std::memcpy(i.preferred_dpi, d.dpi, sizeof i.dpi);
     std::memcpy(i.wanted, d.wanted, sizeof i.wanted);
-    i.distance = panel_detail::kDistance;
+    i.distance = source == 0 ? panel_detail::kDistance : 280;
     const auto range = panel_detail::offsets(d);
     i.smallest = range.minimum;
     i.step = range.current;
     i.largest = range.maximum;
-    i.flags = kInternal | kPrimary;
+    i.flags = source == 0 ? kInternal | kPrimary : 0;
     std::memcpy(gp<void>(c.arg(1)), &i, sizeof i);
     PN_DISPLAY_SAMPLE(8, "panel %u %u %u %u", mode.width, mode.height, i.scale, i.suggested);
     return st::SUCCESS;

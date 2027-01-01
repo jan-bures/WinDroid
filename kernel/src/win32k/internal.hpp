@@ -157,6 +157,8 @@ u64 server_info();
 u64 desktop_info(bool composited = true);
 
 u64 the_monitor();  // HMONITOR
+u64 monitor_for_source(u32 source);  // 0 if not published
+int monitor_source(u64 handle);    // -1 if invalid
 
 // ---- threads ------------------------------------------------------------------------------
 

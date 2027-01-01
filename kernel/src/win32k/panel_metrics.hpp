@@ -34,6 +34,18 @@ inline bool tablet_geometry(PanelMode mode) {
     return mode.width == 1968 && mode.height == 2184;
 }
 
+// Independently backed desktop output, modeled at 144 DPI.
+inline Details external_metrics(PanelMode mode) {
+    Details d{};
+    d.scale = 150; d.step = 2; d.last = 2;
+    d.width_mm = (mode.width * 254u + 720u) / 1440u;
+    d.height_mm = (mode.height * 254u + 720u) / 1440u;
+    d.dpi[0] = d.dpi[1] = 144;
+    d.angular_dpi[0] = d.angular_dpi[1] = 144;
+    d.wanted[0] = d.wanted[1] = 150;
+    return d;
+}
+
 inline Details measure(PanelMode mode, bool tablet_profile = false) {
     const u32 px[2] = {mode.width, mode.height};
     Details d;

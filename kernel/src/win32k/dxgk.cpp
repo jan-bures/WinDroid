@@ -105,7 +105,7 @@ NTSTATUS list_adapters(u64 count_at, u64 list) {
     if (list) {
         if (n < all) return st::BUFFER_TOO_SMALL;
         std::memcpy(gp<void>(list), kAdapterInfo[2 - all], all * sizeof kAdapterInfo[0]);
-        if (all == 1 && windows_mobile()) gp<u32>(list)[3] = 1;  // the window manager needs an adapter with the display
+        if (all == 1 && windows_mobile()) gp<u32>(list)[3] = current_display_topology().count;  // the window manager needs an adapter with the display
     }
     n = all;
     return st::SUCCESS;
@@ -291,8 +291,6 @@ NTSYS(NtGdiDdDDIQueryAdapterInfo) {
 // --- the display configuration (wingdi.h, DISPLAYCONFIG_*): one path, from the adapter's source 0
 // to its target 0 ---
 
-constexpr u32 kInternal = DisplayTopology::internal_technology;  // DISPLAYCONFIG_OUTPUT_TECHNOLOGY_INTERNAL: the panel of the device
-
 // DISPLAYCONFIG_VIDEO_SIGNAL_INFO {pixel rate, lines and pictures in a second, visible and total size, standard, line order}
 static void describe_signal(u64 p, PanelMode mode) {
     *gp<u64>(p) = mode.pixel_rate();
@@ -307,7 +305,7 @@ static bool valid_query(u32 flags) { return flags & 7 && !(flags & 7 & ((flags &
 NTSYS(NtUserGetDisplayConfigBufferSizes) {
     if (!c.arg(1) || !c.arg(2) || !valid_query(c.arg32(0))) return st::INVALID_PARAMETER;
     UserGuard guard;
-    const auto config = display().external.facilities.topology(current_panel_mode());
+    const auto config = current_display_topology();
     *gp<u32>(c.arg(1)) = config.count;
     *gp<u32>(c.arg(2)) = config.mode_count();
     return st::SUCCESS;
@@ -325,7 +323,7 @@ NTSYS(NtUserQueryDisplayConfig) {
     // exposed before its own scanout, monitor and device backing exist.
     UserGuard guard;
     const auto mode = current_panel_mode();
-    const auto config = display().external.facilities.topology(mode);
+    const auto config = current_display_topology();
     const bool fits = *gp<u32>(c.arg(1)) >= config.count && *gp<u32>(c.arg(3)) >= config.mode_count();
     *gp<u32>(c.arg(1)) = config.count;
     *gp<u32>(c.arg(3)) = config.mode_count();
@@ -411,7 +409,9 @@ NTSYS(NtUserDisplayConfigGetDeviceInfo) {
         if (size == sizeof(q)) {
             if (AddressSpace::get().readable(p, size) && AddressSpace::get().writable(p, size)) {
                 std::memcpy(&q, gp<void>(p), offsetof(SourceScaleQuery, result));
-                status = read_source_scale(q, enabled, display_luid(), kLuidHigh, current_panel_mode(), scale_trial_active(), tablet_density_active());
+                const auto topology = current_display_topology();
+                const auto external = topology.count == 2 ? topology.outputs[1].mode : PanelMode{};
+                status = read_source_scale(q, enabled, display_luid(), kLuidHigh, current_panel_mode(), scale_trial_active(), tablet_density_active(), external);
             } else {
                 status = ScaleRead::BadBuffer;
             }
@@ -426,21 +426,29 @@ NTSYS(NtUserDisplayConfigGetDeviceInfo) {
     }
     if (type != 1 && !is_luid(gp<u32>(p + 8))) return st::INVALID_PARAMETER;
     bool gpu = *gp<u32>(p + 8) == kGpuLuidLow;
+    UserGuard topology_guard;
+    const auto config = current_display_topology();
+    const u32 id = *gp<u32>(p + 0x10);
+    const bool external = id == 1 && config.count == 2;
+    const auto selected = config.outputs[external ? 1 : 0];
+    const auto name = external ? u"\\\\.\\DISPLAY2" : u"\\\\.\\DISPLAY1";
+    if ((type == 1 || type == 2 || type == 3 || type == 6 || type == -7) && id >= config.count)
+        return st::INVALID_PARAMETER;
     switch (type) {
     case 1:  // GET_SOURCE_NAME
         if (size < 0x54) return st::INVALID_PARAMETER;
-        put(p + 0x14, u"\\\\.\\DISPLAY1");
+        put(p + 0x14, name);
         return st::SUCCESS;
     case 2:  // GET_TARGET_NAME {flags, technology, ids, connector, name[64], path[128]}
         if (size < 0x1A4) return st::INVALID_PARAMETER;
         std::memset(gp<void>(p + 0x14), 0, 0x1A4 - 0x14);
-        *gp<u32>(p + 0x18) = kInternal;
-        put(p + 0x24, u"PocketNT Display");
-        put(p + 0xA4, kMonitorInterface);
+        *gp<u32>(p + 0x18) = selected.technology;
+        put(p + 0x24, external ? u"PocketNT External Display" : u"PocketNT Display");
+        put(p + 0xA4, external ? kExternalMonitorInterface : kMonitorInterface);
         return st::SUCCESS;
     case 3: {  // GET_TARGET_PREFERRED_MODE: the virtual panel advertises only its current mode.
         if (size < 0x50) return st::INVALID_PARAMETER;
-        const auto mode = current_panel_mode();
+        const auto mode = selected.mode;
         *gp<u32>(p + 0x14) = mode.width;
         *gp<u32>(p + 0x18) = mode.height;
         describe_signal(p + 0x20, mode);
@@ -448,13 +456,13 @@ NTSYS(NtUserDisplayConfigGetDeviceInfo) {
     }
     case 6:  // GET_TARGET_BASE_TYPE: what the technology is without wires and docks between
         if (size < 0x18) return st::INVALID_PARAMETER;
-        *gp<u32>(p + 0x14) = kInternal;
+        *gp<u32>(p + 0x14) = selected.technology;
         return st::SUCCESS;
     case -7:  // the monitor's name for who keeps settings of it: 260 characters, to us any that stays the same.
               // Windows makes it from the EDID, or without one from the adapter's ids and the target
         if (size < 0x21C) return st::INVALID_PARAMETER;
         std::memset(gp<void>(p + 0x14), 0, 0x21C - 0x14);
-        put(p + 0x14, u"NOEDID_1010_4E54_00000000_00000000_0");
+        put(p + 0x14, external ? u"NOEDID_1010_4E54_00000000_00000000_1" : u"NOEDID_1010_4E54_00000000_00000000_0");
         return st::SUCCESS;
     case 4:  // GET_ADAPTER_NAME
         if (size < 0x114) return st::INVALID_PARAMETER;
@@ -469,19 +477,20 @@ NTSYS(NtUserDisplayConfigGetDeviceInfo) {
         if (*gp<i32>(p + 0x10) < 0) return st::SUCCESS;  // no source: only the adapter is wanted
         // Return the monitor handle and both rectangles from one attachment.
         UserGuard guard;
-        const auto mode = current_panel_mode();
-        gp<i32>(p + 0x66C)[2] = static_cast<i32>(mode.width);  // where it is on the desktop
-        gp<i32>(p + 0x66C)[3] = static_cast<i32>(mode.height);
-        put(p + 0x67C, u"\\\\.\\DISPLAY1");
+        if (id >= config.count) return st::INVALID_PARAMETER;
+        const auto mode = selected.mode;
+        const auto rect = selected.rectangle();
+        std::memcpy(gp<void>(p + 0x66C), rect.data(), 16);
+        put(p + 0x67C, name);
         *gp<u32>(p + 0x784) = mode.width;
         *gp<u32>(p + 0x788) = mode.height;
         *gp<u32>(p + 0x790) = 60;  // refreshed so often in a second,
         *gp<u32>(p + 0x794) = 1;
         *gp<u32>(p + 0x798) = 1;  // not rotated,
         *gp<u32>(p + 0x79C) = 1;  // line by line
-        *gp<u32>(p + 0x7EC) = 6;  // the primary one, and no copy of another
+        *gp<u32>(p + 0x7EC) = external ? 4 : 6;  // independently extended, not cloned
         std::memcpy(gp<void>(p + 0x7A0), gp<void>(p + 0x66C), 16);
-        *gp<u64>(p + 0x7B0) = the_monitor();
+        *gp<u64>(p + 0x7B0) = monitor_for_source(id);
         if (display().live.phase == LiveTrial::Target && display().live.manager == getpid())
             PN_DISPLAY_SAMPLE(8, "output %d %u %u %u %llu", int(type), size, mode.width, mode.height,
                               static_cast<unsigned long long>(display().gate.ticket()));
@@ -863,7 +872,10 @@ NTSYS(NtGdiDdDDIGetScanLine) {
     timespec t;
     clock_gettime(CLOCK_MONOTONIC, &t);
     constexpr u64 kPicture = 1'000'000'000 / 60;
-    u64 height = static_cast<u64>(screen()->height), blank = height / 24 + 1;
+    const auto config = current_display_topology();
+    const u32 source = *gp<u32>(p + 4);
+    if (source >= config.count) return st::INVALID_PARAMETER;
+    u64 height = config.outputs[source].mode.height, blank = height / 24 + 1;
     u64 line = (u64(t.tv_sec) * 1'000'000'000 + u64(t.tv_nsec)) % kPicture * (height + blank) / kPicture;
     *gp<u8>(p + 8) = line >= height;
     *gp<u32>(p + 0xC) = static_cast<u32>(line >= height ? 0 : line);

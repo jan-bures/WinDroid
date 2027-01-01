@@ -30,7 +30,8 @@ struct Device {
     const char16_t* name;  // its interface
     u32 terminal = kNone;
 };
-Device g_devices[] = {{1, 1, 0, win32k::kMonitorInterface}, {2, 2, 0x10, win32k::kTouchInterface}};
+Device g_devices[] = {{1, 1, 0, win32k::kMonitorInterface}, {2, 2, 0x10, win32k::kTouchInterface},
+                      {3, 1, 0, win32k::kExternalMonitorInterface}};
 
 struct Message {
     u32 what;
@@ -159,6 +160,8 @@ static NTSTATUS terminal_request(u32 what, u64 in, u32 in_len, u64 out, u32 out_
     const bool whole = what == Create || what == CreateQueue || what == AssignByItself, other = what == Evacuate || what == Timeouts;
     if ((whole && t->id) || (other && !t->id)) return st::OBJECT_TYPE_MISMATCH;
 
+    // Determine the published monitor set before taking wait_mutex.
+    const bool external = win32k::current_display_topology().count == 2;
     switch (what) {
         case Create: {
             std::shared_ptr<Terminal> made;
@@ -174,7 +177,7 @@ static NTSTATUS terminal_request(u32 what, u64 in, u32 in_len, u64 out, u32 out_
             auto q = std::make_shared<Queue>();
             {
                 std::lock_guard<std::mutex> lock(wait_mutex());
-                for (auto& d : g_devices) put(*q, describe(d));
+                for (auto& d : g_devices) if (d.id != 3 || external) put(*q, describe(d));
                 put(*q, {AllPresent});
                 g_queues.push_back(q);
             }
@@ -184,7 +187,7 @@ static NTSTATUS terminal_request(u32 what, u64 in, u32 in_len, u64 out, u32 out_
         case Assign: {
             std::lock_guard<std::mutex> lock(wait_mutex());
             for (auto& d : g_devices) {
-                if (d.id != *gp<u32>(in + 0x10)) continue;
+                if (d.id != *gp<u32>(in + 0x10) || (d.id == 3 && !external)) continue;
                 d.terminal = t->id;
                 tell_all({Assigned, d.id, d.terminal});
                 return st::SUCCESS;

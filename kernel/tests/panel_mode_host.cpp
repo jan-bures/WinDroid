@@ -58,6 +58,17 @@ static void scale_query() {
     q = request;
     q.source = 1;
     reject(q, true, startup, ScaleRead::WrongSource);
+    const auto ext_request = q;
+    assert(read_source_scale(q, true, 0x9A5E, 0, startup, false, false, {1968, 2184}) == ScaleRead::Ok);
+    assert(std::memcmp(&q, &ext_request, 20) == 0);
+    assert(q.result.minimum == -2 && q.result.current == 0 && q.result.maximum == 0);
+    assert(kScales[-q.result.minimum + q.result.current] == 150);
+    const auto ext = external_metrics({1968, 2184});
+    assert(ext.dpi[0] == 144 && ext.dpi[1] == 144 && ext.scale == 150);
+    q.source = 2;
+    const auto invalid = q;
+    assert(read_source_scale(q, true, 0x9A5E, 0, startup, false, false, {1968, 2184}) == ScaleRead::WrongSource);
+    assert(std::memcmp(&q, &invalid, sizeof q) == 0);
     q = request;
     q.high = 1;
     reject(q, true, startup, ScaleRead::WrongAdapter);

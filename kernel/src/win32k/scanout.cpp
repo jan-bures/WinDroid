@@ -26,6 +26,7 @@
 #include "dxgk.hpp"
 #include "host.hpp"
 #include "panel_mode.hpp"
+#include "panel.hpp"
 #include "session.hpp"
 #include "win32k.hpp"
 #include "window.hpp"
@@ -515,7 +516,10 @@ NTSYS(NtGdiDdDDIGetYieldPercentage) {
 // DXGI_MODE_DESC of them; UIXRender looks for the first one in B8G8R8A8_UNORM (D3DDDIFMT_A8R8G8B8), else R8G8B8A8_UNORM.
 NTSYS(NtGdiDdDDIGetDisplayModeList) {
     u64 p = c.arg(0);
-    if (!p || !is_adapter(*gp<u32>(p)) || gp<u32>(p)[1] != 0) return st::INVALID_PARAMETER;
+    if (!p || !is_adapter(*gp<u32>(p))) return st::INVALID_PARAMETER;
+    const u32 source = gp<u32>(p)[1];
+    const auto topology = current_display_topology();
+    if (source >= topology.count) return st::INVALID_PARAMETER;
     constexpr u32 kModes = 1;
     u64 list = *gp<u64>(p + 8);
     u32& count = *gp<u32>(p + 0x10);
@@ -544,7 +548,7 @@ NTSYS(NtGdiDdDDIGetDisplayModeList) {
     }
     u32* m = gp<u32>(list);
     UserGuard guard;
-    const auto mode = PanelMode{static_cast<u32>(screen_w()), static_cast<u32>(screen_h())}.enumeration();
+    const auto mode = topology.outputs[source].mode.enumeration();
     std::copy(mode.begin(), mode.end(), m);
     count = kModes;
     if (display().gate.pending() && dcomp::window_manager()) {

@@ -6,6 +6,7 @@
 #include "../nls.hpp"
 #include "../syscall.hpp"
 #include "../wow/wow.hpp"
+#include "draw.hpp"
 #include "gdi.hpp"
 #include "window.hpp"
 
@@ -41,7 +42,8 @@ struct Shared {
     u64 desk_plain = 0;  // the same without composition, see show_composition
     u32 next_handle = 1;  // index 0 is never used: a null handle
     svector<u32> free_handles;
-    u64 monitor = 0;  // the one monitor's handle
+    u64 monitor = 0;  // primary monitor handle
+    u64 external_monitor = 0, external_record = 0;
     Shared() {
         server_info = shm_alloc(srv::Size);
         disp_info = shm_alloc(kDispInfoSize);
@@ -141,26 +143,65 @@ std::vector<u64> handle_objects(u8 type) {
 u64 the_monitor() {
     UserGuard g;
     Shared& s = shared();
-    if (s.monitor) return s.monitor;
-    u64 m = shm_alloc(0x200);
-    s.monitor = handle_alloc(TYPE_MONITOR, m, 0);
-    *gp<u32>(m + 0x18) = 1;
-    for (u64 at : {m + 0x1c, m + 0x2c, s.disp_info + 0x18}) {
-        gp<i32>(at)[0] = gp<i32>(at)[1] = 0;
-        gp<i32>(at)[2] = screen_w();
-        gp<i32>(at)[3] = screen_h();
+    if (!s.monitor) {
+        u64 m = shm_alloc(0x200);
+        s.monitor = handle_alloc(TYPE_MONITOR, m, 0);
+        *gp<u32>(m + 0x18) = 1;
+        for (u64 at : {m + 0x1c, m + 0x2c, s.disp_info + 0x18})
+            *gp<Rect>(at) = Rect{0, 0, screen_w(), screen_h()};
+        *gp<u16>(m + 0x3c) = *gp<u16>(m + 0x3e) = 96;
+        *gp<u32>(s.disp_info) = 1;
+        *gp<u64>(s.disp_info + 8) = *gp<u64>(s.disp_info + 0x10) = m;
     }
-    *gp<u16>(m + 0x3c) = *gp<u16>(m + 0x3e) = 96;
-    *gp<u32>(s.disp_info) = 1;
-    *gp<u64>(s.disp_info + 8) = *gp<u64>(s.disp_info + 0x10) = m;
+    auto& facilities = display().external.facilities;
+    if (facilities.prepared() && !s.external_monitor) {
+        // Prepare the distinct shared monitor adjacent to the primary, before
+        // any WOW client maps the shared user area. Publish only when ready.
+        s.external_record = shm_alloc(0x200);
+        s.external_monitor = handle_alloc(TYPE_MONITOR, s.external_record, 0);
+        *gp<u16>(s.external_record + 0x3c) = *gp<u16>(s.external_record + 0x3e) = 144;
+        facilities.mark(ExternalFacilities::Monitor);
+    }
+    if (facilities.prepared()) {
+        const auto primary = *gp<u64>(s.disp_info + 8);
+        const auto mode = facilities.mode;
+        const Rect ext{screen_w(), 0, screen_w() + int(mode.width), int(mode.height)};
+        auto& current = *gp<Rect>(s.external_record + 0x1c);
+        if (current.left != ext.left || current.top != ext.top || current.right != ext.right || current.bottom != ext.bottom) {
+            current = ext;
+            *gp<Rect>(s.external_record + 0x2c) = ext;
+        }
+        if (facilities.ready()) {
+            *gp<u64>(primary + 0x10) = s.external_record;
+            *gp<u64>(s.disp_info + 0x10) = s.external_record;
+            *gp<u32>(s.disp_info) = 2;
+            *gp<Rect>(s.disp_info + 0x18) = unite(Rect{0,0,screen_w(),screen_h()}, ext);
+        } else {
+            *gp<u64>(primary + 0x10) = 0;
+            *gp<u64>(s.disp_info + 0x10) = primary;
+            *gp<u32>(s.disp_info) = 1;
+        }
+    }
     return s.monitor;
+}
+
+u64 monitor_for_source(u32 source) {
+    const u64 primary = the_monitor();
+    if (!source) return primary;
+    return source == 1 && display().external.facilities.ready() ? shared().external_monitor : 0;
+}
+int monitor_source(u64 handle) {
+    if (handle && handle == monitor_for_source(0)) return 0;
+    if (handle && handle == monitor_for_source(1)) return 1;
+    return -1;
 }
 
 void screen_in_monitor() {
     the_monitor();
     Shared& s = shared();
     const u64 m = *gp<u64>(s.disp_info + 8);
-    for (u64 at : {m + 0x1c, s.disp_info + 0x18}) *gp<Rect>(at) = Rect{0, 0, screen_w(), screen_h()};
+    *gp<Rect>(m + 0x1c) = Rect{0, 0, screen_w(), screen_h()};
+    if (!display().external.facilities.ready()) *gp<Rect>(s.disp_info + 0x18) = Rect{0, 0, screen_w(), screen_h()};
 }
 
 Rect& work_area() {
@@ -170,9 +211,10 @@ Rect& work_area() {
 
 // NtUserGetHDevName(hmonitor, WCHAR[32])
 NTSYS(NtUserGetHDevName) {
-    static const char16_t name[] = u"\\\\.\\DISPLAY1";
-    if (c.arg(0) != the_monitor() || !c.arg(1)) return 0;
-    std::memcpy(gp<void>(c.arg(1)), name, sizeof name);
+    static const char16_t primary[] = u"\\\\.\\DISPLAY1", external[] = u"\\\\.\\DISPLAY2";
+    const int source = monitor_source(c.arg(0));
+    if (source < 0 || !c.arg(1)) return 0;
+    std::memcpy(gp<void>(c.arg(1)), source == 1 ? external : primary, sizeof primary);
     return 1;
 }
 
@@ -191,8 +233,11 @@ NTSTATUS user_connect(u64 info, u32 size) {
     *gp<u32>(info + 4) = 0x00050000;
     u64 sh = info + 8;
     // 32-bit code cannot reach the session's memory: it has a view of this part of it, and subtracts the difference.
-    const u64 delta = wow::active() ? wow::shared_view({{s.server_info, srv::Size}, {s.handles, u64(kMaxHandles) * he::Size},
-                                                        {s.disp_info, kDispInfoSize}, {*gp<u64>(s.disp_info + 8), 0x200}}) : 0;
+    const u64 delta = !wow::active() ? 0 : s.external_record
+        ? wow::shared_view({{s.server_info, srv::Size}, {s.handles, u64(kMaxHandles) * he::Size},
+                            {s.disp_info, kDispInfoSize}, {*gp<u64>(s.disp_info + 8), 0x200}, {s.external_record, 0x200}})
+        : wow::shared_view({{s.server_info, srv::Size}, {s.handles, u64(kMaxHandles) * he::Size},
+                            {s.disp_info, kDispInfoSize}, {*gp<u64>(s.disp_info + 8), 0x200}});
     *gp<u64>(sh + si::psi) = s.server_info - delta;
     *gp<u64>(sh + si::aheList) = s.handles - delta;
     *gp<u32>(sh + si::HeEntrySize) = he::Size;
