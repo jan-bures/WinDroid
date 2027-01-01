@@ -2242,3 +2242,27 @@ notification nor an invented projection success is used. Report samples
 extattach and extarrival distinguish admission, enqueue and guest fetch.
 This candidate needs an isolated boot, attachment, and actual verified
 external present and native shell before claiming Continuum works.
+
+### Lab68 measured deferred attachment (Jan 1)
+
+Signed Lab68 normal stock Start and retained v0.7.6 verified. The armed
+external session also reaches genuine stock Start; the explicit Attach
+external display once request succeeds (extattach 0 127 2 1). The actual
+DWM terminal queue enqueues and fetches Arrived for both the monitor and
+input device. DisplayManager calls the real QueryDisplayConfig with two
+paths and four modes, which succeeds repeatedly, and both source names
+are queried. Native monitor callbacks enumerate the two distinct panels.
+Unlike boot-time attachment, no compositor termination was observed.
+However no source-1 present was recorded, and the primary picture stayed
+unchanged despite a normal swipe. Windows shut down through the existing
+control and recovered to ordinary stock Start; the second shell is not
+working yet.
+
+The follow-up sends the normal top-level WM_DISPLAYCHANGE notification
+for the actual monitor addition (Microsoft's display-aware application
+contract), without changing the existing phone mode or forcing windows
+to move. It also samples actual terminal creation/assignment/switching,
+post-attachment compositor allocation/bind/present and returned statuses
+with independent budgets from the startup samples. The separate PnP and
+TTM arrival paths remain intact. No unsupported display configuration
+request or ownership permission is faked.

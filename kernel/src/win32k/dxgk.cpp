@@ -696,8 +696,11 @@ NTSYS(NtGdiDdDDICreateAllocation) {
         auto& probe = display().probe;
         for (unsigned i = 0; i < shape_count; ++i) {
             const auto& shape = shapes[i];
-            if (shape.source != kNoPresentSource)
+            if (shape.source != kNoPresentSource) {
                 PN_DISPLAY_SAMPLE(8, "sourcealloc %u %u %u %u", shape.source, shape.w, shape.h, shape.format);
+                if (display().external.facilities.ready())
+                    PN_DISPLAY_SAMPLE(16, "extgfx %u %u %u %u", 0u, shape.source, shape.w, shape.h);
+            }
             if (probe.texture(int(shape.w), int(shape.h)))
                 PN_INFO("[panel] %lld %d 1 chrometex %u %u %u %u %u", display_probe_ms(), int(getpid()),
                         probe.checkpoints, shape.w, shape.h, shape.format, shape.kind);
@@ -882,13 +885,18 @@ NTSYS(NtGdiDdDDIPresent) {
             }
         }
         for (auto& r : parts) PN_TRACE("    part %d,%d,%d,%d", r.left, r.top, r.right, r.bottom);
-        if (display_probe_enabled() && dcomp::window_manager())
+        if (display_probe_enabled() && dcomp::window_manager()) {
             PN_DISPLAY_SAMPLE(8, "sourceflip %u %u %u %u", *gp<u32>(p + 0x10), src->source_id, a.width, a.height);
+            if (display().external.facilities.ready())
+                PN_DISPLAY_SAMPLE(16, "extgfx %u %u %u %u", 2u, *gp<u32>(p + 0x10), a.width, a.height);
+        }
         const NTSTATUS status = external
             ? flip_external(src.get(), binding, submitted, gp<u8>(src->memory), a.pitch,
                             static_cast<i32>(a.width), static_cast<i32>(a.height), parts, rgba, *gp<u32>(p + 0x50))
             : flip(src.get(), binding, submitted, src->generation, gp<u8>(src->memory), a.pitch,
                    static_cast<i32>(a.width), static_cast<i32>(a.height), parts, rgba, *gp<u32>(p + 0x50));
+        if (display_probe_enabled() && dcomp::window_manager() && display().external.facilities.ready())
+            PN_DISPLAY_SAMPLE(16, "extgfxresult %u %u %u %u", 2u, *gp<u32>(p + 0x10), unsigned(status), 0u);
         if (status != st::SUCCESS) return status;
         frame_done(p);
         return st::SUCCESS;

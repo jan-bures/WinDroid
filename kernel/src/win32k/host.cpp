@@ -862,7 +862,22 @@ void take_line(const std::string& line, Client* from = nullptr) {
             mask = other.facilities.installed;
             count = other.facilities.topology({u32(d.w), u32(d.h)}).count;
             // Publish the real prepared shared monitor before notifying subscribers.
-            if (!reason) current_display_topology();
+            if (!reason) {
+                current_display_topology();
+                // Monitor addition changes the virtual screen, but not the
+                // phone mode. Send the real topology invalidation to the
+                // owning top-level windows without forcing a primary resize.
+                ++layout_generation();
+                unsigned notified = 0;
+                const auto message = LayoutChange::for_screen(d.gate.ticket(), screen_w(), screen_h());
+                for (Window* w = desktop()->first_child(); w; w = w->next()) {
+                    if (w->server_proc || !w->tid) continue;
+                    send_notify(w, LayoutChange::message, LayoutChange::bits, message.dimensions);
+                    ++notified;
+                }
+                PN_INFO("[panel] %lld %d 0 extnotify %u %u %u %u", display_probe_ms(), int(getpid()),
+                        notified, u32(d.w), u32(d.h), count);
+            }
         }
         static std::atomic<unsigned> samples{8};
         if (display_sample(samples))

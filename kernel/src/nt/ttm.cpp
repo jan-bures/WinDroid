@@ -219,6 +219,7 @@ static NTSTATUS terminal_request(u32 what, u64 in, u32 in_len, u64 out, u32 out_
             }
             *gp<u64>(out) = handles().insert(made, *gp<u32>(in + 8));
             *gp<u32>(out + 8) = made->id;
+            if (external) PN_DISPLAY_SAMPLE(12, "extterminal %u %u %u %u", 0u, made->id, made->state, 0u);
             return st::SUCCESS;
         }
         case CreateQueue: {
@@ -240,6 +241,7 @@ static NTSTATUS terminal_request(u32 what, u64 in, u32 in_len, u64 out, u32 out_
                 if (d.id != *gp<u32>(in + 0x10) || (d.id > 2 && !external)) continue;
                 d.terminal = t->id;
                 tell_all({Assigned, d.id, d.terminal});
+                if (external) PN_DISPLAY_SAMPLE(12, "extterminal %u %u %u %u", 1u, d.id, d.terminal, d.kind);
                 return st::SUCCESS;
             }
             return st::NOT_FOUND;
@@ -248,6 +250,7 @@ static NTSTATUS terminal_request(u32 what, u64 in, u32 in_len, u64 out, u32 out_
             const u32 state = *gp<u8>(in + 0x10) ? kOn : kOff, reason = *gp<u32>(in + 0x14);
             PN_INFO("[ttm] terminal %u is switched %s, reason 0x%x", t->id, state == kOn ? "on" : "off", reason);
             std::lock_guard<std::mutex> lock(wait_mutex());
+            if (external) PN_DISPLAY_SAMPLE(12, "extterminal %u %u %u %u", 2u, t->id, state, unsigned(t->state != state));
             if (t->state == state) return st::SUCCESS;
             t->state = state;
             tell_all({Switched, t->id, state, reason});

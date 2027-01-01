@@ -436,6 +436,7 @@ static NTSTATUS source_owner(u64 p) {
     auto same = [&] { return out.owner_pid == pid && out.owner_device == device; };
     if (!count) {
         if (same()) out.owner_pid = out.owner_device = out.owner_type = 0;
+        PN_DISPLAY_SAMPLE(16, "extowner %u %u %u %u", 0u, 0u, 0u, out.owner_type);
         return st::SUCCESS;
     }
     const auto types = *gp<u64>(p + 8), sources = *gp<u64>(p + 0x10);
@@ -443,12 +444,16 @@ static NTSTATUS source_owner(u64 p) {
         !AddressSpace::get().readable(types, count * 4) || !AddressSpace::get().readable(sources, count * 4))
         return st::INVALID_PARAMETER;
     unsigned seen = 0;
+    const auto result = [&](NTSTATUS status) {
+        PN_DISPLAY_SAMPLE(16, "extowner %u %u %u %u", unsigned(status), count, seen, out.owner_type);
+        return status;
+    };
     for (unsigned i = 0; i < count; ++i) {
         const auto source = gp<u32>(sources)[i], type = gp<u32>(types)[i];
-        if (source > 1 || type > 4 || (seen & (1u << source))) return st::INVALID_PARAMETER;
+        if (source > 1 || type > 4 || (seen & (1u << source))) return result(st::INVALID_PARAMETER);
         seen |= 1u << source;
-        if (source == 1 && type && !dcomp::window_manager()) return st::ACCESS_DENIED;
-        if (source == 1 && out.owner_pid && !same() && type) return 0xC01E0342u; // source in use
+        if (source == 1 && type && !dcomp::window_manager()) return result(st::ACCESS_DENIED);
+        if (source == 1 && out.owner_pid && !same() && type) return result(0xC01E0342u); // source in use
     }
     for (unsigned i = 0; i < count; ++i) if (gp<u32>(sources)[i] == 1) {
         const auto type = gp<u32>(types)[i];
@@ -456,7 +461,7 @@ static NTSTATUS source_owner(u64 p) {
             out.owner_pid = pid; out.owner_device = device; out.owner_type = type;
         } else if (same()) out.owner_pid = out.owner_device = out.owner_type = 0;
     }
-    return st::SUCCESS;
+    return result(st::SUCCESS);
 }
 NTSYS(NtGdiDdDDISetVidPnSourceOwner) { return source_owner(c.arg(0)); }
 NTSYS(NtGdiDdDDISetVidPnSourceOwner1) { return source_owner(c.arg(0)); }
@@ -469,6 +474,8 @@ NTSYS(NtGdiDdDDISetDisplayMode) {
     auto primary = find(*gp<u32>(p + 4), Object::Allocation);
     UserGuard guard;
     auto& gate = display().gate;
+    if (display_probe_enabled() && dcomp::window_manager() && display().external.facilities.ready() && primary)
+        PN_DISPLAY_SAMPLE(16, "extgfx %u %u %u %u", 1u, primary->source_id, primary->what.width, primary->what.height);
     if (primary && primary->source_id == 1) {
         auto& out = display().external;
         if (!out.facilities.ready() || !dcomp::window_manager() || !primary->memory ||
@@ -477,8 +484,10 @@ NTSYS(NtGdiDdDDISetDisplayMode) {
         const auto size = out.facilities.mode;
         const PrimaryMode mode{primary->generation, primary->size, primary->device,
                                a.width, a.height, a.pitch, a.format};
-        return secondary_binding.bind(primary, mode, out.gate.ticket(), device, int(size.width), int(size.height))
+        const auto status = secondary_binding.bind(primary, mode, out.gate.ticket(), device, int(size.width), int(size.height))
             ? st::SUCCESS : st::INVALID_PARAMETER;
+        PN_DISPLAY_SAMPLE(16, "extgfxresult %u %u %u %u", 1u, 1u, unsigned(status), 0u);
+        return status;
     }
     // Preserve the legacy one-mode path outside a live switch. Some callers
     // have no scanout allocation (e.g. adapter setup).
