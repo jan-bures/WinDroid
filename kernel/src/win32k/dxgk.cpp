@@ -18,6 +18,8 @@
 #include "../log.hpp"
 #include "../spawn.hpp"
 #include "../display_probe.hpp"
+#include "../debug.hpp"
+#include "../uix_boot_metrics.hpp"
 #include "../dcomp/driver.hpp"
 #include "../syscall.hpp"
 #include "../vm.hpp"
@@ -308,7 +310,13 @@ NTSYS(NtUserGetDisplayConfigBufferSizes) {
     const auto config = current_display_topology();
     *gp<u32>(c.arg(1)) = config.count;
     *gp<u32>(c.arg(2)) = config.mode_count();
-    if (config.count == 2) PN_DISPLAY_SAMPLE(12, "extpaths %u %u %u %u", 0u, c.arg32(0), config.count, config.mode_count());
+    if (config.count == 2) {
+        PN_DISPLAY_SAMPLE(12, "extpaths %u %u %u %u", 0u, c.arg32(0), config.count, config.mode_count());
+        if (display_probe_enabled() && display_role(process().image_path) == 1) {
+            const auto who = uix_boot::graphics_callers(callers_of(*c.uc));
+            PN_DISPLAY_SAMPLE(12, "extorigin %u %u %u %u", 0u, who.first, who.second, who.seen);
+        }
+    }
     return st::SUCCESS;
 }
 
@@ -455,7 +463,13 @@ NTSYS(NtUserDisplayConfigGetDeviceInfo) {
     const auto config = current_display_topology();
     const u32 id = *gp<u32>(p + 0x10);
     const bool external = id == 1 && config.count == 2;
-    if (config.count == 2) PN_DISPLAY_SAMPLE(40, "extquery %d %d %u %u", int(type), i32(id), size, config.count);
+    if (config.count == 2) {
+        PN_DISPLAY_SAMPLE(40, "extquery %d %d %u %u", int(type), i32(id), size, config.count);
+        if (display_probe_enabled() && display_role(process().image_path) == 1 && (type == -2 || type == -11)) {
+            const auto who = uix_boot::graphics_callers(callers_of(*c.uc));
+            PN_DISPLAY_SAMPLE(16, "extorigin %u %u %u %u", type == -2 ? 1u : 2u, who.first, who.second, who.seen);
+        }
+    }
     const auto selected = config.outputs[external ? 1 : 0];
     const auto name = external ? u"\\\\.\\DISPLAY2" : u"\\\\.\\DISPLAY1";
     if ((type == 1 || type == 2 || type == 3 || type == 6 || type == -7) && id >= config.count)

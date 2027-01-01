@@ -76,7 +76,8 @@ struct GraphicsCallers { unsigned first = 0, second = 0, seen = 0; };
 inline GraphicsCallers graphics_callers(std::string_view frames) {
     constexpr std::string_view known[] = {"dxgi.dll", "d3d11.dll", "d3d10warp.dll",
         "dwmcore.dll", "dwmmobile.dll", "mobileui.dll", "uixrender.dll", "uixmobile.dll",
-        "shellchrome.dll", "dcomp.dll", "dwm.exe", "pntd3d.dll"};
+        "shellchrome.dll", "dcomp.dll", "dwm.exe", "pntd3d.dll",
+        "displaymanager.dll", "mobileprojectionmanager.dll", "shellchromeapi.dll"};
     GraphicsCallers result;
     unsigned order = 0;
     for (unsigned n = 0; n < 9 && !frames.empty();) {

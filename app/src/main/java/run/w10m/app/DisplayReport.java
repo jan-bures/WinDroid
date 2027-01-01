@@ -83,10 +83,10 @@ final class DisplayReport {
                     case "assetgate": case "selector": case "watch": case "received": case "requery": fields = 2; break;
                     case "externalinput": case "chromereg": case "chromemodule": case "devicequery": case "termination": case "shellmode": case "enumerate": case "modes": fields = 3; break;
                     case "retained": case "resumed": case "retreat": case "choices": case "attach": case "devmode": fields = 4; break;
-                    case "extcall": case "extreject": case "extcallback": case "extpaths": case "extquery": case "extoutput": case "extenum": case "externalpresent": case "sourcealloc": case "sourcebind": case "sourceflip": case "quicksetting": case "quickstore": case "tilesetting": case "uixnative": case "uixsetting": case "shellcap": case "capcaller": case "layoutselector": case "uixcaps": case "assetstat": case "asset": case "uixasset": case "resource": case "invalidate": case "rebind": fields = 4; break;
+                    case "extorigin": case "extcall": case "extreject": case "extcallback": case "extpaths": case "extquery": case "extoutput": case "extenum": case "externalpresent": case "sourcealloc": case "sourcebind": case "sourceflip": case "quicksetting": case "quickstore": case "tilesetting": case "uixnative": case "uixsetting": case "shellcap": case "capcaller": case "layoutselector": case "uixcaps": case "assetstat": case "asset": case "uixasset": case "resource": case "invalidate": case "rebind": fields = 4; break;
                     case "tilegrid": case "assetsection": case "assetmap": case "assetopen": case "uixquery": case "kbasset": case "assetquery": case "viewport": case "candidate": case "other": case "release": case "opened": case "source":
                     case "path": case "choice": case "output": case "bindmiss": fields = 5; break;
-                    case "modecaller": case "modeargs": case "modescan": case "livegate": case "live": case "commit": fields = 5; break;
+                    case "extfault": case "modecaller": case "modeargs": case "modescan": case "livegate": case "live": case "commit": fields = 5; break;
                     case "arm": case "rangefail": case "lookup": case "store": case "unknowninfo": case "config": fields = 2; break;
                     case "range": case "panel": case "dpi": case "bound": case "enum": fields = 4; break;
                     case "externalstate": case "damage": case "request": case "mark": case "copies": case "client": case "allocation": case "full": case "partial":
@@ -111,6 +111,8 @@ final class DisplayReport {
                         long a = Long.parseLong(numbers[0]), b = Long.parseLong(numbers[1]),
                              c = Long.parseLong(numbers[2]), d = Long.parseLong(numbers[3]);
                         switch (match.group(3)) {
+                            case "extorigin": if (!match.group(2).equals("1") || a < 0 || a > 2 || b < 0 || b > 15 || c < 0 || c > 15 || d < 0 || d > 32767) continue; break;
+                            case "extfault": if (!match.group(2).equals("1") || a < 0 || a > 2 || b != 3221226356L || c < 0 || c > 15 || d < 0 || d > 15 || Long.parseLong(numbers[4]) < 0 || Long.parseLong(numbers[4]) > 32767) continue; break;
                             case "extcall": if (a < 0 || a > 0xffffffffL || b < 0 || b > 0xffffffffL || c < 0 || c > 0xffffffffL || d < 0 || d > 31) continue; break;
                             case "extreject": if (a < 1 || a > 5 || b < 0 || b > 0xffffffffL || c < 0 || c > 0xffffffffL || d < 0 || d > 0xffffffffL) continue; break;
                             case "extcallback": if (a < 0 || a > 1 || b != 2 || c < 0 || c > 1 || d < 0 || d > 1) continue; break;

@@ -40,15 +40,19 @@ public class DisplayReportTest {
         external += prefix + "extpaths 1 2 2 4\n" + prefix + "extquery -11 1 2032 2\n" +
             prefix + "extoutput 1 1968 2184 4\n" + prefix + "extenum 1 2 1968 2184\n";
         external += prefix + "extcall 2 2 4 15\n" + prefix + "extreject 4 2 1 4\n" + prefix + "extcallback 1 2 1 1\n";
+        external += prefix + "extorigin 0 13 4 4104\n" + prefix + "extfault 2 3221226356 13 4 4104\n";
         String externalReport = DisplayReport.samples(external);
         if (!externalReport.contains("externalstate 127 4 1 1 2") || !externalReport.contains("externalpresent 1968 2184 4 1") ||
             !externalReport.contains("externalinput 1 1 1") || !externalReport.contains("extpaths 1 2 2 4") ||
             !externalReport.contains("extquery -11 1 2032 2") || !externalReport.contains("extoutput 1 1968 2184 4") ||
             !externalReport.contains("extcall 2 2 4 15") || !externalReport.contains("extreject 4 2 1 4") ||
+            !externalReport.contains("extorigin 0 13 4 4104") || !externalReport.contains("extfault 2 3221226356 13 4 4104") ||
             !externalReport.contains("extcallback 1 2 1 1") || !externalReport.contains("extenum 1 2 1968 2184")) throw new AssertionError(externalReport);
         for (String invalid : new String[]{prefix + "externalstate 127 4 1 1 2", host + "externalstate 128 4 1 1 2",
                 host + "externalstate 127 4 1 2 2", host + "externalpresent 1968 2184 4 1",
                 prefix + "externalpresent 1968 2184 0 1", prefix + "externalpresent 3841 2184 4 1",
+                prefix + "extorigin 0 16 4 4104", prefix + "extfault 2 3221226356 13 4 32768",
+                prefix + "extfault 1 1 13 4 4104", host + "extorigin 0 13 4 4104",
                 prefix + "extcall 2 2 4 32", prefix + "extreject 6 2 2 4", prefix + "extcallback 1 2 2 1",
                 prefix + "extcall 2 4294967296 4 15", host + "externalinput 0 1 1", host + "externalinput 1 11 1", host + "externalinput 1 1 1 private"})
             if (!DisplayReport.samples(invalid + "\n").isEmpty()) throw new AssertionError(invalid);

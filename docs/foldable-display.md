@@ -2156,3 +2156,25 @@ numeric samples, not guest log contents. The existing capacity check is
 also paired with writable-range checks for the two-output query packet.
 Do not declare Continuum working until the actual compositor presents
 source 1 and the resulting native shell can be used.
+
+### Lab64 and Lab65 measured display discovery (Jan 1)
+
+Both signed persistent updates retain v0.7.6. Normal Start before and
+after each one-boot trial was verified and the guest shut down normally.
+Lab64 reports negotiated facilities 125, published 127, and actual DWM
+monitor enumeration 1440x2560 (source 0) and 1968x2184 (source 1). The
+compositor requests native display-info packets for both. In Lab65 the
+native enumeration callback is observed on both outputs, each returning
+continue=true and a valid-sized result during repeated enumeration.
+The compositor obtains active-path buffer counts (2 paths, 4 modes), but
+no QueryDisplayConfig entry, rejection, or serialization is sampled,
+including after the new entry/rejection diagnostic. No sampled source
+allocation, bind, flip, or external present occurs. Both trials end
+with 0xC0000374 before Start; the original single-output boot still works.
+This narrows the issue to the early guest graphics initialization path;
+it does not prove that the absent DockingController is responsible.
+
+The next diagnostic labels only allowlisted graphics modules from the
+existing stack classifier at the display-info and buffer-count calls,
+and at a genuine compositor heap-failure exception or termination.
+It must not change exception dispatch, display flags, or guest data.

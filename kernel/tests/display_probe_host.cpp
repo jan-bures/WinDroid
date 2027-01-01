@@ -30,6 +30,8 @@ int main() {
     assert(pn::uix_boot::cap_callers(" not-a-module").first == 0);
     const auto graphics = pn::uix_boot::graphics_callers(" GDI32.dll+12 dxgi.dll+11 D3D11.DLL+2 unknown.dll+3 dwmcore.dll+99");
     assert(graphics.first == 1 && graphics.second == 2 && graphics.seen == (1u | 2u | 8u));
+    const auto projection = pn::uix_boot::graphics_callers(" ntdll.dll+12 DisplayManager.dll+1 MobileProjectionManager.dll+2 ShellChromeAPI.dll+3");
+    assert(projection.first == 13 && projection.second == 14 && projection.seen == (4096u | 8192u | 16384u));
     const auto unknown_graphics = pn::uix_boot::graphics_callers(" private+12 fake_dxgi.dll+22 no-plus");
     assert(!unknown_graphics.first && !unknown_graphics.second && !unknown_graphics.seen);
 
