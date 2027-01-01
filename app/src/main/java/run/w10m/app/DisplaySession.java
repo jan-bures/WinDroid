@@ -4,7 +4,7 @@ import java.util.Map;
 
 /** Immutable launch permissions and one foreground-only request for this connection. */
 public final class DisplaySession {
-    public final boolean samples, range, trial, viewport, nativeViewport;
+    public final boolean samples, range, trial, viewport, nativeViewport, continuum;
     final int width, height;
     private long until;
     private boolean spent;
@@ -22,17 +22,22 @@ public final class DisplaySession {
     static boolean bootPanel(int w, int h) { return panel(w, h) || controlPanel(w, h); }
 
     DisplaySession(boolean record, boolean range, boolean requested, boolean setupComplete, int w, int h) {
-        boolean boot = record && !range && !requested && setupComplete && bootPanel(w, h);
+        this(record, range, requested, setupComplete, w, h, false);
+    }
+
+    DisplaySession(boolean record, boolean range, boolean requested, boolean setupComplete, int w, int h, boolean external) {
+        continuum = external && record && !range && !requested && setupComplete && w == 1968 && h == 2184;
+        boolean boot = !external && record && !range && !requested && setupComplete && bootPanel(w, h);
         width = boot ? w : 1440;
         height = boot ? h : 2560;
         this.samples = record || range;
         this.range = range;
-        this.viewport = !boot && record && !range && !requested && setupComplete;
+        this.viewport = !boot && !continuum && !external && record && !range && !requested && setupComplete;
         this.nativeViewport = boot && panel(w, h);
         this.trial = requested && range && setupComplete;
     }
 
-    boolean stopAfterExit() { return bootPanel(width, height); }
+    boolean stopAfterExit() { return continuum || bootPanel(width, height); }
 
     // Only the explicit experimental native boot; never the normal stock
     // session, setup or live trial. This is input, not a navigation bar.
@@ -80,6 +85,8 @@ public final class DisplaySession {
     static final class Frames<L,F> {
         private volatile L owner;
         private volatile F latest;
+        private F primary, secondary;
+        private int selected;
         L owner() { return owner; }
         F latest() { return latest; }
         synchronized void attach(L link) {
@@ -88,14 +95,37 @@ public final class DisplaySession {
         }
         synchronized void detach() {
             owner = null;
-            latest = null;
+            latest = primary = secondary = null;
+            selected = 0;
         }
         synchronized boolean deliver(L sender, F frame, Runnable show) {
-            if (sender == null || owner != sender) return false;
+            return deliverOutput(sender, frame, 0, false, show);
+        }
+        synchronized boolean deliverOutput(L sender, F frame, int source, boolean preferExternal, Runnable show) {
+            if (sender == null || owner != sender || source < 0 || source > 1 || frame == null || (source == 1 && !preferExternal)) return false;
             boolean first = latest == null;
+            if (source == 0) primary = frame;
+            else {
+                // Switch to the actual desktop stream only when the first
+                // presented external frame arrives, not on descriptor intent.
+                if (secondary == null && preferExternal) selected = 1;
+                secondary = frame;
+            }
+            if (selected == source) {
+                latest = frame;
+                show.run();
+            }
+            return first && latest != null;
+        }
+        synchronized boolean hasExternal() { return secondary != null; }
+        synchronized boolean select(int source, java.util.function.Consumer<F> show) {
+            if (source < 0 || source > 1) return false;
+            F frame = source == 0 ? primary : secondary;
+            if (owner == null || frame == null) return false;
+            selected = source;
             latest = frame;
-            show.run();
-            return first;
+            show.accept(frame);
+            return true;
         }
     }
 
@@ -126,6 +156,8 @@ public final class DisplaySession {
 
     void configure(Map<String, String> env) {
         // Sampling alone never publishes a mode or redirects a resource.
+        env.remove("POCKETNT_CONTINUUM_FRAME");
+        if (continuum) env.put("POCKETNT_CONTINUUM_FRAME", "1");
         env.remove("POCKETNT_LAB_BOOT_PANEL");
         if (bootPanel(width, height)) env.put("POCKETNT_LAB_BOOT_PANEL", width + "x" + height);
         env.remove("POCKETNT_LAB_VIEWPORT");

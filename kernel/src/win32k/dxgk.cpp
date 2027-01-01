@@ -523,6 +523,12 @@ NTSYS(NtGdiDdDDICreateDevice) {
 NTSYS(NtGdiDdDDIDestroyDevice) {
     const u32 device = c.arg(0) ? *gp<u32>(c.arg(0)) : 0;
     if (!device || !find(device, Object::Device)) return st::INVALID_PARAMETER;
+    {
+        UserGuard guard;
+        auto& out = display().external;
+        if (out.owner_pid == u32(getpid()) && out.owner_device == device)
+            out.owner_pid = out.owner_device = out.owner_type = 0;
+    }
     std::vector<std::shared_ptr<Object>> left;  // ends after the lock
     std::lock_guard lk(g_mu);
     for (auto it = g_objects.begin(); it != g_objects.end();)
@@ -839,7 +845,7 @@ NTSYS(NtGdiDdDDIPresent) {
             PN_DISPLAY_SAMPLE(8, "sourceflip %u %u %u %u", *gp<u32>(p + 0x10), src->source_id, a.width, a.height);
         const NTSTATUS status = external
             ? flip_external(src.get(), binding, submitted, gp<u8>(src->memory), a.pitch,
-                            static_cast<i32>(a.width), static_cast<i32>(a.height), parts, rgba)
+                            static_cast<i32>(a.width), static_cast<i32>(a.height), parts, rgba, *gp<u32>(p + 0x50))
             : flip(src.get(), binding, submitted, src->generation, gp<u8>(src->memory), a.pitch,
                    static_cast<i32>(a.width), static_cast<i32>(a.height), parts, rgba, *gp<u32>(p + 0x50));
         if (status != st::SUCCESS) return status;
@@ -958,8 +964,9 @@ NTSYS(NtGdiDdDDIGetDeviceState) {
     switch (gp<u32>(p)[1]) {
     case 1: gp<u32>(p)[2] = 1; return st::SUCCESS;  // execution: active
     case 3: gp<u32>(p)[2] = 0; return st::SUCCESS;  // reset: none happened
-    case 4: flip_statistics(p + 8); return st::SUCCESS;
-    case 6: *gp<u8>(p + 0xC) = 0; return st::SUCCESS;  // presents wait for nothing, so there are never too many
+    case 4: return flip_statistics(p + 8) ? st::SUCCESS : st::INVALID_PARAMETER;
+    case 6: if (*gp<u32>(p + 8) >= current_display_topology().count) return st::INVALID_PARAMETER;
+        *gp<u8>(p + 0xC) = 0; return st::SUCCESS;  // synchronous presents
     }
     PN_INFO("[dxgk] device state %u is not known", gp<u32>(p)[1]);
     return st::INVALID_PARAMETER;

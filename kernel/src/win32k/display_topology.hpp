@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <optional>
@@ -51,6 +52,46 @@ struct DisplayTopology {
         if (!next.outputs[1].has_valid_mode()) return std::nullopt;
         next.count = 2;
         return next;
+    }
+
+    // All coordinates are guest desktop pixels, not Android viewport pixels.
+    constexpr std::array<std::int32_t, 4> bounds() const {
+        auto r = outputs[0].rectangle();
+        for (unsigned i = 1; i < count; ++i) {
+            const auto o = outputs[i].rectangle();
+            r = {std::min(r[0], o[0]), std::min(r[1], o[1]),
+                 std::max(r[2], o[2]), std::max(r[3], o[3])};
+        }
+        return r;
+    }
+
+    // Largest overlap, or nearest monitor if the window is entirely outside
+    // both screens. Ties are settled by the primary, as in single mode.
+    constexpr unsigned source_for_rect(std::array<std::int32_t, 4> r) const {
+        using I = std::int64_t;
+        unsigned best = 0;
+        std::uint64_t best_area = 0;
+        I best_distance = INT64_MAX;
+        const I x = (I(r[0]) + r[2]) / 2, y = (I(r[1]) + r[3]) / 2;
+        for (unsigned i = 0; i < count; ++i) {
+            const auto o = outputs[i].rectangle();
+            const auto w = std::max(I(0), I(std::min(r[2], o[2])) - std::max(r[0], o[0]));
+            const auto h = std::max(I(0), I(std::min(r[3], o[3])) - std::max(r[1], o[1]));
+            const auto area = std::uint64_t(w) * std::uint64_t(h);
+            const auto distance = std::max({I(0), I(o[0]) - x, x - I(o[2]) + 1}) +
+                                  std::max({I(0), I(o[1]) - y, y - I(o[3]) + 1});
+            if (area > best_area || (!area && !best_area && distance < best_distance)) {
+                best = i; best_area = area; best_distance = distance;
+            }
+        }
+        return best;
+    }
+
+    constexpr std::optional<std::array<std::int32_t, 2>> local_to_desktop(unsigned source, int x, int y) const {
+        if (source >= count || x < 0 || y < 0) return std::nullopt;
+        const auto& d = outputs[source];
+        if (std::uint32_t(x) >= d.mode.width || std::uint32_t(y) >= d.mode.height) return std::nullopt;
+        return std::array<std::int32_t, 2>{d.left + x, d.top + y};
     }
 
     constexpr std::uint32_t mode_count() const { return count * 2; }

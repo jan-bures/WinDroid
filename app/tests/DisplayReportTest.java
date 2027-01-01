@@ -36,6 +36,15 @@ public class DisplayReportTest {
                 "damage 1 1080 2520 3 2", "damage 1 1080 2520 2 99999999999999999999"})
             if (!DisplayReport.samples(prefix + invalid + "\n").isEmpty()) throw new AssertionError(invalid);
         String host = "   5.123 [panel] 5123 78 0 ";
+        String external = host + "externalstate 127 4 1 1 2\n" + prefix + "externalpresent 1968 2184 4 1\n" + host + "externalinput 1 1 1\n";
+        String externalReport = DisplayReport.samples(external);
+        if (!externalReport.contains("externalstate 127 4 1 1 2") || !externalReport.contains("externalpresent 1968 2184 4 1") ||
+            !externalReport.contains("externalinput 1 1 1")) throw new AssertionError(externalReport);
+        for (String invalid : new String[]{prefix + "externalstate 127 4 1 1 2", host + "externalstate 128 4 1 1 2",
+                host + "externalstate 127 4 1 2 2", host + "externalpresent 1968 2184 4 1",
+                prefix + "externalpresent 1968 2184 0 1", prefix + "externalpresent 3841 2184 4 1",
+                host + "externalinput 0 1 1", host + "externalinput 1 11 1", host + "externalinput 1 1 1 private"})
+            if (!DisplayReport.samples(invalid + "\n").isEmpty()) throw new AssertionError(invalid);
         String work = host + "chromework 1 10 0 8 0\n" + host + "chromeframe 1 17 0 17 0\n" + prefix + "chrometex 1 1440 96 87 2\n";
         String workReport = DisplayReport.samples(work);
         if (!workReport.contains("chromework 1 10 0 8 0") || !workReport.contains("chromeframe 1 17 0 17 0")

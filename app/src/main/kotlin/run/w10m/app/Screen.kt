@@ -18,7 +18,7 @@ import java.nio.ByteBuffer
 class Screen(context: Context) : SurfaceView(context), SurfaceHolder.Callback {
     /** Whether the view is there to be drawn on. */
     var onSeen: (Boolean) -> Unit = {}
-    var onTouch: (ms: Long, fingers: List<String>, generation: Long) -> Unit = { _, _, _ -> }
+    var onTouch: (ms: Long, fingers: List<String>, generation: Long, source: Int) -> Unit = { _, _, _, _ -> }
 
     private val thread = HandlerThread("screen").apply { start() }
     private val handler = Handler(thread.looper)
@@ -33,6 +33,7 @@ class Screen(context: Context) : SurfaceView(context), SurfaceHolder.Callback {
     var onFirstDraw: () -> Unit = {}
     fun drawnFrame(): Frame? = drawn?.takeIf { it === frame }
     private var gestureGeneration = 0L
+    private var gestureSource = 0
     private var discardGesture = false
     @Volatile private var frame: Frame? = null
     /** What has changed since it was drawn last; empty: nothing, and nobody is about to draw. Its own lock. */
@@ -52,7 +53,7 @@ class Screen(context: Context) : SurfaceView(context), SurfaceHolder.Callback {
         val resized = synchronized(changed) {
             if (released) return
             val previous = frame
-            val newSize = previous == null || previous.width != f.width || previous.height != f.height || previous.generation != f.generation
+            val newSize = previous == null || previous.width != f.width || previous.height != f.height || previous.generation != f.generation || previous.source != f.source || previous.boot != f.boot
             frame = f
             val idle = changed.isEmpty
             if (part == null || newSize) changed.set(0, 0, f.width, f.height) else changed.union(part)
@@ -61,7 +62,7 @@ class Screen(context: Context) : SurfaceView(context), SurfaceHolder.Callback {
         }
         if (resized) post {
             val latest = frame ?: return@post
-            if (gestureGeneration != latest.generation) cancelTouches()
+            if (gestureGeneration != latest.generation || gestureSource != latest.source) cancelTouches()
             if (latest.width != requestedWidth || latest.height != requestedHeight) {
                 cancelTouches()
                 requestedWidth = latest.width
@@ -141,8 +142,9 @@ class Screen(context: Context) : SurfaceView(context), SurfaceHolder.Callback {
         }
         if (e.actionMasked == MotionEvent.ACTION_DOWN) {
             gestureGeneration = f.generation
+            gestureSource = f.source
             discardGesture = false
-        } else if (gestureGeneration != f.generation) {
+        } else if (gestureGeneration != f.generation || gestureSource != f.source) {
             cancelTouches()
             return true
         }
@@ -161,13 +163,13 @@ class Screen(context: Context) : SurfaceView(context), SurfaceHolder.Callback {
             val id = e.getPointerId(i)
             if (state == 'u' || state == 'c') touches.remove(id) else touches[id] = x to y
             "$id $state $x $y"
-        }, gestureGeneration)
+        }, gestureGeneration, gestureSource)
         return true
     }
 
     private fun cancelTouches() {
         if (touches.isEmpty()) return
-        onTouch(SystemClock.uptimeMillis(), touches.map { (id, point) -> "$id c ${point.first} ${point.second}" }, gestureGeneration)
+        onTouch(SystemClock.uptimeMillis(), touches.map { (id, point) -> "$id c ${point.first} ${point.second}" }, gestureGeneration, gestureSource)
         touches.clear()
         discardGesture = true
     }

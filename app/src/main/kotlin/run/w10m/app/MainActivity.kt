@@ -137,7 +137,7 @@ class MainActivity : Activity() {
         screen.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> placeMenu(); queueViewport() }
         screen.onFirstDraw = ::queueViewport
         screen.onSeen = session::seen
-        screen.onTouch = { ms, fingers, generation -> session.link?.touch(ms, fingers, generation) }
+        screen.onTouch = { ms, fingers, generation, source -> session.link?.touch(ms, fingers, generation, source) }
         session.subscribeScreen(screen::show)
     }
 

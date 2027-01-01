@@ -129,6 +129,8 @@ std::string numbers(char what, std::initializer_list<i32> v) {
 struct Client {
     int fd = -1;
     bool tagged = false;  // opt in with "z w h g" on connection
+    bool external = false;  // explicit versioned secondary frame client
+    u64 sent_external = 0;
     u64 sent_generation = 0;  // composing thread
     bool known = false, gone = false, fresh = false;
     u64 view = 0;
@@ -596,7 +598,12 @@ bool signalled(const char16_t* event) {
         UserGuard g;
         ev = &display().ev;
     }
-    if (g_config.phone_boot) display().services = 1;
+    // The test boots a genuinely extended topology only if the Android
+    // renderer has negotiated the second stream before Windows starts.
+    const bool waiting_for_external = display().external.facilities.prepared();
+    const u64 external_deadline = now_ms() + 3000;
+    bool boot_released = !waiting_for_external;
+    if (g_config.phone_boot && boot_released) display().services = 1;
     for (;;) {
         u32 seen = ev->seq.load();
         Rect dirty;
@@ -610,6 +617,43 @@ bool signalled(const char16_t* event) {
             UserGuard g;
             arrange(all);
             auto& d = display();
+            auto& other = d.external;
+            if (!boot_released) {
+                const bool negotiated = std::any_of(all.begin(), all.end(), [](const auto& c) {
+                    return c->known && c->external && !c->gone && !c->view;
+                });
+                if (negotiated) {
+                    // Distinct scanout, source validation, raw-input plane
+                    // and negotiated descriptor transport are implemented.
+                    other.facilities.mark(ExternalFacilities::Graphics);
+                    other.facilities.mark(ExternalFacilities::Host);
+                    other.facilities.mark(ExternalFacilities::Input);
+                    boot_released = true;
+                    PN_INFO("[display] external output negotiated before guest boot");
+                } else if (now_ms() >= external_deadline) {
+                    boot_released = true;
+                    PN_INFO("[display] no external renderer; keeping internal output only");
+                }
+                if (boot_released && g_config.phone_boot) d.services = 1;
+            }
+            // Never send an empty buffer or a primary descriptor as output 1.
+            Rect secondary_dirty;
+            std::swap(secondary_dirty, other.dirty);
+            if (other.facilities.ready() && other.flips.load() && other.gate.confirmed == other.gate.ticket()) {
+                const auto mode = other.facilities.mode;
+                secondary_dirty = intersect(secondary_dirty, Rect{0, 0, int(mode.width), int(mode.height)});
+                for (auto& c : all) {
+                    if (!c->known || !c->external || c->view || c->gone) continue;
+                    if (c->sent_external != other.gate.ticket()) {
+                        auto line = numbers('F', {int(mode.width), int(mode.height), int(mode.width * 4), int(kFrameHeader)});
+                        line += " " + std::to_string(other.gate.ticket());
+                        if (send_memory(*c, kExternalFrameFd, line)) c->sent_external = other.gate.ticket();
+                    } else if (!secondary_dirty.empty()) {
+                        own[c.get()].push_back(numbers('D', {secondary_dirty.left, secondary_dirty.top,
+                                                           secondary_dirty.width(), secondary_dirty.height()}));
+                    }
+                }
+            }
             if ((notify_mode || d.live.phase != LiveTrial::Idle) && d.notice.last && d.notice.last != d.gate.ticket()) {
                 notice = d.notice.take(d.gate.ticket(), ready() && session_has(SLOT_WNF), d.ending != 0);
                 notice_w = d.w;
@@ -864,6 +908,13 @@ void take_line(const std::string& line, Client* from = nullptr) {
         // Host snapshots get role 0. The last producer can be absent or stale.
         PN_INFO("[panel] %lld %d 0 mark %u %d %d %u %llu", t, int(getpid()), sample.checkpoints, int(w), int(h),
                 scale, static_cast<unsigned long long>(d.gate.ticket()));
+        if (d.external.facilities.prepared()) {
+            const auto& ext = d.external;
+            PN_INFO("[panel] %lld %d 0 externalstate %u %u %llu %llu %u", t, int(getpid()),
+                    ext.facilities.installed, ext.flips.load(),
+                    static_cast<unsigned long long>(ext.gate.ticket()), static_cast<unsigned long long>(ext.gate.confirmed),
+                    ext.facilities.topology({u32(w), u32(h)}).count);
+        }
         PN_INFO("[panel] %lld %d 0 copies %u %d %llu %u %u", t, int(getpid()), sample.checkpoints, sample.pid,
                 static_cast<unsigned long long>(sample.generation), sample.whole, sample.partial);
         const auto work = dcomp::display_work_snapshot();
@@ -881,6 +932,12 @@ void take_line(const std::string& line, Client* from = nullptr) {
     }
     if (line[0] == 'r') {
         run_program(line);
+        return;
+    }
+    if (line[0] == 'E') {
+        // This is a separate, local-coordinate touch plane; legacy clients
+        // never reach it, and touch_line verifies the presented generation.
+        if (from && from->known && from->external && !from->hidden) touch_line(line.c_str() + 2, 1);
         return;
     }
     if (phone_line(line) || camera_line(line)) return;
@@ -905,7 +962,8 @@ void take_line(const std::string& line, Client* from = nullptr) {
             }
             from->view = hwnd;
             if (!from->known) {
-                from->tagged = line[0] == 'z' && line.ends_with(" g");
+                from->external = line[0] == 'z' && line.ends_with(" g e") && display().external.facilities.prepared();
+                from->tagged = line[0] == 'z' && (line.ends_with(" g") || from->external);
                 from->known = from->fresh = true;
             }
         }

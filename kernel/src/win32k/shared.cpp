@@ -173,9 +173,15 @@ u64 the_monitor() {
         }
         if (facilities.ready()) {
             *gp<u64>(primary + 0x10) = s.external_record;
-            *gp<u64>(s.disp_info + 0x10) = s.external_record;
+            // The first monitor in the chain remains the primary.
+            *gp<u64>(s.disp_info + 0x10) = primary;
+            const bool newly_ready = *gp<u32>(s.disp_info) != 2;
             *gp<u32>(s.disp_info) = 2;
-            *gp<Rect>(s.disp_info + 0x18) = unite(Rect{0,0,screen_w(),screen_h()}, ext);
+            *gp<Rect>(s.disp_info + 0x18) = virtual_screen();
+            if (newly_ready) {
+                fill_screen_metrics(s.server_info);
+                sync_desktop_geometry();
+            }
         } else {
             *gp<u64>(primary + 0x10) = 0;
             *gp<u64>(s.disp_info + 0x10) = primary;
@@ -204,9 +210,12 @@ void screen_in_monitor() {
     if (!display().external.facilities.ready()) *gp<Rect>(s.disp_info + 0x18) = Rect{0, 0, screen_w(), screen_h()};
 }
 
-Rect& work_area() {
+Rect& work_area(unsigned source) {
     the_monitor();
-    return *gp<Rect>(*gp<u64>(shared().disp_info + 8) + 0x2c);
+    auto& s = shared();
+    const u64 record = source == 1 && display().external.facilities.ready()
+        ? s.external_record : *gp<u64>(s.disp_info + 8);
+    return *gp<Rect>(record + 0x2c);
 }
 
 // NtUserGetHDevName(hmonitor, WCHAR[32])

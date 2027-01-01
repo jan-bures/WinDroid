@@ -201,6 +201,10 @@
     <string name="scale_instructions" formatted="false">Enable range queries before boot. After setup, save your work and record a checkpoint. Arm only on the default panel. Confirm arm 1 1 in Logs → Kernel → Preview display report before using Windows Display settings.</string>
     <string name="panel_ended">Fold test ended. Save the Kernel report, then use Start Windows for the standard display. Your drive is unchanged by recovery.</string>
     <string name="panel_boot">Start Windows at Fold size once</string>
+    <string name="continuum_boot">Start external display experiment once</string>
+    <string name="continuum_warning">Starts Windows with a second, independently rendered 1968 Ă— 2184 display. The phone display remains available. The Windows desktop shell may not start; this experiment stops rather than retrying. Your installed drive is retained.</string>
+    <string name="continuum_phone">Show phone display</string>
+    <string name="continuum_desktop">Show external display</string>
     <string name="guest_start_test">Go to Windows Start (temporary shortcut)</string>
     <string name="panel_control">Boot 1080 × 1920 diagnostic once</string>
     <string name="panel_restart">Restart Windows to fit this screen</string>

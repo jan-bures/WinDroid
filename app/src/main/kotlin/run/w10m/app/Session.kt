@@ -274,12 +274,25 @@ class Session private constructor(private val context: Context) : Link.Listener 
 
     fun canBootPanel() = state == State.Off && panelReady()
 
+    fun canBootContinuum(w: Int, h: Int) = canBootPanel() && w == 1968 && h == 2184
+    fun bootContinuum(w: Int, h: Int): Boolean {
+        if (!canBootContinuum(w, h)) return false
+        start(false, w, h, true)
+        return true
+    }
+    fun canSwapOutput() = state == State.Running && link?.display?.continuum == true && frames.hasExternal()
+    fun swapOutput(): Boolean {
+        if (!canSwapOutput()) return false
+        val source = if (frame?.source == 1) 0 else 1
+        return frames.select(source) { onNewFrame(it, null) }
+    }
+
     private val panelRestart = DisplaySession.PanelRestart<Link>()
     fun canRestartPanel(w: Int, h: Int): Boolean {
         val current = link ?: return false
         val drawn = frame ?: return false
         return state == State.Running && !settingUp && next == null && !panelRestart.pending() && panelReady() &&
-            current.display.samples && !current.display.range && !current.display.trial &&
+            current.display.samples && !current.display.range && !current.display.trial && !current.display.continuum &&
             !current.display.pendingViewport() && !current.display.usedViewport() &&
             DisplaySession.panel(w, h) && (drawn.width != w || drawn.height != h)
     }
@@ -314,7 +327,7 @@ class Session private constructor(private val context: Context) : Link.Listener 
         return true
     }
 
-    private fun start(trialRestart: Boolean, w: Int = WIDTH, h: Int = HEIGHT) {
+    private fun start(trialRestart: Boolean, w: Int = WIDTH, h: Int = HEIGHT, continuum: Boolean = false) {
         val mine = ++round
         windows.unfit()?.let { return become(State.Failed(it)) }
         if (!windows.packed) {
@@ -349,7 +362,7 @@ class Session private constructor(private val context: Context) : Link.Listener 
                     // started for ever when the drive is put back each time.
                     val took = SystemClock.elapsedRealtime() - began
                     restarts.indices.forEach { restarts[it] += took }
-                    startKernel(trialRestart, w, h)
+                    startKernel(trialRestart, w, h, continuum)
                 }
             } catch (e: Exception) {
                 Log.i(TAG, "unpack", e)
@@ -359,9 +372,9 @@ class Session private constructor(private val context: Context) : Link.Listener 
         }, "unpack").start()
     }
 
-    private fun startKernel(trialRestart: Boolean, w: Int, h: Int) {
+    private fun startKernel(trialRestart: Boolean, w: Int, h: Int, continuum: Boolean) {
         val display = DisplaySession(windows.displaySamples, windows.readScaleRange,
-            trialRestart, !settingUp && windows.setupComplete(), w, h)
+            trialRestart, !settingUp && windows.setupComplete(), w, h, continuum)
         val mine = round
         kernelStartedMs = SystemClock.elapsedRealtime()
         become(State.Starting)
@@ -484,7 +497,7 @@ class Session private constructor(private val context: Context) : Link.Listener 
     }
 
     override fun onFrame(sender: Link, frame: Frame, part: Rect?) {
-        if (frames.deliver(sender, frame) { onNewFrame(frame, part) }) main.post {
+        if (frames.deliverOutput(sender, frame, frame.source, sender.display.continuum) { onNewFrame(frame, part) }) main.post {
             if (sender !== link || state != State.Starting) return@post
             val frameMs = SystemClock.elapsedRealtime()
             if (bootStartedMs > 0 && kernelStartedMs >= bootStartedMs) {

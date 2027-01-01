@@ -31,7 +31,7 @@ struct Device {
     u32 terminal = kNone;
 };
 Device g_devices[] = {{1, 1, 0, win32k::kMonitorInterface}, {2, 2, 0x10, win32k::kTouchInterface},
-                      {3, 1, 0, win32k::kExternalMonitorInterface}};
+                      {3, 1, 0, win32k::kExternalMonitorInterface}, {4, 2, 0x10, win32k::kExternalTouchInterface}};
 
 struct Message {
     u32 what;
@@ -177,7 +177,7 @@ static NTSTATUS terminal_request(u32 what, u64 in, u32 in_len, u64 out, u32 out_
             auto q = std::make_shared<Queue>();
             {
                 std::lock_guard<std::mutex> lock(wait_mutex());
-                for (auto& d : g_devices) if (d.id != 3 || external) put(*q, describe(d));
+                for (auto& d : g_devices) if (d.id <= 2 || external) put(*q, describe(d));
                 put(*q, {AllPresent});
                 g_queues.push_back(q);
             }
@@ -187,7 +187,7 @@ static NTSTATUS terminal_request(u32 what, u64 in, u32 in_len, u64 out, u32 out_
         case Assign: {
             std::lock_guard<std::mutex> lock(wait_mutex());
             for (auto& d : g_devices) {
-                if (d.id != *gp<u32>(in + 0x10) || (d.id == 3 && !external)) continue;
+                if (d.id != *gp<u32>(in + 0x10) || (d.id > 2 && !external)) continue;
                 d.terminal = t->id;
                 tell_all({Assigned, d.id, d.terminal});
                 return st::SUCCESS;

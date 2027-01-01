@@ -288,11 +288,16 @@ Window* desktop() {
     WinState& s = state();
     if (s.desktop) return s.desktop;
     Window* w = new_root(u"#32769", 0x8001, FNID_DESKTOP);
-    w->rect() = Rect{0, 0, screen_w(), screen_h()};
+    w->rect() = virtual_screen();
     w->client() = w->rect();
     for (bool composited : {false, true}) *gp<u64>(desktop_info(composited) + di::spwnd) = w->pwnd;
     s.desktop = w;
     return w;
+}
+
+void sync_desktop_geometry() {
+    if (session_has(SLOT_WINDOWS))
+        if (auto* w = state().desktop) w->rect() = w->client() = virtual_screen();
 }
 
 Window* message_root() {
@@ -402,15 +407,16 @@ MinMaxInfo min_max_info(Call& c, Window* w) {
     i32 b = (w->style() & WS_THICKFRAME) ? frame_width(w) : 0;  // a maximized window's frame is off the screen
     // A window without a caption covers the taskbar when it is maximized.
     Rect full = screen_for(w);
-    const Rect& area = (w->style() & WS_CAPTION) == WS_CAPTION && !w->view_w ? work_area() : full;
+    const Rect& area = (w->style() & WS_CAPTION) == WS_CAPTION && !w->view_w ? work_area(screen_source(w)) : full;
     mm.max_size[0] = area.width() + 2 * b;
     mm.max_size[1] = area.height() + 2 * b;
     mm.max_pos[0] = area.left - b;
     mm.max_pos[1] = area.top - b;
     mm.min_track[0] = 136;
     mm.min_track[1] = 39;
-    mm.max_track[0] = screen_w() + 16;
-    mm.max_track[1] = screen_h() + 16;
+    const auto desktop_bounds = virtual_screen();
+    mm.max_track[0] = desktop_bounds.width() + 16;
+    mm.max_track[1] = desktop_bounds.height() + 16;
     send_struct(c, w, 0x24 /*WM_GETMINMAXINFO*/, 0, mm);
     return mm;
 }

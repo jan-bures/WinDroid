@@ -81,15 +81,15 @@ final class DisplayReport {
                 switch (match.group(3)) {
                     case "harderror": case "setdevice": case "setconfig": case "manager": fields = 1; break;
                     case "assetgate": case "selector": case "watch": case "received": case "requery": fields = 2; break;
-                    case "chromereg": case "chromemodule": case "devicequery": case "termination": case "shellmode": case "enumerate": case "modes": fields = 3; break;
+                    case "externalinput": case "chromereg": case "chromemodule": case "devicequery": case "termination": case "shellmode": case "enumerate": case "modes": fields = 3; break;
                     case "retained": case "resumed": case "retreat": case "choices": case "attach": case "devmode": fields = 4; break;
-                    case "sourcealloc": case "sourcebind": case "sourceflip": case "quicksetting": case "quickstore": case "tilesetting": case "uixnative": case "uixsetting": case "shellcap": case "capcaller": case "layoutselector": case "uixcaps": case "assetstat": case "asset": case "uixasset": case "resource": case "invalidate": case "rebind": fields = 4; break;
+                    case "externalpresent": case "sourcealloc": case "sourcebind": case "sourceflip": case "quicksetting": case "quickstore": case "tilesetting": case "uixnative": case "uixsetting": case "shellcap": case "capcaller": case "layoutselector": case "uixcaps": case "assetstat": case "asset": case "uixasset": case "resource": case "invalidate": case "rebind": fields = 4; break;
                     case "tilegrid": case "assetsection": case "assetmap": case "assetopen": case "uixquery": case "kbasset": case "assetquery": case "viewport": case "candidate": case "other": case "release": case "opened": case "source":
                     case "path": case "choice": case "output": case "bindmiss": fields = 5; break;
                     case "modecaller": case "modeargs": case "modescan": case "livegate": case "live": case "commit": fields = 5; break;
                     case "arm": case "rangefail": case "lookup": case "store": case "unknowninfo": case "config": fields = 2; break;
                     case "range": case "panel": case "dpi": case "bound": case "enum": fields = 4; break;
-                    case "damage": case "request": case "mark": case "copies": case "client": case "allocation": case "full": case "partial":
+                    case "externalstate": case "damage": case "request": case "mark": case "copies": case "client": case "allocation": case "full": case "partial":
                     case "chromework": case "chromeframe": case "chrometex": fields = 5; break;
                     default: continue;
                 }
@@ -104,6 +104,20 @@ final class DisplayReport {
                         long last = Long.parseLong(numbers[flip ? 1 : 3]);
                         if (first < 0 || first > 0xffffffffL || w < 1 || w > 3840 || h < 1 || h > 3840 ||
                                 last < 0 || (!match.group(3).equals("sourcebind") && last > 0xffffffffL)) continue;
+                    } catch (NumberFormatException invalid) { continue; }
+                }
+                if (match.group(3).startsWith("external")) {
+                    try {
+                        String event = match.group(3);
+                        long a = Long.parseLong(numbers[0]), b = Long.parseLong(numbers[1]), c = Long.parseLong(numbers[2]);
+                        if (event.equals("externalstate")) {
+                            long confirmed = Long.parseLong(numbers[3]), count = Long.parseLong(numbers[4]);
+                            if (!match.group(2).equals("0") || a < 0 || a > 127 || b < 0 || b > 0xffffffffL ||
+                                c < 1 || confirmed < 0 || confirmed > c || count < 1 || count > 2) continue;
+                        } else if (event.equals("externalpresent")) {
+                            if (!match.group(2).equals("1") || a < 1 || a > 3840 || b < 1 || b > 3840 ||
+                                c < 1 || c > 0xffffffffL || Long.parseLong(numbers[3]) < 1) continue;
+                        } else if (!match.group(2).equals("0") || a != 1 || b < 0 || b > 10 || c < 1) continue;
                     } catch (NumberFormatException invalid) { continue; }
                 }
                 if (match.group(3).equals("damage")) {
@@ -129,7 +143,7 @@ final class DisplayReport {
                 }
                 // Keep late checks visible on the phone even when boot produced many lines.
                 String event = match.group(3);
-                boolean relevant = event.equals("sourcealloc") || event.equals("sourcebind") || event.equals("sourceflip") || event.equals("chromework") || event.equals("chromeframe") || event.equals("chrometex") || event.equals("damage") || event.equals("shellcap") || event.equals("chromereg") || event.equals("chromemodule") || event.equals("modecaller") || event.equals("modeargs") || event.equals("modescan") || event.equals("devicequery") || event.equals("viewport") || event.equals("retained")
+                boolean relevant = event.startsWith("external") || event.equals("sourcealloc") || event.equals("sourcebind") || event.equals("sourceflip") || event.equals("chromework") || event.equals("chromeframe") || event.equals("chrometex") || event.equals("damage") || event.equals("shellcap") || event.equals("chromereg") || event.equals("chromemodule") || event.equals("modecaller") || event.equals("modeargs") || event.equals("modescan") || event.equals("devicequery") || event.equals("viewport") || event.equals("retained")
                         || event.equals("retreat") || event.equals("resumed") || event.equals("candidate")
                         || event.equals("source") || event.equals("other") || event.equals("opened") || event.equals("release")
                         || event.equals("path") || event.equals("choice") || event.equals("output") || event.equals("bindmiss")
@@ -141,7 +155,7 @@ final class DisplayReport {
                         || event.equals("mark") || event.equals("copies") || event.equals("lookup")
                         || event.equals("store") || event.equals("setdevice") || event.equals("setconfig")
                         || event.equals("unknowninfo") || match.group(2).charAt(0) >= '4';
-                boolean bootstrap = event.equals("sourcealloc") || event.equals("sourcebind") || event.equals("sourceflip") || event.equals("quicksetting") || event.equals("quickstore") || event.equals("tilegrid") || event.equals("tilesetting") || event.equals("shellmode") || event.equals("uixquery") || event.equals("uixcaps")
+                boolean bootstrap = event.equals("externalpresent") || event.equals("sourcealloc") || event.equals("sourcebind") || event.equals("sourceflip") || event.equals("quicksetting") || event.equals("quickstore") || event.equals("tilegrid") || event.equals("tilesetting") || event.equals("shellmode") || event.equals("uixquery") || event.equals("uixcaps")
                         || event.equals("uixnative") || event.equals("uixsetting") || event.equals("kbasset") || event.equals("assetquery") || event.equals("assetstat") || event.equals("asset")
                         || event.equals("uixasset") || event.equals("resource") || event.equals("harderror") || event.equals("layoutselector")
                         || event.equals("assetopen") || event.equals("assetgate") || event.equals("capcaller")

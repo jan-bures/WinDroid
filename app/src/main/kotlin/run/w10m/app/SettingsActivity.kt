@@ -81,6 +81,7 @@ class SettingsActivity : Activity() {
     }
     private lateinit var logsAbout: TextView
     private var panelButton: Button? = null
+    private var continuumButton: Button? = null
     private var liveButton: Button? = null
     private var checkpoint: Button? = null
     private var guestStartButton: Button? = null
@@ -226,6 +227,11 @@ class SettingsActivity : Activity() {
                     panelButton = this
                     setText(R.string.panel_boot)
                     setOnClickListener { confirmPanel() }
+                }, full(10))
+                addView(look.button(Look.Kind.TONAL).apply {
+                    continuumButton = this
+                    setText(R.string.continuum_boot)
+                    setOnClickListener { confirmContinuum() }
                 }, full(10))
                 addView(look.button(Look.Kind.TONAL).apply {
                     liveButton = this
@@ -398,6 +404,21 @@ class SettingsActivity : Activity() {
             }.show()
     }
 
+    private fun confirmContinuum() {
+        if (session.canSwapOutput()) {
+            if (session.swapOutput()) openWindows()
+            return
+        }
+        val bounds = windowManager.currentWindowMetrics.bounds
+        if (isInMultiWindowMode || !session.canBootContinuum(bounds.width(), bounds.height())) return
+        AlertDialog.Builder(this).setTitle(R.string.continuum_boot).setMessage(R.string.continuum_warning)
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton(R.string.continuum_boot) { _, _ ->
+                if (!isInMultiWindowMode && windowManager.currentWindowMetrics.bounds == bounds &&
+                    session.bootContinuum(bounds.width(), bounds.height())) openWindows()
+            }.show()
+    }
+
     private fun confirmLive() {
         val current = session.link ?: return
         if (current.display.usedViewport()) {
@@ -448,6 +469,12 @@ class SettingsActivity : Activity() {
             val label = getText(if (restart) R.string.panel_restart else if (DisplaySession.controlPanel(w, h)) R.string.panel_control else R.string.panel_boot)
             if (button.text != label) button.text = label
         }
+        continuumButton?.let { button ->
+            val swap = session.canSwapOutput()
+            button.visibility = if (swap || (!isInMultiWindowMode && session.canBootContinuum(w, h))) View.VISIBLE else View.GONE
+            button.setText(if (!swap) R.string.continuum_boot else if (session.frame?.source == 1)
+                R.string.continuum_phone else R.string.continuum_desktop)
+        }
         val display = session.link?.display
         val used = display?.usedViewport() == true
         val info = session.windows
@@ -490,7 +517,7 @@ class SettingsActivity : Activity() {
         stateText.setText(says)
         stateDot.background = look.shape(look.color(dot), 4)
         val off = s == Session.State.Off || s == Session.State.Limited || s is Session.State.Failed || s is Session.State.Choose
-        val startingPanel = s == Session.State.Starting && display != null && DisplaySession.bootPanel(display.width, display.height)
+        val startingPanel = s == Session.State.Starting && display != null && (display.continuum || DisplaySession.bootPanel(display.width, display.height))
         power.visibility = if (s == Session.State.Running || startingPanel || off && !w.lacksPack()) View.VISIBLE else View.GONE
         if (off) {
             look.dress(power, Look.Kind.MAIN).setText(R.string.start)

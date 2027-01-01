@@ -2098,3 +2098,42 @@ advertises one output. Host tests verify no partial publication, distinct
 pixel planes, clipping, channel conversion and invalid buffer refusal.
 The next steps are real device and monitor identities, display mode and
 DPI queries, TTM registration, host descriptor selection and input routing.
+
+### Independent external-output one-boot candidate
+
+The subsequent source candidate adds distinct monitor and touch device
+identities, source-specific enumeration, mode and DPI, terminal device
+arrival/assignment, separate present clocks and validated source ownership.
+The virtual desktop includes both monitor rectangles; work areas and
+window maximization use the appropriate source, not a rescaled primary.
+
+The Android Settings experiment is available only when Windows is off,
+setup is complete, sampling is enabled, and the viewport is 1968x2184.
+It starts the stock phone display plus the independent external output.
+The host holds guest boot briefly until a compatible same-user renderer
+negotiates the separate stream; a missing negotiation leaves stock only.
+The secondary stream is not sent until its compositor has actually
+presented pixels to its own buffer. Android keeps both frames, switches
+to the external stream when it arrives, and offers a manual phone/external
+switch in Settings. Touch gestures carry their source and generation;
+the external screen has its own raw-input device and moment queue with
+monitor-local physical coordinates and translated desktop pixels.
+Normal boots have no external pixel backing, and the experiment never
+automatically restarts into an external session.
+
+Host tests cover source bounds, coordinate translation, independent
+pixels and DPI, stream selection, stale-session rejection, one-boot
+permissions and report redaction. Lab62 is the last verified installed
+build. This source candidate still needs a successful APK build and
+isolated guest test; it is not evidence that the Windows Continuum shell
+is present or works. The authorized image lacks DockingController, so
+if the actual Windows shell does not activate projection, retain the
+failure as evidence rather than substituting a fake desktop.
+
+For the isolated trial, first verify stock Start and navigation, then
+shut down normally. Select **Start external display experiment once** on
+the unfolded viewport. Verify actual external pixels and interactions,
+then inspect the numerical report (externalstate, externalpresent,
+externalinput and source association samples). A ready topology with no
+source-1 present or no desktop shell is not a successful Continuum test.
+Shut down, then verify ordinary stock recovery with the original drive.

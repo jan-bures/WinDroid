@@ -12,7 +12,7 @@ constexpr u32 kFingers = 10;  // at once, as many as Windows' own frame has room
 bool has_touch_screen();
 void cancel_panel_contacts();  // during resize, under UserGuard
 // A line of input: "T <ms> <count> {<finger> <state> <x> <y>}...", all fingers of one moment. See host.cpp.
-void touch_line(const char* text);
+void touch_line(const char* text, unsigned source = 0);
 // One finger, for who only knows of a mouse with a button.
 void touch_single(i32 x, i32 y, bool down);
 
@@ -27,6 +27,7 @@ void stroke(Key key, bool down);
 bool is_down(Key key);
 
 constexpr char16_t kTouchInterface[] = u"\\\\?\\HID#PNT0001#1&0&0#{4d1e55b2-f16f-11cf-88cb-001111000030}";
+constexpr char16_t kExternalTouchInterface[] = u"\\\\?\\HID#PNT0004#1&0&0#{4d1e55b2-f16f-11cf-88cb-001111000030}";
 constexpr char16_t kKeyboardInterface[] = u"\\\\?\\ACPI#PNT0002#1&0&0#{884b96c3-56ef-11d1-bc8c-00a0c91405dd}";
 constexpr char16_t kButtonsInterface[] = u"\\\\?\\HID#PNT0003#1&0&0#{4d1e55b2-f16f-11cf-88cb-001111000030}";
 

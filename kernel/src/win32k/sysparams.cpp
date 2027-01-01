@@ -6,6 +6,7 @@
 #include "../log.hpp"
 #include "../syscall.hpp"
 #include "draw.hpp"
+#include "panel.hpp"
 #include "win32k.hpp"
 #include "window.hpp"
 
@@ -34,8 +35,11 @@ constexpr int kDpiMetric[][2] = {
 i32 sys_metric(int i) {
     i32 w = screen_w(), h = screen_h();
     switch (i) {
-    case 0: case 16: case 78: return w;
-    case 1: case 79: return h;
+    case 0: case 16: return w;
+    case 1: return h;
+    case 78: return virtual_screen().width();
+    case 79: return virtual_screen().height();
+    case 80: return display().external.facilities.ready() ? 2 : 1;
     case 17: return h - 23;
     case 2: case 3: case 9: case 10: case 20: case 21: return 17;
     case 4: case 51: return 23;
@@ -43,7 +47,7 @@ i32 sys_metric(int i) {
     case 7: case 8: return 3;
     case 11: case 12: case 13: case 14: return 32;
     case 15: return 20;
-    case 19: case 75: case 80: case 81: return 1;
+    case 19: case 75: case 81: return 1;
     case 28: case 34: return 136;
     case 29: case 35: return 39;
     case 30: return 36;
@@ -81,7 +85,7 @@ static void set_metric(u64 psi, int i) {
 }
 
 void fill_screen_metrics(u64 psi) {
-    for (int i : {0, 1, 16, 17, 59, 60, 61, 62, 78, 79}) set_metric(psi, i);
+    for (int i : {0, 1, 16, 17, 59, 60, 61, 62, 78, 79, 80}) set_metric(psi, i);
 }
 
 void fill_server_metrics(u64 psi) {
@@ -193,10 +197,14 @@ NTSYS(NtUserSystemParametersInfo) {
         return 1;
     }
     case 0x2f: {  // SPI_SETWORKAREA: without a rectangle, all of the screen
-        Rect all{0, 0, screen_w(), screen_h()};
-        Rect r = pv ? intersect(*gp<Rect>(pv), all) : all;
+        const auto topology = current_display_topology();
+        const auto requested = pv ? *gp<Rect>(pv) : Rect{0, 0, screen_w(), screen_h()};
+        const auto source = topology.source_for_rect({requested.left, requested.top, requested.right, requested.bottom});
+        const auto bounds = topology.outputs[source].rectangle();
+        const Rect all{bounds[0], bounds[1], bounds[2], bounds[3]};
+        const auto r = intersect(requested, all);
         if (r.empty()) return 0;
-        work_area() = r;
+        work_area(source) = r;
         if (c.arg32(3) & 2)  // SPIF_SENDCHANGE
             for (Window* w = desktop()->first_child(); w; w = w->next())
                 if (!w->server_proc) post_message(w, 0x1A /*WM_SETTINGCHANGE*/, action, 0);

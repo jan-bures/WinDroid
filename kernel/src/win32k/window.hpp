@@ -272,7 +272,7 @@ void invalidate(Window* w, const Rect* r, bool erase, bool children);
 Window* window_to_paint(u32 tid);
 // Draws the non-client area: frame, caption, menu bar, scroll bars.
 void draw_frame(Window* w);
-Rect& work_area();  // of the screen: what the taskbar leaves
+Rect& work_area(unsigned source = 0);  // of the selected monitor: what the taskbar leaves
 Rect button_rect(Window* w, u32 hit);           // a caption button by its hit test code; empty if there is none
 void track_button(Call& c, Window* w, u32 hit);     // follows a press on one until the mouse comes up
 void redraw_title(Window* w);
@@ -442,6 +442,7 @@ struct Display {
         PresentGate gate;
         Rect dirty;
         std::atomic<u32> flips{0};
+        u32 owner_pid = 0, owner_device = 0, owner_type = 0;
     } external;
     LiveTrial live;
     ModeNotice notice;
@@ -485,6 +486,9 @@ void screen_in_monitor();           // shared.cpp
 bool main_window(Window* w);        // one a taskbar would list
 u64 view_of(Window* w);             // the window whose view shows this one, 0: the desktop does
 bool in_front_view(Window* w);      // whether it is where the input goes
+Rect virtual_screen();             // bounding rectangle of backed monitors
+void sync_desktop_geometry();      // update an existing root without constructing one
+unsigned screen_source(Window* w); // source containing most of this window
 Rect screen_for(Window* w);         // what a maximized window without a caption covers
 void set_view(Window* w, i32 cx, i32 cy);  // 0, 0: back to the desktop
 void view_gone(Window* w);          // the window is being destroyed

@@ -3,6 +3,7 @@
 //
 // There is no picture to exchange: the frame buffer is the one that the app shows (host.hpp). A flip copies the parts
 // that are new, so that the buffer it came from is free again when the present returns.
+#include <errno.h>
 #include <sys/mman.h>
 #include <sys/resource.h>
 
@@ -108,13 +109,29 @@ struct Clock {
         }
     }
 };
-Clock& display_clock() {
-    static Clock* clock = [] {
+Clock& display_clock(unsigned source = 0) {
+    auto make = [] {
         auto* c = new Clock;
         std::thread([c] { c->run(); }).detach();
         return c;
-    }();
-    return *clock;
+    };
+    if (source == 1) {
+        static Clock* secondary = make();
+        return *secondary;
+    }
+    static Clock* primary = make();
+    return *primary;
+}
+
+void queue_present(unsigned source, u32 count) {
+    auto& c = display_clock(source);
+    std::lock_guard lk(c.mu);
+    const u64 now = interrupt_time_100ns();
+    c.go_on(refresh_at(now));
+    c.coming.push_back({count, refresh_at(now) + 1, time_of(now * kRate / kSecond + 1)});
+}
+bool valid_source(u32 source) {
+    return source < current_display_topology().count;
 }
 
 // POCKETNT_FLIPSTATS=1: every two seconds a line about the flips of that time, for measuring what composing costs:
@@ -165,11 +182,12 @@ FlipStats& flip_stats() {
 
 // Source 1 owns a disjoint frame plane; never fall back to source 0.
 NTSTATUS flip_external(const dxgk::Object* allocation, u64 binding, u64 submitted, const u8* pixels,
-                       u32 pitch, i32 w, i32 h, const std::vector<Rect>& parts, bool rgba) {
+                       u32 pitch, i32 w, i32 h, const std::vector<Rect>& parts, bool rgba, u32 count) {
     UserGuard guard;
     auto& out = display().external;
     if (!out.facilities.ready() || !dcomp::window_manager() || !allocation ||
-        allocation->source_id != 1 || w <= 0 || h <= 0) return st::INVALID_PARAMETER;
+        allocation->source_id != 1 || w <= 0 || h <= 0 ||
+        (out.owner_pid && (out.owner_pid != u32(getpid()) || out.owner_device != allocation->device))) return st::INVALID_PARAMETER;
     const auto mode = out.facilities.mode;
     const auto& a = allocation->what;
     const PrimaryMode primary{allocation->generation, allocation->size, allocation->device,
@@ -208,6 +226,9 @@ NTSTATUS flip_external(const dxgk::Object* allocation, u64 binding, u64 submitte
     ++out.flips;
     reinterpret_cast<std::atomic<u64>*>(frame + 16)->fetch_add(1, std::memory_order_release);
     display().ev.notify_all();
+    queue_present(1, count);
+    PN_DISPLAY_SAMPLE(8, "externalpresent %u %u %u %llu", mode.width, mode.height, out.flips.load(),
+                      static_cast<unsigned long long>(out.gate.confirmed));
     return st::SUCCESS;
 }
 
@@ -336,18 +357,16 @@ NTSTATUS flip(const dxgk::Object* allocation, u64 binding, u64 submitted, u64 ge
     const u64 released = measure ? interrupt_time_100ns() : 0;
     display().ev.notify_all();
     if (started) flip_stats().add(queued, acquired, started, released, interrupt_time_100ns(), changed, parts.size(), all);
-    auto& c = display_clock();
-    std::lock_guard lk(c.mu);
-    u64 now = interrupt_time_100ns();
-    c.go_on(refresh_at(now));
-    c.coming.push_back({count, refresh_at(now) + 1, time_of(now * kRate / kSecond + 1)});
+    queue_present(0, count);
     return st::SUCCESS;
 }
 
 // D3DKMT_DEVICEPRESENT_STATE_DWM {source, present count@8, its refresh@0xC, its time@0x10, last refresh@0x18, its time@0x20,
 // a duration of its own@0x28}
-void flip_statistics(u64 at) {
-    auto& c = display_clock();
+bool flip_statistics(u64 at) {
+    const auto source = *gp<u32>(at);
+    if (!valid_source(source)) return false;
+    auto& c = display_clock(source);
     std::lock_guard lk(c.mu);
     u64 now = interrupt_time_100ns();
     u32 refresh = refresh_at(now);
@@ -358,13 +377,16 @@ void flip_statistics(u64 at) {
     *gp<u32>(at + 0x18) = refresh;
     *gp<u64>(at + 0x20) = time_of(now * kRate / kSecond);
     *gp<u32>(at + 0x28) = 0;
+    return true;
 }
 
 // D3DKMT_GETVERTICALBLANKEVENT {hAdapter, hDevice, source, event*@0x10}
 NTSYS(NtGdiDdDDIGetDWMVerticalBlankEvent) {
     u64 p = c.arg(0);
     if (!p || !*gp<u64>(p + 0x10) || !is_adapter(*gp<u32>(p))) return st::INVALID_PARAMETER;
-    *gp<u64>(*gp<u64>(p + 0x10)) = handles().insert(display_clock().event, 0x1F0003);
+    const auto source = *gp<u32>(p + 8);
+    if (!valid_source(source)) return st::INVALID_PARAMETER;
+    *gp<u64>(*gp<u64>(p + 0x10)) = handles().insert(display_clock(source).event, 0x1F0003);
     return st::SUCCESS;
 }
 // D3DKMT_WAITFORVERTICALBLANKEVENT {hAdapter, hDevice, source}: returns at the next refresh. An app that has a thread for
@@ -372,6 +394,7 @@ NTSYS(NtGdiDdDDIGetDWMVerticalBlankEvent) {
 NTSYS(NtGdiDdDDIWaitForVerticalBlankEvent) {
     const u64 p = c.arg(0);
     if (!p || !is_adapter(*gp<u32>(p))) return st::INVALID_PARAMETER;
+    if (!valid_source(*gp<u32>(p + 8))) return st::INVALID_PARAMETER;
     const u64 now = interrupt_time_100ns();
     std::this_thread::sleep_for(std::chrono::nanoseconds((time_of(now * kRate / kSecond + 1) - now) * 100));
     return st::SUCCESS;
@@ -380,7 +403,9 @@ NTSYS(NtGdiDdDDIWaitForVerticalBlankEvent) {
 NTSYS(NtGdiDdDDISetSyncRefreshCountWaitTarget) {
     u64 p = c.arg(0);
     if (!p || !is_adapter(*gp<u32>(p))) return st::INVALID_PARAMETER;
-    auto& k = display_clock();
+    const auto source = *gp<u32>(p + 8);
+    if (!valid_source(source)) return st::INVALID_PARAMETER;
+    auto& k = display_clock(source);
     {
         std::lock_guard all_waits(wait_mutex());
         k.event->set(false);  // left from a refresh before
@@ -397,9 +422,43 @@ NTSYS(NtGdiDdDDISetSyncRefreshCountWaitTarget) {
 // D3DKMT_SETVIDPNSOURCEOWNER {hDevice, types*, sources*, count}, D3DKMT_CHECKVIDPNEXCLUSIVEOWNERSHIP {hAdapter, source}
 // and D3DKMT_CHECKMONITORPOWERSTATE {hAdapter, source}. The window manager is the only one who takes the display, and
 // the display is always on.
-static NTSTATUS for_device(u64 p) { return p && find(*gp<u32>(p), Object::Device) ? st::SUCCESS : st::INVALID_PARAMETER; }
-NTSYS(NtGdiDdDDISetVidPnSourceOwner) { return for_device(c.arg(0)); }
-NTSYS(NtGdiDdDDISetVidPnSourceOwner1) { return for_device(c.arg(0)); }
+static NTSTATUS source_owner(u64 p) {
+    if (!p || !find(*gp<u32>(p), Object::Device)) return st::INVALID_PARAMETER;
+    UserGuard guard;
+    auto& out = display().external;
+    if (!out.facilities.ready()) return st::SUCCESS;  // unchanged one-source ABI
+    if (out.owner_pid && ::kill(static_cast<pid_t>(out.owner_pid), 0) < 0 && errno == ESRCH)
+        out.owner_pid = out.owner_device = out.owner_type = 0;
+    if (!AddressSpace::get().readable(p, 28)) return st::INVALID_PARAMETER;
+    const u32 device = *gp<u32>(p), count = *gp<u32>(p + 0x18);
+    const auto pid = u32(getpid());
+    auto same = [&] { return out.owner_pid == pid && out.owner_device == device; };
+    if (!count) {
+        if (same()) out.owner_pid = out.owner_device = out.owner_type = 0;
+        return st::SUCCESS;
+    }
+    const auto types = *gp<u64>(p + 8), sources = *gp<u64>(p + 0x10);
+    if (count > 2 || !types || !sources ||
+        !AddressSpace::get().readable(types, count * 4) || !AddressSpace::get().readable(sources, count * 4))
+        return st::INVALID_PARAMETER;
+    unsigned seen = 0;
+    for (unsigned i = 0; i < count; ++i) {
+        const auto source = gp<u32>(sources)[i], type = gp<u32>(types)[i];
+        if (source > 1 || type > 4 || (seen & (1u << source))) return st::INVALID_PARAMETER;
+        seen |= 1u << source;
+        if (source == 1 && type && !dcomp::window_manager()) return st::ACCESS_DENIED;
+        if (source == 1 && out.owner_pid && !same() && type) return 0xC01E0342u; // source in use
+    }
+    for (unsigned i = 0; i < count; ++i) if (gp<u32>(sources)[i] == 1) {
+        const auto type = gp<u32>(types)[i];
+        if (type) {
+            out.owner_pid = pid; out.owner_device = device; out.owner_type = type;
+        } else if (same()) out.owner_pid = out.owner_device = out.owner_type = 0;
+    }
+    return st::SUCCESS;
+}
+NTSYS(NtGdiDdDDISetVidPnSourceOwner) { return source_owner(c.arg(0)); }
+NTSYS(NtGdiDdDDISetVidPnSourceOwner1) { return source_owner(c.arg(0)); }
 // D3DKMT_SETDISPLAYMODE {hDevice, primary allocation, ...}: there is one mode (NtUserEnumDisplaySettings).
 NTSYS(NtGdiDdDDISetDisplayMode) {
     const u64 p = c.arg(0);
@@ -411,7 +470,8 @@ NTSYS(NtGdiDdDDISetDisplayMode) {
     auto& gate = display().gate;
     if (primary && primary->source_id == 1) {
         auto& out = display().external;
-        if (!out.facilities.ready() || !dcomp::window_manager() || !primary->memory) return st::INVALID_PARAMETER;
+        if (!out.facilities.ready() || !dcomp::window_manager() || !primary->memory ||
+            (out.owner_pid && (out.owner_pid != u32(getpid()) || out.owner_device != device))) return st::INVALID_PARAMETER;
         const auto& a = primary->what;
         const auto size = out.facilities.mode;
         const PrimaryMode mode{primary->generation, primary->size, primary->device,
@@ -490,8 +550,19 @@ NTSYS(NtGdiDdDDISetDisplayMode) {
     }
     return switching ? st::INVALID_PARAMETER : st::SUCCESS;
 }
-NTSYS(NtGdiDdDDICheckVidPnExclusiveOwnership) { return c.arg(0) && is_adapter(*gp<u32>(c.arg(0))) ? st::SUCCESS : st::INVALID_PARAMETER; }
-NTSYS(NtGdiDdDDICheckMonitorPowerState) { return c.arg(0) && is_adapter(*gp<u32>(c.arg(0))) ? st::SUCCESS : st::INVALID_PARAMETER; }
+NTSYS(NtGdiDdDDICheckVidPnExclusiveOwnership) {
+    const auto p = c.arg(0);
+    if (!p || !is_adapter(*gp<u32>(p)) || !valid_source(*gp<u32>(p + 4))) return st::INVALID_PARAMETER;
+    if (*gp<u32>(p + 4) == 0) return st::SUCCESS;
+    UserGuard guard;
+    const auto& out = display().external;
+    return out.owner_pid && out.owner_pid != u32(getpid()) && (out.owner_type == 2 || out.owner_type == 3)
+        ? 0xC01E0000u : st::SUCCESS;
+}
+NTSYS(NtGdiDdDDICheckMonitorPowerState) {
+    const auto p = c.arg(0);
+    return p && is_adapter(*gp<u32>(p)) && valid_source(*gp<u32>(p + 4)) ? st::SUCCESS : st::INVALID_PARAMETER;
+}
 
 // The window manager gives the display the pointer's place and picture, for a cursor that the hardware draws over the
 // picture. The phone shows no pointer: taken and dropped.

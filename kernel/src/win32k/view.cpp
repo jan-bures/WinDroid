@@ -74,7 +74,7 @@ void resize_screen(i32 w, i32 h) {
     screen_in_monitor();
     work_area() = Rect{took.left, took.top, w - took.right, h - took.bottom};
     fill_screen_metrics(server_info());
-    desktop()->rect() = desktop()->client() = Rect{0, 0, w, h};
+    desktop()->rect() = desktop()->client() = virtual_screen();
     set_cursor_pos(input_state().x, input_state().y);
     ++layout_generation();
     for (Window* k = desktop()->first_child(); k; k = k->next()) {
@@ -127,9 +127,25 @@ u64 view_of(Window* w) {
 
 bool in_front_view(Window* w) { return !display().views || view_of(w) == display().front; }
 
+Rect virtual_screen() {
+    // Do not initialize the shared user area from its own constructor.
+    const auto t = display().external.facilities.topology({u32(screen_w()), u32(screen_h())});
+    const auto r = t.bounds();
+    return {r[0], r[1], r[2], r[3]};
+}
+
+unsigned screen_source(Window* w) {
+    const auto t = display().external.facilities.topology({u32(screen_w()), u32(screen_h())});
+    if (t.count == 1 || !w) return 0;
+    const auto r = w->rect();
+    return t.source_for_rect({r.left, r.top, r.right, r.bottom});
+}
+
 Rect screen_for(Window* w) {
     if (Window* v = w ? window(view_of(w)) : nullptr) return Rect{0, 0, v->view_w, v->view_h};
-    return Rect{0, 0, screen_w(), screen_h()};
+    const auto t = display().external.facilities.topology({u32(screen_w()), u32(screen_h())});
+    const auto r = t.outputs[screen_source(w)].rectangle();
+    return {r[0], r[1], r[2], r[3]};
 }
 
 // Puts a window where it belongs after its view or the screen has another size. On its own thread.
@@ -184,7 +200,7 @@ void fit_window(Call& c, Window* w, u64 ticket) {
         MinMaxInfo mm = min_max_info(c, w);
         if (!w->dead) set_window_pos(c, w, 0, mm.max_pos[0], mm.max_pos[1], mm.max_size[0], mm.max_size[1], 0x14);
     } else if (main_window(w)) {  // its caption within reach
-        const Rect r = w->rect(), work = work_area();
+        const Rect r = w->rect(), work = work_area(screen_source(w));
         const i32 x = std::max(work.left, std::min(r.left, work.right - r.width()));
         const i32 y = std::max(work.top, std::min(r.top, work.bottom - r.height()));
         if (x != r.left || y != r.top) set_window_pos(c, w, 0, x, y, 0, 0, 0x15);

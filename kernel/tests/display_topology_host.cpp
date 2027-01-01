@@ -38,6 +38,17 @@ int main() {
     assert(t[1] == 1 && t[10] == 1968 && t[11] == 2184);
     const auto a = dual->outputs[0].rectangle(), b = dual->outputs[1].rectangle();
     assert(a[2] == b[0] && b[2] == 3048 && b[3] == 2184);
+    assert((dual->bounds() == std::array<std::int32_t,4>{0,0,3048,2520}));
+    assert(primary.bounds() == a);
+    assert(dual->source_for_rect({0,0,100,100}) == 0);
+    assert(dual->source_for_rect({1100,0,2100,1000}) == 1);
+    assert(dual->source_for_rect({1000,0,1200,100}) == 1);
+    assert(dual->source_for_rect({4000,100,4100,200}) == 1);
+    assert(dual->source_for_rect({-4000,100,-3900,200}) == 0);
+    assert((dual->local_to_desktop(1,0,0) == std::array<std::int32_t,2>{1080,0}));
+    assert((dual->local_to_desktop(1,1967,2183) == std::array<std::int32_t,2>{3047,2183}));
+    assert(!dual->local_to_desktop(1,1968,0) && !dual->local_to_desktop(1,0,2184));
+    assert(!dual->local_to_desktop(1,-1,0) && !primary.local_to_desktop(1,0,0));
     assert(!dual->extended({1920,1080}));
     assert(!primary.extended({0,1080}) && !primary.extended({3841,1080}));
     assert(!DisplayTopology::internal({0,0}).extended({1920,1080}));

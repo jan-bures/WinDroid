@@ -27,6 +27,24 @@ public final class LabUpgradeTest {
         check(frames.deliver(recovery, "1440x2560/1", () -> {}));
         check(!frames.deliver(stock, "Goodbye", stale) && frames.owner() == recovery);
         check(frames.latest().equals("1440x2560/1"));
+        frames.detach();
+        frames.attach(fold);
+        java.util.List<String> output = new java.util.ArrayList<>();
+        check(frames.deliverOutput(fold,"phone",0,true,() -> output.add("phone")));
+        check(!frames.deliverOutput(fold,"unexpected",1,false,stale));
+        check(!frames.hasExternal() && frames.latest().equals("phone"));
+        check(!frames.deliverOutput(fold,"desktop",1,true,() -> output.add("desktop")));
+        check(frames.hasExternal() && frames.latest().equals("desktop"));
+        check(!frames.deliverOutput(fold,"phone2",0,true,stale));
+        check(frames.latest().equals("desktop"));
+        check(frames.select(0, output::add) && frames.latest().equals("phone2"));
+        check(!frames.deliverOutput(fold,"desktop2",1,true,stale));
+        check(frames.select(1, output::add) && frames.latest().equals("desktop2"));
+        check(output.equals(java.util.Arrays.asList("phone","desktop","phone2","desktop2")));
+        frames.detach();
+        frames.attach(recovery);
+        check(!frames.hasExternal() && !frames.select(1,output::add));
+        check(!frames.deliverOutput(fold,"old desktop",1,true,stale));
 
         DisplaySession.PanelRestart<Object> resize = new DisplaySession.PanelRestart<>();
         check(!resize.arm(stock, 1229,2184,1440,2560));
@@ -80,6 +98,21 @@ public final class LabUpgradeTest {
                 check(!reset.stopAfterExit() && !env.containsKey("POCKETNT_LAB_BOOT_PANEL") && reset.width == 1440 && reset.height == 2560);
                 check(!reset.guestNavigation() && !reset.nativeViewport && !env.containsKey("POCKETNT_LAB_NATIVE_VIEWPORT"));
             }
+        }
+        DisplaySession continuum = new DisplaySession(true,false,false,true,1968,2184,true);
+        continuum.configure(env);
+        check(continuum.continuum && continuum.stopAfterExit() && continuum.width == 1440 && continuum.height == 2560);
+        check("1".equals(env.get("POCKETNT_CONTINUUM_FRAME")) && env.containsKey("POCKETNT_DISPLAY_PROBE"));
+        check(!continuum.nativeViewport && !continuum.viewport && !continuum.armViewport(100) && !continuum.guestNavigation());
+        for (DisplaySession rejected : new DisplaySession[]{
+                new DisplaySession(true,false,false,true,1080,2520,true),
+                new DisplaySession(true,true,false,true,1968,2184,true),
+                new DisplaySession(true,false,false,false,1968,2184,true),
+                new DisplaySession(false,false,false,true,1968,2184,true),
+                new DisplaySession(true,false,true,true,1968,2184,true),
+                new DisplaySession(true,false,false,true)}) {
+            rejected.configure(env);
+            check(!rejected.continuum && !env.containsKey("POCKETNT_CONTINUUM_FRAME"));
         }
         DisplaySession allowed = new DisplaySession(false, true, false, true);
         check(allowed.samples && allowed.canArm());

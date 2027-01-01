@@ -44,7 +44,13 @@ static std::u16string monitor_names() {
         names += win32k::kExternalMonitorInterface + std::u16string(1, u'\0');
     return names;
 }
-static std::u16string hid_names() { return win32k::has_touch_screen() ? win32k::kTouchInterface + std::u16string(1, u'\0') : u""; }
+static std::u16string hid_names() {
+    if (!win32k::has_touch_screen()) return u"";
+    std::u16string names = win32k::kTouchInterface + std::u16string(1, u'\0');
+    if (win32k::current_display_topology().count == 2)
+        names += win32k::kExternalTouchInterface + std::u16string(1, u'\0');
+    return names;
+}
 static std::u16string ril_names() { return u"\\\\?\\PntRil" + std::u16string(1, u'\0'); }
 static std::u16string volume_names() {
     std::u16string names;
