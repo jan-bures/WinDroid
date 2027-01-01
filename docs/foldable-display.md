@@ -1919,3 +1919,53 @@ The original stock and cover profiles keep their original scale/size.
 Host tests verify 250%, cache separation and cover/stock invariance.
 Actual shell chrome, keyboard height, quick-action columns, Start and app
 layout still need visual and touch validation on the guest.
+
+### Lab 59 measured result
+
+The signed in-place update booted stock Start and retained installed drive
+v0.7.6. Native inner Start and all tested applications filled 1968x2184.
+DWM and Start read the trial UIX density 250, and the actual monitor DPI
+query reported 250/250 across observed process roles. Twelve small columns
+remain available, with the original pins on the left side. Compared with
+Lab58 at the same screenshot scale, the navigation bar shrank from 48 to
+30 pixels; the actual text keyboard is shorter, leaving considerably more
+editor space. All Apps rows and app toolbar/text are denser. Notes+ typed
+and erased one e, Back dismissed the keyboard, long Back showed the real
+recent-app card, and Start returned to the grid. The top-edge Action Center
+still uses five columns: expanded 14 controls, rows of four, five and five.
+This indicates a separate count/layout limit despite the real density change.
+The next candidate should aim for seven columns while retaining existing
+controls and correct touch actions; no synthetic overlay is acceptable.
+
+The native cover boot retained effective 300%, six small tile columns and
+four quick actions at 1080x2520. Stock recovery rendered 1440x2560 with
+400% panel queries, six columns, and all three temporary UIX preferences
+absent in DWM and Start. The app retained the same installed image.
+
+### Lab 60 Quick Actions layout candidate
+
+The original ShellChrome count setter publishes two DWORDs to the
+Quick Actions and legacy QuickSettingElements keys. They are outputs,
+not configuration inputs; QuickActionsDataModel reads the slot count and
+falls back to four if absent. Its native provider uses observable vectors.
+The original width selector returns either 4 or 5, and the count setter
+checks the maximum and rejects negative values. The native layout names
+are in the shared compiled UIX data table; the count is passed through a
+UIX method rather than a fixed Android overlay. The nearby collection
+update uses a runtime size and bounds checks. No independent proof of
+seven-slot rendering or model behavior has been obtained.
+
+The candidate is a reversible, exact-build local ShellChrome transform
+only for the verified native 1968x2184 trial: update the width formula to
+seven actions plus eight gaps, the wide return count to seven, and the
+upper-bound validation to seven while retaining the original validation.
+No code signature, access, resource verification or licensing check is
+changed. The normal guest loader remains responsible for loading the
+file. Both local trial files have separately verified digests/backups and
+independent recovery attempts; unknown images are refused. No Windows
+binaries or protected UIX resources are included in source or build artifacts.
+The two generated count outputs and matching user pin-list operations are
+journaled only for that explicit session so the phone layout returns.
+Numerical quicksetting/quickstore samples report only the two known count
+values, not any personal pin identities. Real expanded/collapsed layout,
+all actions, correct native input and normal/cover recovery must be tested.

@@ -398,6 +398,10 @@ void journal(u32 op, const RegNode& n, const std::u16string& name, u32 type, con
           boot_panel::uix_preference(path, name)) ||
          (boot_panel::tablet_start(g_config.build, g_config.screen_w, g_config.screen_h) &&
           boot_panel::tile_preference(path,name)))) op |= kVolatile;
+    if (boot_panel::quick_actions(g_config.build,g_config.screen_w,g_config.screen_h) &&
+        (((op==kSetValue || op==kDeleteValue) && boot_panel::quick_count_preference(path,name)) ||
+         ((op==kSetValue || op==kDeleteValue || op==kCreateKey || op==kDeleteKey) && boot_panel::quick_pin_path(path))))
+        op |= kVolatile;
     std::vector<u8> rec;
     auto put32 = [&](u32 v) { rec.insert(rec.end(), reinterpret_cast<u8*>(&v), reinterpret_cast<u8*>(&v) + 4); };
     auto putstr = [&](const std::u16string& s) {

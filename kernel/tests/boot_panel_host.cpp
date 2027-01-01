@@ -192,5 +192,34 @@ int main() {
             assert(actual==(std::vector<u32>{current&&!restart?12u:6u,77u}));
         }
     }
-    std::puts("Trial cache, native UIX and wide Start grid remain session-only; unrelated values survive.");
+    // Count outputs and per-user pin changes belong to the unfolded trial,
+    // not the saved phone arrangement. Test each exact key independently.
+    for (const auto& fixture : std::initializer_list<std::pair<std::u16string_view,std::u16string_view>>{
+          {boot_panel::quick_shell_key,boot_panel::quick_shell_name},
+          {boot_panel::quick_settings_key,boot_panel::quick_settings_name},
+          {u"\\REGISTRY\\USER\\S-1-5-21-1\\Control Panel\\Quick Actions\\Pinned",u"0"}}) {
+        journal.clear();
+        auto count_record=[&](std::u16string_view key,std::u16string_view name,u32 value,bool trial) {
+            const bool temp=trial && (boot_panel::quick_count_preference(key,name) || boot_panel::quick_pin_path(key));
+            put(regjournal::kSetValue | (temp ? unsigned(regjournal::kVolatile) : 0u));
+            put(4); text(key); text(name); put(4); put(value);
+        };
+        count_record(fixture.first,fixture.second,5,false);
+        const auto start=journal.size();
+        count_record(fixture.first,fixture.second,7,true);
+        for(bool restart:{false,true}) {
+            index::Input input{journal.data(),journal.size(),1,restart?journal.size():start,0,{},{}};
+            const auto built=index::make(input);
+            auto get=[&](auto& out,u32 at) { assert(at+sizeof out<=built.file.size()); std::memcpy(&out,built.file.data()+at,sizeof out); };
+            index::Header header{}; get(header,0);
+            for(bool current:{false,true}) {
+                index::Key key{}; get(key,current?header.of_session.root:header.lasting.root);
+                while(key.kid_count) { assert(key.kid_count==1); get(key,key.kids); }
+                assert(key.value_count==1);
+                index::Value value{}; get(value,key.values); u32 n; get(n,value.data+4);
+                assert(value.type==4 && n==(current&&!restart?7u:5u));
+            }
+        }
+    }
+    std::puts("Trial cache, native UIX, wide grid and quick actions remain session-only; unrelated values survive.");
 }

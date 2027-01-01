@@ -29,6 +29,14 @@ int main() {
     assert(boot_panel::tile_preference(boot_panel::tile_key,u"TILECOLUMNSIZE"));
     assert(!boot_panel::tile_preference(boot_panel::uix_key,u"TileColumnSize"));
     assert(!boot_panel::tile_preference(boot_panel::tile_key,u"TileColumnSize2"));
+    assert(boot_panel::quick_count_preference(boot_panel::quick_shell_key,u"PINNEDQUICKACTIONSLOTCOUNT")==1);
+    assert(boot_panel::quick_count_preference(boot_panel::quick_settings_key,u"AllowedQuickSettingsElements")==2);
+    assert(!boot_panel::quick_count_preference(boot_panel::quick_settings_key,u"PinnedQuickActionSlotCount"));
+    assert(boot_panel::quick_pin_path(u"\\REGISTRY\\USER\\S-1-5-21-1\\Control Panel\\Quick Actions\\Pinned"));
+    assert(boot_panel::quick_pin_path(u"\\REGISTRY\\USER\\.DEFAULT\\Control Panel\\Quick Actions\\Control Center\\Unpinned\\1"));
+    assert(!boot_panel::quick_pin_path(u"\\REGISTRY\\USER\\S-1-5-21-1\\Control Panel\\Quick Actions\\PinnedElsewhere"));
+    assert(!boot_panel::quick_pin_path(u"\\REGISTRY\\MACHINE\\Control Panel\\Quick Actions\\Pinned"));
+    assert(!boot_panel::quick_pin_path(u"\\REGISTRY\\USER\\S-1-5-21-1\\Control Panel\\Quick Actions\\Other"));
     assert(!boot_panel::uix_preference(key,u"ResolutionOverrideWidth"));
     assert(!boot_panel::uix_preference(u"\\REGISTRY\\USER\\Software\\Microsoft\\UIX",u"ResolutionOverrideWidth"));
     assert(!boot_panel::temporary(u"\\Software\\Microsoft\\Shell\\LogicalResolution2",u"Width"));

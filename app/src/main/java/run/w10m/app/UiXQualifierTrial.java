@@ -25,23 +25,45 @@ final class UiXQualifierTrial {
         0x91068101, 0x91052101,
         "7ade01c2e6f15fbb28b0a069ef5a755d6e9654d7ddbeb628347cc4c565793992",
         "930d41c6854d426d39d5f31e3054a4303e8439b6290bdbb8f7355e360d1610ae");
+    // Native Quick Actions layout candidate for the explicit unfolded boot.
+    // Change the selector's seven-item width calculation and its upper bound
+    // together; the original negative/out-of-range validation stays intact.
+    private static final Spec QUICK_ACTIONS_15254 = new Spec(3608576,
+        new int[][] {{0xa6114, 0x528000b6, 0x528000f6},
+                     {0xa618c, 0x1e229010, 0x1e239010},
+                     {0xa6194, 0x1e231011, 0x1e241011},
+                     {0xa66ec, 0x7100143f, 0x71001c3f}},
+        "5050a11b3c66b2acd9664175b3e871fb57bc1406196f951acbf734f1e4ad97dd",
+        "ae329ac70b3e5d2237a7acf1a46e117c5c58670578fd9fd10a8fd3e779957060");
     static final class Spec {
-        final int length, offset, before, after;
+        final int length;
+        private final int[][] words;
         final String originalHash, patchedHash;
         Spec(int length, int offset, int before, int after, String originalHash, String patchedHash) {
-            if (length < 4 || offset < 0 || offset > length - 4 || before == after)
-                throw new IllegalArgumentException("Invalid display trial specification");
-            this.length=length; this.offset=offset; this.before=before; this.after=after;
+            this(length,new int[][] {{offset,before,after}},originalHash,patchedHash);
+        }
+        Spec(int length, int[][] words, String originalHash, String patchedHash) {
+            if(length<4 || words.length==0) throw new IllegalArgumentException("Invalid display trial specification");
+            this.words=new int[words.length][];
+            for(int i=0;i<words.length;i++) {
+                int[] w=words[i];
+                if(w.length!=3 || w[0]<0 || w[0]>length-4 || w[1]==w[2])
+                    throw new IllegalArgumentException("Invalid display trial word");
+                for(int j=0;j<i;j++) if(Math.abs(w[0]-this.words[j][0])<4)
+                    throw new IllegalArgumentException("Overlapping display trial words");
+                this.words[i]=w.clone();
+            }
+            this.length=length;
             this.originalHash=originalHash; this.patchedHash=patchedHash;
         }
     }
 
-    private static Path image(File drive) throws IOException {
+    private static Path image(File drive, String filename) throws IOException {
         Path base=drive.toPath().toRealPath();
         Path system=base.resolve("Windows").resolve("System32");
         if (!Files.isDirectory(system, LinkOption.NOFOLLOW_LINKS) ||
             !system.toRealPath().equals(system)) throw new IOException("Unexpected UIX system directory");
-        Path target=system.resolve("uixmobile.dll");
+        Path target=system.resolve(filename);
         if (Files.exists(target, LinkOption.NOFOLLOW_LINKS) &&
             (!Files.isRegularFile(target, LinkOption.NOFOLLOW_LINKS) || !target.toRealPath().equals(target)))
             throw new IOException("Unexpected UIX image path");
@@ -52,14 +74,20 @@ final class UiXQualifierTrial {
         void copy(Path source, Path destination) throws IOException;
     }
     static boolean prepare(File drive, File privateFiles, boolean nativeTrial, PermissionCopy permissions) throws IOException {
-        Path backup=privateFiles.toPath().resolve("uix-qualifier-trial.original");
+        return prepareImage(drive,privateFiles,"uixmobile.dll","uix-qualifier-trial.original",UIX_15254,nativeTrial,permissions);
+    }
+    static boolean prepareQuickActions(File drive, File privateFiles, boolean apply, PermissionCopy permissions) throws IOException {
+        return prepareImage(drive,privateFiles,"shellchrome.dll","quick-actions-trial.original",QUICK_ACTIONS_15254,apply,permissions);
+    }
+    private static boolean prepareImage(File drive, File privateFiles, String filename, String backupName, Spec spec, boolean nativeTrial, PermissionCopy permissions) throws IOException {
+        Path backup=privateFiles.toPath().resolve(backupName);
         // An ordinary start may use another Windows image. Never touch that
         // image unless a saved trial requires recovery to be resolved.
         Path base=drive.toPath();
         if (!Files.isDirectory(base.resolve("Windows").resolve("System32")) &&
             !Files.exists(backup, LinkOption.NOFOLLOW_LINKS) && !nativeTrial) return false;
         try {
-            return stage(image(drive), backup, UIX_15254, nativeTrial, permissions);
+            return stage(image(drive,filename), backup, spec, nativeTrial, permissions);
         } catch (SecurityException denied) {
             throw new IOException("Android declined local UIX trial file operation", denied);
         }
@@ -84,11 +112,12 @@ final class UiXQualifierTrial {
     static byte[] transform(byte[] input, Spec spec, boolean apply) throws IOException {
         String source=apply?spec.originalHash:spec.patchedHash;
         String target=apply?spec.patchedHash:spec.originalHash;
-        int from=apply?spec.before:spec.after, to=apply?spec.after:spec.before;
-        if(input.length!=spec.length || !digest(input).equals(source) || word(input,spec.offset)!=from)
+        if(input.length!=spec.length || !digest(input).equals(source))
             throw new IOException("Unrecognized UIX image; display trial not applied");
+        for(int[] w:spec.words) if(word(input,w[0])!=(apply?w[1]:w[2]))
+            throw new IOException("Unrecognized display trial word");
         byte[] output=Arrays.copyOf(input,input.length);
-        put(output,spec.offset,to);
+        for(int[] w:spec.words) put(output,w[0],apply?w[2]:w[1]);
         if(!digest(output).equals(target)) throw new IOException("UIX display trial digest mismatch");
         return output;
     }

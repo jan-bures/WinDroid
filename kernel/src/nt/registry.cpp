@@ -462,6 +462,12 @@ NTSYS(NtQueryValueKey) {
                 std::memcpy(&actual,v->data.data(),sizeof actual);
             PN_DISPLAY_SAMPLE(24, "tilesetting %u %u %u %u",role,actual,unsigned(v!=nullptr),v?v->type:0u);
         }
+        if (const auto pref=boot_panel::quick_count_preference(k->name,name)) {
+            unsigned actual=0;
+            if(v && v->type==reg::REG_DWORD && v->data.size()==4) std::memcpy(&actual,v->data.data(),4);
+            if(actual>32) actual=0;
+            PN_DISPLAY_SAMPLE(24, "quicksetting %u %u %u %u",pref,actual,role,unsigned(v!=nullptr));
+        }
         if (auto pref = scale_preference(k->name, name)) {
             PN_DISPLAY_SAMPLE(24, "lookup %u %d", pref, int(v != nullptr));
             if ((pref == 4 || pref == 5) && boot_panel::temporary(k->name, name)) {
@@ -552,6 +558,12 @@ NTSYS(NtSetValueKey) {
     s = change(*k, "set values in", [&] { return reg_set_value(*k->node, name, c.arg32(3), gp<u8>(c.arg(4)), size); });
     if (nt_success(s)) value_was_set(*k->node, name, c.arg32(3), gp<u8>(c.arg(4)), size);
     if (display_probe_enabled()) {
+        if (const auto pref=boot_panel::quick_count_preference(k->name,name)) {
+            unsigned actual=0;
+            if(c.arg32(3)==reg::REG_DWORD && size==4) std::memcpy(&actual,gp<u8>(c.arg(4)),4);
+            if(actual>32) actual=0;
+            PN_DISPLAY_SAMPLE(24, "quickstore %u %u %u %u",pref,actual,display_role(process().image_path),static_cast<unsigned>(s));
+        }
         if (auto pref = scale_preference(k->name, name))
             PN_DISPLAY_SAMPLE(12, "store %u %u", pref, static_cast<unsigned>(s));
     }

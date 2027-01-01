@@ -463,14 +463,27 @@ class Windows(private val context: Context) {
     // Android restricts Files.getFileStore on app-private paths. Preserve
     // the existing file's permission bits using Android's supported own-file
     // operations, without changing permissions outside this local trial.
-    private fun prepareUixTrial(nativeTrial: Boolean): Boolean =
-        UiXQualifierTrial.prepare(drive, context.filesDir, nativeTrial) { source, destination ->
+    private fun prepareUixTrial(nativeTrial: Boolean, tabletQuickActions: Boolean = false): Int {
+        val permissions = UiXQualifierTrial.PermissionCopy { source, destination ->
             try {
                 Os.chmod(destination.toString(), Os.stat(source.toString()).st_mode and 0x1ff)
             } catch (e: android.system.ErrnoException) {
                 throw IOException("Could not preserve local UIX file mode", e)
             }
         }
+        // Restore both independent exact-image trials before a normal boot,
+        // even if recovery of the other file fails. Keep any retained backup.
+        if (!nativeTrial) {
+            val quick = runCatching { UiXQualifierTrial.prepareQuickActions(drive, context.filesDir, false, permissions) }
+            val qualifier = runCatching { UiXQualifierTrial.prepare(drive, context.filesDir, false, permissions) }
+            quick.getOrThrow(); qualifier.getOrThrow()
+            return 0
+        }
+        UiXQualifierTrial.prepareQuickActions(drive, context.filesDir, false, permissions)
+        val qualifier = UiXQualifierTrial.prepare(drive, context.filesDir, true, permissions)
+        val quick = tabletQuickActions && qualifier && UiXQualifierTrial.prepareQuickActions(drive, context.filesDir, true, permissions)
+        return (if (qualifier) 1 else 0) or (if (quick) 2 else 0)
+    }
 
     /** Boots the phone. The kernel serves its screen on the abstract socket `socket`; see [Link]. */
     fun startKernel(socket: String, width: Int, height: Int, display: DisplaySession): Process {
@@ -479,7 +492,7 @@ class Windows(private val context: Context) {
         // preceding kernel has stopped. Always restore an interrupted
         // trial before a normal boot. No guest loader checks are changed.
         val qualifierTrial = try {
-            prepareUixTrial(display.nativeViewport)
+            prepareUixTrial(display.nativeViewport, width == 1968 && height == 2184)
         } catch (e: IOException) {
             runCatching { prepareUixTrial(false) }
                 .onFailure { Log.w(Session.TAG, "UIX trial restoration deferred to next boot", it) }
@@ -494,7 +507,8 @@ class Windows(private val context: Context) {
             "--root", drive.path, "--log", kernelLog.path, "-v", "--no-console", "--session", socket, "--boot",
         ).directory(context.filesDir).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.appendTo(kernelLog)).apply {
             display.configure(environment())
-            if (qualifierTrial) environment()["POCKETNT_UIX_QUALIFIER_TRIAL"] = "1"
+            if ((qualifierTrial and 1) != 0) environment()["POCKETNT_UIX_QUALIFIER_TRIAL"] = "1"
+            if ((qualifierTrial and 2) != 0) environment()["POCKETNT_QUICK_ACTION_TRIAL"] = "1"
             environment()["TMPDIR"] = context.cacheDir.path
             environment()["POCKETNT_SCREEN_SIZE"] = "${width}x$height"
             // Android's native ARM64 emulator has been observed to terminate in HVF on a guest

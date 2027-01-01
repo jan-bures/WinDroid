@@ -57,6 +57,36 @@ inline bool tablet_start(unsigned build,int w,int h) {
     return w == 1968 && h == 2184 && uix_native(build,w,h);
 }
 inline constexpr unsigned tablet_columns = 12;
+// The separately verified local ShellChrome layout trial preserves both
+// published count values and user pin lists during an explicit inner boot.
+inline bool quick_actions(unsigned build,int w,int h) {
+    const char* prepared=std::getenv("POCKETNT_QUICK_ACTION_TRIAL");
+    return prepared && std::string_view(prepared)=="1" && tablet_start(build,w,h);
+}
+inline constexpr char16_t quick_shell_key[] = u"\\REGISTRY\\MACHINE\\Software\\Microsoft\\Shell\\ActionCenter\\Quick Actions";
+inline constexpr char16_t quick_shell_name[] = u"PinnedQuickActionSlotCount";
+inline constexpr char16_t quick_settings_key[] = u"\\REGISTRY\\MACHINE\\Software\\Microsoft\\Settings\\QuickSettingElements\\Pinned";
+inline constexpr char16_t quick_settings_name[] = u"AllowedQuickSettingsElements";
+inline unsigned quick_count_preference(std::u16string_view key,std::u16string_view name) {
+    if(same_name(key,quick_shell_key) && same_name(name,quick_shell_name)) return 1;
+    if(same_name(key,quick_settings_key) && same_name(name,quick_settings_name)) return 2;
+    return 0;
+}
+inline bool quick_pin_path(std::u16string_view key) {
+    constexpr std::u16string_view root=u"\\REGISTRY\\USER\\";
+    if(key.size()<=root.size() || !same_name(key.substr(0,root.size()),root)) return false;
+    key.remove_prefix(root.size());
+    const auto slash=key.find(u'\\');
+    if(slash==std::u16string_view::npos) return false;
+    const auto sid=key.substr(0,slash);
+    if(!same_name(sid,u".DEFAULT") && (sid.size()<5 || !same_name(sid.substr(0,4),u"S-1-"))) return false;
+    key.remove_prefix(slash+1);
+    for(std::u16string_view prefix:{u"Control Panel\\Quick Actions\\Pinned",u"Control Panel\\Quick Actions\\Control Center\\Unpinned"}) {
+        if(key.size()>=prefix.size() && same_name(key.substr(0,prefix.size()),prefix) &&
+            (key.size()==prefix.size() || key[prefix.size()]==u'\\')) return true;
+    }
+    return false;
+}
 inline constexpr char16_t selector[] = u"\\REGISTRY\\MACHINE\\Software\\Microsoft\\Shell\\LogicalResolution";
 
 inline bool stock(unsigned type, const unsigned char* bytes, size_t count, unsigned expected) {

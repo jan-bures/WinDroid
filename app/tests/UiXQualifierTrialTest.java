@@ -24,12 +24,21 @@ public final class UiXQualifierTrialTest {
         check(Arrays.equals(changed,UiXQualifierTrial.transform(source,spec,true)));
         check(Arrays.equals(source,UiXQualifierTrial.transform(changed,spec,false)));
         check(source[12]==1);
+        byte[] multi=changed.clone(); multi[24]=9;
+        UiXQualifierTrial.Spec pair=new UiXQualifierTrial.Spec(32,new int[][] {{12,0x04030201,0x08070605},{24,0,9}},
+            UiXQualifierTrial.digest(source),UiXQualifierTrial.digest(multi));
+        check(Arrays.equals(multi,UiXQualifierTrial.transform(source,pair,true)));
+        check(Arrays.equals(source,UiXQualifierTrial.transform(multi,pair,false)));
         byte[] unknown=source.clone(); unknown[0]=1;
         refused(()->UiXQualifierTrial.transform(unknown,spec,true));
         Path dir=Files.createTempDirectory("uix-display-test");
         Path target=dir.resolve("fixture.dll"), backup=dir.resolve("fixture.original");
         try {
             Files.write(target,source);
+            check(UiXQualifierTrial.stage(target,backup,pair,true));
+            check(Arrays.equals(Files.readAllBytes(target),multi));
+            check(!UiXQualifierTrial.stage(target,backup,pair,false));
+            check(Arrays.equals(Files.readAllBytes(target),source));
             check(UiXQualifierTrial.stage(target,backup,spec,true));
             check(Arrays.equals(Files.readAllBytes(target),changed));
             check(Arrays.equals(Files.readAllBytes(backup),source));
