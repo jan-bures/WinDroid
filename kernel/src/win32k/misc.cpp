@@ -717,6 +717,7 @@ NTSYS(NtUserEnumDisplayMonitors) {
             if (nt_success(user_callback(c, kClientMonitorEnumProc, &in, sizeof in, &out)) && out.size() >= 4)
                 std::memcpy(&next, out.data(), 4);
             more = next;
+            if (count == 2) PN_DISPLAY_SAMPLE(16, "extcallback %u %u %u %u", i, count, unsigned(more != 0), unsigned(out.size() >= 4));
         } else more = guest_call(c, c.arg(2), {monitor, c.arg(0), r.p, c.arg(3)});
         if (!more) return 0;
     }

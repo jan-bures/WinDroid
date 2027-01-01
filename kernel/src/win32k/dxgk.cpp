@@ -318,8 +318,27 @@ NTSYS(NtUserGetDisplayConfigBufferSizes) {
 NTSYS(NtUserQueryDisplayConfig) {
     const u32 flags = c.arg32(0), luid = display_luid();
     const u64 paths = c.arg(2), modes = c.arg(4), topology = c.arg(5);
-    if (!windows_mobile()) return st::NOT_SUPPORTED;
-    if (!valid_query(flags) || !c.arg(1) || !paths || !c.arg(3) || !modes || !topology != !(flags & 4)) return st::INVALID_PARAMETER;
+    // Only the opt-in external experiment is sampled. Record bounded counts,
+    // never addresses or caller-owned bytes beyond the two count fields.
+    const bool diagnostic = display_probe_enabled() && display().external.facilities.prepared();
+    const auto count_at = [&](u64 at) -> u32 {
+        return at && AddressSpace::get().readable(at, 4) ? *gp<u32>(at) : 0xffffffffu;
+    };
+    const u32 path_cap = diagnostic ? count_at(c.arg(1)) : 0;
+    const u32 mode_cap = diagnostic ? count_at(c.arg(3)) : 0;
+    const u32 presence = (c.arg(1) ? 1u : 0u) | (paths ? 2u : 0u) |
+                         (c.arg(3) ? 4u : 0u) | (modes ? 8u : 0u) | (topology ? 16u : 0u);
+    if (diagnostic) PN_DISPLAY_SAMPLE(24, "extcall %u %u %u %u", flags, path_cap, mode_cap, presence);
+    const auto reject = [&](u32 reason, NTSTATUS status) {
+        if (diagnostic) PN_DISPLAY_SAMPLE(24, "extreject %u %u %u %u", reason, flags, path_cap, mode_cap);
+        return status;
+    };
+    if (!windows_mobile()) return reject(1, st::NOT_SUPPORTED);
+    if (!valid_query(flags) || !c.arg(1) || !paths || !c.arg(3) || !modes || !topology != !(flags & 4))
+        return reject(2, st::INVALID_PARAMETER);
+    if (diagnostic && (!AddressSpace::get().readable(c.arg(1), 4) || !AddressSpace::get().readable(c.arg(3), 4) ||
+                       !AddressSpace::get().writable(c.arg(1), 4) || !AddressSpace::get().writable(c.arg(3), 4) ||
+                       (topology && !AddressSpace::get().writable(topology, 4)))) return reject(3, st::ACCESS_VIOLATION);
     // Capture one coherent internal topology. A second mode must not be
     // exposed before its own scanout, monitor and device backing exist.
     UserGuard guard;
@@ -328,11 +347,11 @@ NTSYS(NtUserQueryDisplayConfig) {
     const bool fits = *gp<u32>(c.arg(1)) >= config.count && *gp<u32>(c.arg(3)) >= config.mode_count();
     *gp<u32>(c.arg(1)) = config.count;
     *gp<u32>(c.arg(3)) = config.mode_count();
-    if (!fits) return st::BUFFER_TOO_SMALL;
+    if (!fits) return reject(4, st::BUFFER_TOO_SMALL);
     if (config.count == 2) {
         PN_DISPLAY_SAMPLE(12, "extpaths %u %u %u %u", 1u, flags, config.count, config.mode_count());
         if (!AddressSpace::get().writable(paths, config.count * 0x48) ||
-            !AddressSpace::get().writable(modes, config.mode_count() * 0x40)) return st::ACCESS_VIOLATION;
+            !AddressSpace::get().writable(modes, config.mode_count() * 0x40)) return reject(5, st::ACCESS_VIOLATION);
     }
     for (unsigned i = 0; i < config.count; ++i) {
         const auto path = config.path(i, luid, kLuidHigh);
