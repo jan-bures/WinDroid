@@ -88,6 +88,14 @@ int main() {
     assert(!pn::chrome_module(u"C:\\PRIVATE\\SYSTEM32\\FINGERKB.DLL"));
     assert(!pn::chrome_module(u"C:\\WINDOWS\\SYSTEM32\\FAKE_FINGERKB.DLL"));
     assert(!pn::chrome_module(u"C:\\WINDOWS\\SYSTEM32\\SUB\\FINGERKB.DLL"));
+    assert(pn::docking_module(u"C:\\Programs\\WindowsApps\\Package\\DockingControllerHost.exe") == 1);
+    assert(pn::docking_module(u"C:\\Windows\\DockingController\\DOCKINGCONTROLLER.EXE") == 2);
+    assert(pn::docking_module(u"C:\\Windows\\DockingController\\DockingController.dll") == 3);
+    assert(pn::docking_module(u"\\SYSTEMROOT\\System32\\MobileProjectionManager.dll") == 4);
+    assert(pn::docking_module(u"C:\\Windows\\SysArm32\\Docking.VirtualInput.dll") == 5);
+    assert(!pn::docking_module(u"C:\\Other\\fake_DockingControllerHost.exe"));
+    assert(!pn::docking_module(u"C:\\Other\\DockingController.dll.bak"));
+    assert(!pn::docking_module(u"C:\\Other\\DockingControllerHost.exe\\other"));
     assert(!bootstrap_cap(true, 1, 2, 0, false, 8, uix));
     assert(!bootstrap_cap(true, 1, 1, 1, false, 8, uix));
     assert(!bootstrap_cap(true, 1, 1, 0, true, 8, uix));

@@ -2418,3 +2418,37 @@ verifier reported 47 pre-existing speech paths under TTS vs tts. Each
 case-only match had identical SHA-256, with no missing or differing bytes.
 An independent fresh full unpack completed in 39.9 seconds on the Surface
 with two threads and all 8,999 files verified using the unchanged verifier.
+
+### Full-image clean-install dock control (Jan 1)
+
+Lab75 boots the verified full image both as an in-place upgrade and as an
+independent clean installation. The latter completed normal first-time
+setup and inbox app installation without a personal account. A 3 GiB Android
+VM ran out of memory while loading the app list after setup; increasing the
+isolated VM to 4 GiB within the host guard allowed normal boot, app enumeration
+and the matched one-time monitor-only trial. The native app list has no
+visible Continuum entry in the C section; that does not establish whether
+its hidden host is registered or activated.
+
+Before attachment, the normal Calculator Plus projection check reported no.
+Windows acknowledged the independent 1280 x 720 display arrival, associated
+it with terminal 0, and enumerated two paths and four modes. The last visible
+projection sample was P19:no. The 8-second and 100-second phone captures
+and a subsequent ordinary menu input were byte-identical. There was no new
+terminal creation/switch, external graphics allocation, independent present
+or desktop frame. Explicit stock boot recovered the original Start screen.
+The original and upgraded test images remain unchanged. The clean-install
+control rules out merely skipped first-time setup as a sufficient explanation;
+it does not prove which native docking package or activation interface is absent.
+
+The next diagnostic build observes only allowlisted docking component names
+as numeric candidates: 1 DockingControllerHost.exe, 2 DockingController.exe,
+3 DockingController.dll, 4 MobileProjectionManager.dll, 5 Docking.VirtualInput.dll.
+dockmodule records module ID, stage (1 actual file-open result, 2 actual
+local image-map result), and the unchanged status. dockspawn records
+executable candidate ID, stage (1 image-open result, 2 successful process
+creation), status and child host PID (zero before a child exists). A basename
+match is not authenticity or activation proof. Parent and child PIDs permit
+correlation with ordinary numeric display events. No raw file paths, arguments,
+registry data, policy changes, registration forcing or access-check changes.
+The host classifier and Java bounded report validation tests passed locally.

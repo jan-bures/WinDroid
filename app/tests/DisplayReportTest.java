@@ -43,6 +43,13 @@ public class DisplayReportTest {
         external += prefix + "extorigin 0 13 4 4104\n" + prefix + "extfault 2 3221226356 13 4 4104\n";
         external += host + "extattach 0 127 2 1\n" + prefix + "extarrival 1 3 1 3\n";
         external += host + "extnotify 3 1440 2560 2\n" + prefix + "extterminal 1 3 1 1\n" + prefix + "extgfx 0 1 1968 2184\n" + prefix + "extgfxresult 1 1 0 0\n" + prefix + "extowner 0 2 3 2\n";
+        String docking = host + "dockmodule 4 2 0\n" + host + "dockspawn 1 1 0 0\n" + host + "dockspawn 1 2 0 123\n";
+        String dockingReport = DisplayReport.samples(docking);
+        if (!dockingReport.contains("dockmodule 4 2 0") || !dockingReport.contains("dockspawn 1 1 0 0") || !dockingReport.contains("dockspawn 1 2 0 123")) throw new AssertionError(dockingReport);
+        for (String invalid : new String[]{host + "dockmodule 6 1 0", host + "dockmodule 1 3 0", host + "dockmodule 1 1 -1",
+                host + "dockmodule 4 2 0 private", host + "dockspawn 3 1 0 0", host + "dockspawn 1 1 0 1",
+                host + "dockspawn 1 2 1 123", host + "dockspawn 1 2 0 0", host + "dockspawn 1 2 0 4294967296"})
+            if (!DisplayReport.samples(invalid + "\n").isEmpty()) throw new AssertionError(invalid);
         String diagnostic = prefix + "extpresententry 3 1 0 1\n" + prefix + "extmodeentry 1 1 0 1\n";
         String diagnosticReport = DisplayReport.samples(diagnostic);
         if (!diagnosticReport.contains("extpresententry 3 1 0 1") || !diagnosticReport.contains("extmodeentry 1 1 0 1"))

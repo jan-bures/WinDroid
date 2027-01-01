@@ -393,6 +393,8 @@ static NTSTATUS open_file(u64 handle_out, u32 access, u64 attrs, u64 iosb, u32 d
     s = open_path(path, is_console_path(upper), handle_out, access, attrs, iosb, disposition, options, share,
                   ea, ea_len, attributes);
     if (display_probe_enabled() && disposition == FILE_OPEN) {
+        if (const auto module = docking_module(upper))
+            PN_DISPLAY_SAMPLE(24, "dockmodule %u %u %u", module, 1u, static_cast<unsigned>(s));
         if (display_role(process().image_path) == 1) {
             const auto kb = keyboard_asset(upper);
             if (kb.directory) PN_DISPLAY_SAMPLE(24, "kbasset %u %u %u %u %u", kb.directory, kb.width, kb.height, 1u, static_cast<unsigned>(s));
@@ -1740,6 +1742,10 @@ static NTSTATUS map_view(u64 sh, u64 ph, u64 base_ptr, u64 zero_bits, u64 offset
         if (!is_self_process(ph)) return st::INVALID_HANDLE;
         s = place_view(sec, v);
         if (display_probe_enabled()) {
+            if (sec->image) {
+                if (const auto module = docking_module(sec->nt_path))
+                    PN_DISPLAY_SAMPLE(24, "dockmodule %u %u %u", module, 2u, static_cast<unsigned>(s));
+            }
             const auto role = display_role(process().image_path);
             if (role == 1 || role == 3) {
                 const auto path = upcase(sec->nt_path);

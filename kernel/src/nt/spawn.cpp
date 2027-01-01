@@ -15,6 +15,7 @@
 #include "../budget.hpp"
 #include "../console.hpp"
 #include "../deaths.hpp"
+#include "../display_probe.hpp"
 #include "../file.hpp"
 #include "../ke.hpp"
 #include "../log.hpp"
@@ -298,6 +299,9 @@ NTSYS(NtCreateUserProcess) {
     // The image must be one we can run.
     NTSTATUS s;
     auto sec = open_image_section(image_nt, s);
+    const auto dock = display_probe_enabled() ? docking_module(image_nt) : 0u;
+    if (dock == 1 || dock == 2)
+        PN_DISPLAY_SAMPLE(12, "dockspawn %u %u %u %u", dock, 1u, static_cast<unsigned>(sec ? st::SUCCESS : s), 0u);
     if (!sec) {
         set_create_state(ci, s == 0xC000012F || s == st::INVALID_IMAGE_FORMAT ? PsCreateFailExeFormat
                                                                                : PsCreateFailOnFileOpen);
@@ -448,6 +452,8 @@ NTSYS(NtCreateUserProcess) {
     }
     std::thread(reap, proc, th).detach();
     let_go(*proc);
+    if (dock == 1 || dock == 2)
+        PN_DISPLAY_SAMPLE(12, "dockspawn %u %u %u %u", dock, 2u, 0u, static_cast<unsigned>(proc->host_pid));
     PN_INFO("[process] started %s as child %d: %s", narrow(spec.image).c_str(), proc->host_pid, narrow(spec.cmdline).c_str());
     return st::SUCCESS;
 }

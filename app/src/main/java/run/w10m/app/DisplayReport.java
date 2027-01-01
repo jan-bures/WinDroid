@@ -81,8 +81,8 @@ final class DisplayReport {
                 switch (match.group(3)) {
                     case "harderror": case "setdevice": case "setconfig": case "manager": fields = 1; break;
                     case "assetgate": case "selector": case "watch": case "received": case "requery": fields = 2; break;
-                    case "externalinput": case "chromereg": case "chromemodule": case "devicequery": case "termination": case "shellmode": case "enumerate": case "modes": fields = 3; break;
-                    case "retained": case "resumed": case "retreat": case "choices": case "attach": case "devmode": fields = 4; break;
+                    case "dockmodule": case "externalinput": case "chromereg": case "chromemodule": case "devicequery": case "termination": case "shellmode": case "enumerate": case "modes": fields = 3; break;
+                    case "dockspawn": case "retained": case "resumed": case "retreat": case "choices": case "attach": case "devmode": fields = 4; break;
                     case "extnotify": case "extterminal": case "extpresententry": case "extmodeentry": case "extgfx": case "extgfxresult": case "extowner": case "extattach": case "extarrival": case "extorigin": case "extcall": case "extreject": case "extcallback": case "extpaths": case "extquery": case "extoutput": case "extenum": case "externalpresent": case "sourcealloc": case "sourcebind": case "sourceflip": case "quicksetting": case "quickstore": case "tilesetting": case "uixnative": case "uixsetting": case "shellcap": case "capcaller": case "layoutselector": case "uixcaps": case "assetstat": case "asset": case "uixasset": case "resource": case "invalidate": case "rebind": fields = 4; break;
                     case "tilegrid": case "assetsection": case "assetmap": case "assetopen": case "uixquery": case "kbasset": case "assetquery": case "viewport": case "candidate": case "other": case "release": case "opened": case "source":
                     case "path": case "choice": case "output": case "bindmiss": fields = 5; break;
@@ -104,6 +104,17 @@ final class DisplayReport {
                         long last = Long.parseLong(numbers[flip ? 1 : 3]);
                         if (first < 0 || first > 0xffffffffL || w < 1 || w > 3840 || h < 1 || h > 3840 ||
                                 last < 0 || (!match.group(3).equals("sourcebind") && last > 0xffffffffL)) continue;
+                    } catch (NumberFormatException invalid) { continue; }
+                }
+                if (match.group(3).equals("dockmodule") || match.group(3).equals("dockspawn")) {
+                    try {
+                        boolean spawn = match.group(3).equals("dockspawn");
+                        long module = Long.parseLong(numbers[0]), stage = Long.parseLong(numbers[1]), status = Long.parseLong(numbers[2]);
+                        if (module < 1 || module > (spawn ? 2 : 5) || stage < 1 || stage > 2 || status < 0 || status > 0xffffffffL) continue;
+                        if (spawn) {
+                            long child = Long.parseLong(numbers[3]);
+                            if (stage == 1 ? child != 0 : (child < 1 || child > 0xffffffffL || status != 0)) continue;
+                        }
                     } catch (NumberFormatException invalid) { continue; }
                 }
                 if (match.group(3).startsWith("ext") && !match.group(3).startsWith("external")) {
@@ -182,7 +193,7 @@ final class DisplayReport {
                         || event.equals("mark") || event.equals("copies") || event.equals("lookup")
                         || event.equals("store") || event.equals("setdevice") || event.equals("setconfig")
                         || event.equals("unknowninfo") || match.group(2).charAt(0) >= '4';
-                boolean bootstrap = event.startsWith("ext") || event.equals("sourcealloc") || event.equals("sourcebind") || event.equals("sourceflip") || event.equals("quicksetting") || event.equals("quickstore") || event.equals("tilegrid") || event.equals("tilesetting") || event.equals("shellmode") || event.equals("uixquery") || event.equals("uixcaps")
+                boolean bootstrap = event.startsWith("dock") || event.startsWith("ext") || event.equals("sourcealloc") || event.equals("sourcebind") || event.equals("sourceflip") || event.equals("quicksetting") || event.equals("quickstore") || event.equals("tilegrid") || event.equals("tilesetting") || event.equals("shellmode") || event.equals("uixquery") || event.equals("uixcaps")
                         || event.equals("uixnative") || event.equals("uixsetting") || event.equals("kbasset") || event.equals("assetquery") || event.equals("assetstat") || event.equals("asset")
                         || event.equals("uixasset") || event.equals("resource") || event.equals("harderror") || event.equals("layoutselector")
                         || event.equals("assetopen") || event.equals("assetgate") || event.equals("capcaller")

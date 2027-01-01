@@ -116,6 +116,26 @@ inline unsigned chrome_module(std::u16string_view path) {
     return 0;
 }
 
+// Fixed identities only, independently of install-directory casing. These are
+// candidate module basenames, not proof of authenticity or permission to load.
+// Never log the path, filename, arguments, or any related account data.
+inline unsigned docking_module(std::u16string_view path) {
+    const auto name = path.substr(path.find_last_of(u"\\/") + 1);
+    constexpr std::u16string_view names[] = {u"dockingcontrollerhost.exe", u"dockingcontroller.exe",
+        u"dockingcontroller.dll", u"mobileprojectionmanager.dll", u"docking.virtualinput.dll"};
+    for (unsigned i = 0; i < sizeof(names) / sizeof(names[0]); ++i) {
+        if (name.size() != names[i].size()) continue;
+        bool match = true;
+        for (size_t j = 0; j < name.size(); ++j) {
+            auto ch = name[j];
+            if (ch >= u'A' && ch <= u'Z') ch += 32;
+            if (ch != names[i][j]) { match = false; break; }
+        }
+        if (match) return i + 1;
+    }
+    return 0;
+}
+
 // Geometric coverage only: four column centers and eight representative rows
 // (including the top and bottom chrome). Never inspect or report pixel values.
 // A point is counted only if an actual clipped copy rectangle includes it;
