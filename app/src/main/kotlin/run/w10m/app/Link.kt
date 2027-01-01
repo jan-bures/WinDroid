@@ -213,7 +213,7 @@ class Link(private val name: String, private var width: Int, private var height:
             val (width, height, stride, start) = fields.take(4).map { it.toInt() }
             val generation = fields.getOrNull(4)?.toLong() ?: 0L
             if (width !in 1..3840 || height !in 1..3840 || stride != width * 4 || start != 4096 ||
-                (source == 1 && (!display.continuum || width != 1968 || height != 2184 || generation <= 0)))
+                (source == 1 && (!display.continuum || width != 1280 || height != 720 || generation <= 0)))
                 throw IOException("invalid output geometry")
             val all = FileInputStream(descriptor).channel.map(FileChannel.MapMode.READ_ONLY, 0, start + stride.toLong() * height)
             if (source == 1) {

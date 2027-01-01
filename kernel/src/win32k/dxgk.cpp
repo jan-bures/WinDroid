@@ -854,8 +854,18 @@ NTSYS(NtGdiDdDDIPresent) {
     auto src = p ? find(*gp<u32>(p + 0x14), Object::Allocation) : nullptr;
     u32 flags = p ? *gp<u32>(p + 0x58) : 0;
     PN_TRACE("    present to %llx, flags %x, interval %u, %u rects", p ? *gp<u64>(p + 8) : 0, flags, p ? *gp<u32>(p + 0x54) : 0, p ? *gp<u32>(p + 0x40) : 0);
-    if (ctx && windows_mobile() && *gp<u32>(p + 0x168)) return present_token(p, ctx);
-    if (!ctx || !src || !src->memory) return st::INVALID_PARAMETER;
+    const bool dock_probe = display_probe_enabled() && dcomp::window_manager() && display().external.facilities.ready();
+    const auto dock_present = [&](unsigned stage) {
+        if (!dock_probe) return;
+        // Independent quotas: regular token traffic cannot consume flip/rejection evidence.
+        static std::atomic<unsigned> remaining[5]{{8u},{8u},{8u},{8u},{8u}};
+        if (stage >= 1 && stage <= 5 && display_sample(remaining[stage - 1]))
+            logf("[panel] %lld %d %u extpresententry %u %u %u %u", display_probe_ms(), int(getpid()),
+                 display_role(process().image_path), stage, p ? *gp<u32>(p + 0x10) : 0xffffffffu,
+                 src ? src->source_id : 0xffffffffu, unsigned(ctx != nullptr));
+    };
+    if (ctx && windows_mobile() && *gp<u32>(p + 0x168)) { dock_present(1); return present_token(p, ctx); }
+    if (!ctx || !src || !src->memory) { dock_present(2); return st::INVALID_PARAMETER; }
     auto& a = src->what;
     // DXGI formats: B8G8R8A8, B8G8R8X8 and R8G8B8A8, each with their sRGB and typeless kin.
     bool bgra = (a.format >= 87 && a.format <= 88) || (a.format >= 90 && a.format <= 93), rgba = a.format >= 27 && a.format <= 29;
@@ -867,10 +877,12 @@ NTSYS(NtGdiDdDDIPresent) {
     PN_TRACE("    from %d,%d,%d,%d to %d,%d,%d,%d", from.left, from.top, from.right, from.bottom, to.left, to.top, to.right, to.bottom);
     const bool screen_flip = (flags & 4) && !*gp<u64>(p + 8) && !*gp<u32>(p + 0x168);
     const bool external = screen_flip && (*gp<u32>(p + 0x10) == 1 || src->source_id == 1);
-    if (external && (*gp<u32>(p + 0x10) != 1 || src->source_id != 1)) return st::INVALID_PARAMETER;
+    if (external && (*gp<u32>(p + 0x10) != 1 || src->source_id != 1)) { dock_present(3); return st::INVALID_PARAMETER; }
     const u64 submitted = external ? display().external.gate.ticket() : display().gate.ticket();
     const u64 binding = (external ? secondary_binding : primary_binding).serial.load(std::memory_order_acquire);
+    if (screen_flip) dock_present(4);
     wait_until_finished(ctx);
+    if (screen_flip) dock_present(5);
     if (flags & 4 && !*gp<u64>(p + 8) && !*gp<u32>(p + 0x168)) {  // Flip, without a window or a token: the window manager's
         std::vector<Rect> parts;
         if (u64 list = *gp<u64>(p + 0x48)) parts.assign(gp<Rect>(list), gp<Rect>(list) + *gp<u32>(p + 0x40));

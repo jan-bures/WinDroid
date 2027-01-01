@@ -383,7 +383,8 @@ void session_init(int w, int h, const std::string& socket, const std::vector<std
     // Reserve our own descriptor even in normal mode, with no mapped pixel
     // memory. The explicit frame trial alone allocates the independent plane.
     const char* external_trial = std::getenv("POCKETNT_CONTINUUM_FRAME");
-    constexpr PanelMode external_mode{1968, 2184};
+    // Landscape reference control for the deferred dock experiment; native Fold panel modes are unchanged.
+    constexpr PanelMode external_mode{1280, 720};
     const bool requested = external_trial && !std::strcmp(external_trial, "1") && windows_mobile() && !socket.empty();
     const auto size = kFrameHeader + std::uint64_t(external_mode.width) * external_mode.height * 4;
     int other = static_cast<int>(syscall(SYS_memfd_create, "pocketnt-external-frame", MFD_ALLOW_SEALING));

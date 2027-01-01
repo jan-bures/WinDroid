@@ -43,6 +43,13 @@ public class DisplayReportTest {
         external += prefix + "extorigin 0 13 4 4104\n" + prefix + "extfault 2 3221226356 13 4 4104\n";
         external += host + "extattach 0 127 2 1\n" + prefix + "extarrival 1 3 1 3\n";
         external += host + "extnotify 3 1440 2560 2\n" + prefix + "extterminal 1 3 1 1\n" + prefix + "extgfx 0 1 1968 2184\n" + prefix + "extgfxresult 1 1 0 0\n" + prefix + "extowner 0 2 3 2\n";
+        String diagnostic = prefix + "extpresententry 3 1 0 1\n" + prefix + "extmodeentry 1 1 0 1\n";
+        String diagnosticReport = DisplayReport.samples(diagnostic);
+        if (!diagnosticReport.contains("extpresententry 3 1 0 1") || !diagnosticReport.contains("extmodeentry 1 1 0 1"))
+            throw new AssertionError(diagnosticReport);
+        for (String invalid : new String[]{host + "extpresententry 3 1 0 1", prefix + "extpresententry 6 1 0 1",
+                prefix + "extpresententry 3 4294967296 0 1", prefix + "extmodeentry 2 1 0 1", prefix + "extmodeentry 1 1 2 1"})
+            if (!DisplayReport.samples(invalid + "\n").isEmpty()) throw new AssertionError(invalid);
         String externalReport = DisplayReport.samples(external);
         if (!externalReport.contains("externalstate 127 4 1 1 2") || !externalReport.contains("externalpresent 1968 2184 4 1") ||
             !externalReport.contains("externalinput 1 1 1") || !externalReport.contains("extpaths 1 2 2 4") ||

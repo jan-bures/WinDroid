@@ -474,12 +474,19 @@ NTSYS(NtGdiDdDDISetDisplayMode) {
     auto primary = find(*gp<u32>(p + 4), Object::Allocation);
     UserGuard guard;
     auto& gate = display().gate;
+    if (display_probe_enabled() && dcomp::window_manager() && display().external.facilities.ready())
+        PN_DISPLAY_SAMPLE(16, "extmodeentry %u %u %u %u", 0u, primary ? primary->source_id : 0xffffffffu,
+            unsigned(primary && primary->memory), unsigned(display().external.owner_pid != 0));
     if (display_probe_enabled() && dcomp::window_manager() && display().external.facilities.ready() && primary)
         PN_DISPLAY_SAMPLE(16, "extgfx %u %u %u %u", 1u, primary->source_id, primary->what.width, primary->what.height);
     if (primary && primary->source_id == 1) {
         auto& out = display().external;
         if (!out.facilities.ready() || !dcomp::window_manager() || !primary->memory ||
-            (out.owner_pid && (out.owner_pid != u32(getpid()) || out.owner_device != device))) return st::INVALID_PARAMETER;
+            (out.owner_pid && (out.owner_pid != u32(getpid()) || out.owner_device != device))) {
+            if (display_probe_enabled() && dcomp::window_manager() && out.facilities.ready())
+                PN_DISPLAY_SAMPLE(16, "extmodeentry %u %u %u %u", 1u, primary->source_id, unsigned(primary->memory != 0), unsigned(out.owner_pid != 0));
+            return st::INVALID_PARAMETER;
+        }
         const auto& a = primary->what;
         const auto size = out.facilities.mode;
         const PrimaryMode mode{primary->generation, primary->size, primary->device,
