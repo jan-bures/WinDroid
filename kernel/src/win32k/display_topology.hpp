@@ -7,6 +7,12 @@
 
 namespace pn::win32k {
 
+// D3DDDI_ALLOCATIONINFO declares a VidPN source only for primary allocations.
+inline constexpr std::uint32_t kNoPresentSource = 0xffffffffu;
+constexpr std::uint32_t declared_present_source(std::uint32_t flags, std::uint32_t id) {
+    return flags & 1 ? id : kNoPresentSource;
+}
+
 // A source and target describe the same independently presented output.
 // This is a geometry/serialization model, not an output registration API.
 // Never publish a second path until its real scanout, monitor and input

@@ -408,6 +408,9 @@ NTSYS(NtGdiDdDDISetDisplayMode) {
             if (switching)
                 PN_DISPLAY_SAMPLE(16, "rebind %u %u %u %llu", a.width, a.height, a.pitch,
                                   static_cast<unsigned long long>(primary->generation));
+            if (display_probe_enabled() && dcomp::window_manager())
+                PN_DISPLAY_SAMPLE(8, "sourcebind %u %u %u %llu", primary->source_id, a.width, a.height,
+                                  static_cast<unsigned long long>(primary->generation));
             PN_DISPLAY_SAMPLE(8, "bound %u %u %llu %d", a.width, a.height,
                               static_cast<unsigned long long>(primary->generation), int(dcomp::window_manager()));
             PN_INFO("[display] primary %ux%u generation %llu", a.width, a.height,

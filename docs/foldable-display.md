@@ -2060,3 +2060,13 @@ source, PnP and TTM arrival, target identity, and input mapping, then test
 native projection from the existing legitimately available Windows
 components. Do not select an unbacked second path or mirror the phone and
 label it Continuum. Keep the existing shell and stock recovery unchanged.
+
+The D3DDDI_ALLOCATIONINFO public packet contains the source identifier only
+for primary allocations; SetDisplayMode itself identifies the primary
+allocation, not a source ID. WinDroid now retains a declared source on
+that allocation and its ordinary shared/reopened representation. Unknown
+and non-primary IDs stay unknown. Registered compositor-only bounded
+sourcealloc/sourcebind/sourceflip samples contain numeric IDs and geometry
+and preserve the existing bind/present decisions, so the real guest's
+source associations can be verified before implementing independent
+scanout. No extra source is advertised or accepted by this change.

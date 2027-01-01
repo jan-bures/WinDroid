@@ -572,7 +572,7 @@ NTSYS(NtGdiDdDDICreateAllocation) {
     std::vector<u32> made;
     // Keep only numeric dimensions from completed allocations. Report only
     // after the entire original call succeeds; no payload or pointer logging.
-    struct Shape { u32 w, h, format, kind; };
+    struct Shape { u32 w, h, format, kind, source; };
     Shape shapes[16]{};
     unsigned shape_count = 0;
     const bool compare_shapes = display_probe_enabled() && display_role(process().image_path) == 1 && dcomp::window_manager();
@@ -582,6 +582,10 @@ NTSYS(NtGdiDdDDICreateAllocation) {
         o->type = Object::Allocation;
         o->generation = generation;
         o->device = *gp<u32>(p);
+        // Public WDDM allocation packet: VidPnSourceId at +0x1C, flags at +0x20.
+        // Read only if available, and never infer an output from a non-primary allocation.
+        if (AddressSpace::get().readable(a + 0x1C, 8))
+            o->source_id = declared_present_source(*gp<u32>(a + 0x20), *gp<u32>(a + 0x1C));
         if (data && *gp<u32>(a + 0x18) >= sizeof o->what) std::memcpy(&o->what, gp<void>(data), sizeof o->what);
         o->size = o->what.size;
         o->memory = *gp<u64>(a + 8);
@@ -589,7 +593,7 @@ NTSYS(NtGdiDdDDICreateAllocation) {
                  o->what.pitch, o->what.size);
         if (shared && !o->memory) {
             o->shared = resource->shared;
-            o->memory = add_part(*shared, generation, o->size ? o->size : 4096, data, *gp<u32>(a + 0x18));
+            o->memory = add_part(*shared, generation, o->source_id, o->size ? o->size : 4096, data, *gp<u32>(a + 0x18));
             if (!o->memory) {
                 for (u32 h : made) drop(h);
                 return st::NO_MEMORY;
@@ -607,7 +611,7 @@ NTSYS(NtGdiDdDDICreateAllocation) {
         if (compare_shapes && shape_count < std::size(shapes) && o->what.width && o->what.height &&
                 o->what.width <= 3840 && o->what.height <= 3840)
             shapes[shape_count++] = {unsigned(o->what.width), unsigned(o->what.height),
-                                     unsigned(o->what.format), unsigned(o->what.kind)};
+                                     unsigned(o->what.format), unsigned(o->what.kind), o->source_id};
         if (o->what.width && o->what.height) {
             if (display_probe_enabled() && generation > 1) {
                 UserGuard guard;
@@ -634,6 +638,8 @@ NTSYS(NtGdiDdDDICreateAllocation) {
         auto& probe = display().probe;
         for (unsigned i = 0; i < shape_count; ++i) {
             const auto& shape = shapes[i];
+            if (shape.source != kNoPresentSource)
+                PN_DISPLAY_SAMPLE(8, "sourcealloc %u %u %u %u", shape.source, shape.w, shape.h, shape.format);
             if (probe.texture(int(shape.w), int(shape.h)))
                 PN_INFO("[panel] %lld %d 1 chrometex %u %u %u %u %u", display_probe_ms(), int(getpid()),
                         probe.checkpoints, shape.w, shape.h, shape.format, shape.kind);
@@ -815,6 +821,8 @@ NTSYS(NtGdiDdDDIPresent) {
             }
         }
         for (auto& r : parts) PN_TRACE("    part %d,%d,%d,%d", r.left, r.top, r.right, r.bottom);
+        if (display_probe_enabled() && dcomp::window_manager())
+            PN_DISPLAY_SAMPLE(8, "sourceflip %u %u %u %u", *gp<u32>(p + 0x10), src->source_id, a.width, a.height);
         const NTSTATUS status = flip(src.get(), binding, submitted, src->generation, gp<u8>(src->memory), a.pitch,
                                      static_cast<i32>(a.width), static_cast<i32>(a.height), parts, rgba, *gp<u32>(p + 0x50));
         if (status != st::SUCCESS) return status;

@@ -19,6 +19,11 @@ static void stock(PanelMode mode) {
     for (unsigned i=0;i<sig.size();++i) assert(target[6+i] == sig[i]);
 }
 int main() {
+    static_assert(declared_present_source(0,0) == kNoPresentSource);
+    static_assert(declared_present_source(2,1) == kNoPresentSource);
+    static_assert(declared_present_source(1,0) == 0);
+    static_assert(declared_present_source(3,1) == 1);
+    static_assert(declared_present_source(1,kNoPresentSource) == kNoPresentSource);
     stock({1440,2560}); stock({1080,2520}); stock({1968,2184});
     auto primary = DisplayTopology::internal({1080,2520});
     auto dual = primary.extended({1968,2184});
