@@ -2033,3 +2033,30 @@ right-half use, less vertical extent, size/identity retention, input-order
 invariance and rejection of invalid input. No guest integration exists
 yet: an adapter must use the genuine native tile model (not a synthetic
 Android overlay) and retain canonical phone placement plus user edits.
+
+### Continuum display topology serialization foundation
+
+Continuum is an independent external display experience, not a resized
+phone viewport (Microsoft hardware design documentation:
+https://learn.microsoft.com/en-us/windows-hardware/design/device-experiences/continuum-phone).
+The present implementation has only one actual scanout, one D3DKMT source,
+one HMONITOR, one PnP monitor and one terminal monitor/touch device.
+The authorized image is also missing the DockingController executable from
+its selected image profile. No protected files or registration workarounds
+are introduced here.
+
+The runtime QueryDisplayConfig and buffer-size queries now construct their
+packets from a coherent internal display topology snapshot. Host fixtures
+compare source/target/path packets against the previous internal format
+at all three panel sizes. A separate synthetic two-output fixture verifies
+independent source/target IDs, mode-index references, source origins,
+non-overlapping monitor rectangles and topology ID (extended), and rejects
+invalid external dimensions. The runtime still advertises exactly one
+backed output; the second fixture is not a Continuum success.
+
+Before advertising an external output, consistently supply its independent
+framebuffer and flip/present routing, monitor handle and geometry, D3DKMT
+source, PnP and TTM arrival, target identity, and input mapping, then test
+native projection from the existing legitimately available Windows
+components. Do not select an unbacked second path or mirror the phone and
+label it Continuum. Keep the existing shell and stock recovery unchanged.

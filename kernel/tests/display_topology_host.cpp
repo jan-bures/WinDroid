@@ -1,0 +1,39 @@
+#include "../src/win32k/display_topology.hpp"
+#include <cassert>
+#include <limits>
+using namespace pn::win32k;
+
+static void stock(PanelMode mode) {
+    constexpr std::uint32_t luid = 0x9a5e;
+    const auto t = DisplayTopology::internal(mode);
+    const std::array<std::uint32_t,18> old_path{luid,0,0,0,1,luid,0,0,1,
+        0x80000000,1,1,60,1,1,1,1,1};
+    const std::array<std::uint32_t,16> old_source{1,0,luid,0,mode.width,mode.height,4};
+    assert(t.count == 1 && t.mode_count() == 2 && t.topology_id() == 1);
+    assert(t.path(0,luid,0) == old_path);
+    assert(t.source(0,luid,0) == old_source);
+    auto target = t.target(0,luid,0);
+    assert(target[0] == 2 && target[1] == 0 && target[2] == luid && target[3] == 0);
+    assert((std::uint64_t(target[5]) << 32 | target[4]) == mode.pixel_rate());
+    const auto sig = mode.signal();
+    for (unsigned i=0;i<sig.size();++i) assert(target[6+i] == sig[i]);
+}
+int main() {
+    stock({1440,2560}); stock({1080,2520}); stock({1968,2184});
+    auto primary = DisplayTopology::internal({1080,2520});
+    auto dual = primary.extended({1968,2184});
+    assert(dual && dual->count == 2 && dual->mode_count() == 4 && dual->topology_id() == 4);
+    assert(primary.count == 1 && primary.mode_count() == 2);
+    assert(dual->path(0,0x9a5e,0) == primary.path(0,0x9a5e,0));
+    const auto p = dual->path(1,0x9a5e,0);
+    const auto s = dual->source(1,0x9a5e,0);
+    const auto t = dual->target(1,0x9a5e,0);
+    assert(p[2] == 1 && p[3] == 2 && p[7] == 1 && p[8] == 3 && p[9] == 5);
+    assert(s[1] == 1 && s[4] == 1968 && s[5] == 2184 && s[7] == 1080 && s[8] == 0);
+    assert(t[1] == 1 && t[10] == 1968 && t[11] == 2184);
+    const auto a = dual->outputs[0].rectangle(), b = dual->outputs[1].rectangle();
+    assert(a[2] == b[0] && b[2] == 3048 && b[3] == 2184);
+    assert(!dual->extended({1920,1080}));
+    assert(!primary.extended({0,1080}) && !primary.extended({3841,1080}));
+    assert(!DisplayTopology::internal({0,0}).extended({1920,1080}));
+}

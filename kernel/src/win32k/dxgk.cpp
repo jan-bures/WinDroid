@@ -31,6 +31,7 @@
 #include "panel.hpp"
 #include "scale_query.hpp"
 #include "panel_mode.hpp"
+#include "display_topology.hpp"
 #include "win32k.hpp"
 #include "window.hpp"
 
@@ -290,7 +291,7 @@ NTSYS(NtGdiDdDDIQueryAdapterInfo) {
 // --- the display configuration (wingdi.h, DISPLAYCONFIG_*): one path, from the adapter's source 0
 // to its target 0 ---
 
-constexpr u32 kInternal = 0x80000000;  // DISPLAYCONFIG_OUTPUT_TECHNOLOGY_INTERNAL: the panel of the device
+constexpr u32 kInternal = DisplayTopology::internal_technology;  // DISPLAYCONFIG_OUTPUT_TECHNOLOGY_INTERNAL: the panel of the device
 
 // DISPLAYCONFIG_VIDEO_SIGNAL_INFO {pixel rate, lines and pictures in a second, visible and total size, standard, line order}
 static void describe_signal(u64 p, PanelMode mode) {
@@ -305,8 +306,10 @@ static bool valid_query(u32 flags) { return flags & 7 && !(flags & 7 & ((flags &
 // NtUserGetDisplayConfigBufferSizes(flags, paths*, modes*)
 NTSYS(NtUserGetDisplayConfigBufferSizes) {
     if (!c.arg(1) || !c.arg(2) || !valid_query(c.arg32(0))) return st::INVALID_PARAMETER;
-    *gp<u32>(c.arg(1)) = 1;
-    *gp<u32>(c.arg(2)) = 2;
+    UserGuard guard;
+    const auto config = DisplayTopology::internal(current_panel_mode());
+    *gp<u32>(c.arg(1)) = config.count;
+    *gp<u32>(c.arg(2)) = config.mode_count();
     return st::SUCCESS;
 }
 
@@ -318,29 +321,29 @@ NTSYS(NtUserQueryDisplayConfig) {
     const u64 paths = c.arg(2), modes = c.arg(4), topology = c.arg(5);
     if (!windows_mobile()) return st::NOT_SUPPORTED;
     if (!valid_query(flags) || !c.arg(1) || !paths || !c.arg(3) || !modes || !topology != !(flags & 4)) return st::INVALID_PARAMETER;
-    const bool fits = *gp<u32>(c.arg(1)) >= 1 && *gp<u32>(c.arg(3)) >= 2;
-    *gp<u32>(c.arg(1)) = 1;
-    *gp<u32>(c.arg(3)) = 2;
-    if (!fits) return st::BUFFER_TOO_SMALL;
-    // DISPLAYCONFIG_PATH_INFO {source {LUID, id, mode, status}, target {LUID, id, mode, technology, rotation, scaling,
-    // refreshed so often, line order, there, status}, flags}
-    const u32 path[18] = {luid, kLuidHigh, 0, 0, 1 /* in use */,
-                          luid, kLuidHigh, 0, 1, kInternal, 1 /* not rotated */, 1 /* not scaled */, 60, 1, 1, 1, 1 /* in use */,
-                          1 /* active */};
-    std::memcpy(gp<void>(paths), path, sizeof path);
-    // DISPLAYCONFIG_MODE_INFO {source 1 or target 2, id, LUID, the mode}
+    // Capture one coherent internal topology. A second mode must not be
+    // exposed before its own scanout, monitor and device backing exist.
     UserGuard guard;
     const auto mode = current_panel_mode();
-    const u32 source[16] = {1, 0, luid, kLuidHigh, mode.width, mode.height, 4 /* 32 bits */}, target[4] = {2, 0, luid, kLuidHigh};
-    std::memcpy(gp<void>(modes), source, sizeof source);
-    std::memcpy(gp<void>(modes + 0x40), target, sizeof target);
-    describe_signal(modes + 0x50, mode);
+    const auto config = DisplayTopology::internal(mode);
+    const bool fits = *gp<u32>(c.arg(1)) >= config.count && *gp<u32>(c.arg(3)) >= config.mode_count();
+    *gp<u32>(c.arg(1)) = config.count;
+    *gp<u32>(c.arg(3)) = config.mode_count();
+    if (!fits) return st::BUFFER_TOO_SMALL;
+    for (unsigned i = 0; i < config.count; ++i) {
+        const auto path = config.path(i, luid, kLuidHigh);
+        const auto source = config.source(i, luid, kLuidHigh);
+        const auto target = config.target(i, luid, kLuidHigh);
+        std::memcpy(gp<void>(paths + i * 0x48), path.data(), sizeof path);
+        std::memcpy(gp<void>(modes + i * 0x80), source.data(), sizeof source);
+        std::memcpy(gp<void>(modes + i * 0x80 + 0x40), target.data(), sizeof target);
+    }
     PN_DISPLAY_SAMPLE(8, "config %u %u", mode.width, mode.height);
     if (display().live.phase == LiveTrial::Target && display().live.manager == getpid()) {
         const auto signal = mode.signal();
-        PN_DISPLAY_SAMPLE(8, "path %u %u %u %u %u", flags, source[4], source[5], signal[4], signal[5]);
+        PN_DISPLAY_SAMPLE(8, "path %u %u %u %u %u", flags, mode.width, mode.height, signal[4], signal[5]);
     }
-    if (topology) *gp<u32>(topology) = 1;  // DISPLAYCONFIG_TOPOLOGY_INTERNAL
+    if (topology) *gp<u32>(topology) = config.topology_id();
     return st::SUCCESS;
 }
 
