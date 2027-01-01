@@ -2452,3 +2452,44 @@ match is not authenticity or activation proof. Parent and child PIDs permit
 correlation with ordinary numeric display events. No raw file paths, arguments,
 registry data, policy changes, registration forcing or access-check changes.
 The host classifier and Java bounded report validation tests passed locally.
+
+### Lab76 full-image native layout and docking trace (Jan 1)
+
+The full-image guest boots the 1968 x 2184 native panel at 250 percent; the
+host content, child and drawn guest dimensions all match. Its original
+Start pins still occupy the left half of the 12-small-column grid. Native
+Action Center displays 7 collapsed and 14 expanded actions. Rotation lock
+changed state and returned to its original state on a second tap; All
+settings at the right edge opened the real Windows Settings app. The empty
+notification list rendered normally; delivery of a new notification was not
+measured. The automatic Fold-layout preference is enabled on this guest.
+
+In the separate stock-size monitor experiment the pre-attach numeric report
+had only docking module 4 open/map success in the Calculator process. The
+post-attach report added the normal DWM and Calculator callbacks but no
+other docking-module or process-creation sample. The external monitor was
+assigned terminal 0, projection availability remained false (P38), and the
+8-second, 100-second and after-input captures were identical. A bounded
+basename sample cannot establish package registration or exclude every
+activation path. The fresh image's normal Apps and features list does not
+show Continuum, but the original package's provisioning declares
+UninstallDisabled, so absence from that list is not proof of registration
+failure.
+
+The original full-image APPX is an ARM32 Windows.Universal application with
+its own docking entry point and the ms-secondary-screen-controller URI
+association. Its MPAP_Docking_001.provxml is present, references the package
+and its existing license, and contains no reason to infer that Windows
+registered it. Its public signing certificate metadata has the Microsoft
+Development PCA 2014 chain, also present in DevicesFlow, MiracastView and
+MicrosoftEdge. The original Camera and Calculator bundles use Microsoft
+Marketplace/retail chains. Upstream documents trust failures for the former
+packages; this is a strong registration hypothesis, not a measured error code
+for DockingControllerHost. Keep upstream integrity behavior unchanged.
+
+Calculator+ 1.0.17 adds a user-invoked, app-scoped Windows Launcher
+QueryUriSupportAsync call for the fixed, declared URI. The app records the
+actual available/not installed/unavailable/not supported/unknown status or
+API error; it never launches, installs, re-registers or changes an app or
+policy. A successful query means the ordinary Launcher reports a handler,
+not that the independent screen or the named executable actually starts.

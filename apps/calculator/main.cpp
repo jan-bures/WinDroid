@@ -115,6 +115,44 @@ struct Calculator : App {
         projection_sample();
     }
 
+    // Query only the fixed Continuum URI declared by the original package.
+    // Use the ordinary Launcher API; do not activate any app or modify registration.
+    bool dock_query_busy = false;
+    void dock_query_record(const Text& status) {
+        store.put(u"dock_query", status);
+        store.save();
+        chrome_row(u"dock_result", status);
+    }
+    Job<> check_dock_handler() {
+        if (dock_query_busy) co_return;
+        dock_query_busy = true;
+        dock_query_record(u"Continuum handler: querying");
+        auto target = ask(statics<IUriRuntimeClassFactory>(u"Windows.Foundation.Uri"),
+            &IUriRuntimeClassFactory::CreateUri, Text(u"ms-secondary-screen-controller:").h);
+        auto launcher = statics<Windows::System::ILauncherStatics2>(u"Windows.System.Launcher");
+        if (!target || !launcher) {
+            dock_query_record(u"Continuum handler: API unavailable");
+            dock_query_busy = false;
+            co_return;
+        }
+        auto op = ask(launcher, &Windows::System::ILauncherStatics2::QueryUriSupportAsync,
+            target.p, Windows::System::LaunchQuerySupportType::Uri);
+        if (!op) dock_query_record(u"Continuum handler: API unavailable");
+        else {
+            auto result = co_await op;
+            Text status = result ? Text::of((i32)result.value) : hex((u32)result.hr);
+            if (result) switch (result.value) {
+                case Windows::System::LaunchQuerySupportStatus::Available: status = u"available (0)"; break;
+                case Windows::System::LaunchQuerySupportStatus::AppNotInstalled: status = u"not installed (1)"; break;
+                case Windows::System::LaunchQuerySupportStatus::AppUnavailable: status = u"unavailable (2)"; break;
+                case Windows::System::LaunchQuerySupportStatus::NotSupported: status = u"not supported (3)"; break;
+                case Windows::System::LaunchQuerySupportStatus::Unknown: status = u"unknown (4)"; break;
+            }
+            dock_query_record(Text(u"Continuum handler: ") + status);
+        }
+        dock_query_busy = false;
+    }
+
     // App-scoped public StatusBar and ApplicationView APIs. This measures a
     // real visibility request, not a workaround for the display driver.
     bool chrome_busy = false, chrome_hide_next = false;
@@ -211,6 +249,8 @@ struct Calculator : App {
         on(p.find<IMenuFlyoutItem>(u"show_overlays"), &IMenuFlyoutItem::add_Click, [this] { show_system_overlays(); });
         chrome_row(u"projection_result", store.get(u"projection_probe", Text(u"Projection not checked")));
         on(p.find<IMenuFlyoutItem>(u"projection_check"), &IMenuFlyoutItem::add_Click, [this] { toggle_projection_probe(); });
+        chrome_row(u"dock_result", store.get(u"dock_query", Text(u"Continuum handler not checked")));
+        on(p.find<IMenuFlyoutItem>(u"dock_check"), &IMenuFlyoutItem::add_Click, [this] { check_dock_handler().leave(); });
         on(p.find<IMenuFlyoutItem>(u"fit"), &IMenuFlyoutItem::add_Click, [this] { toggle_trial(); });
         on(p.find<IMenuFlyoutItem>(u"standard"), &IMenuFlyoutItem::add_Click, [this] { mode(false); });
         on(p.find<IMenuFlyoutItem>(u"scientific"), &IMenuFlyoutItem::add_Click, [this] { mode(true); });
