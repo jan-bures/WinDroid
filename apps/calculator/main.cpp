@@ -115,23 +115,32 @@ struct Calculator : App {
         projection_sample();
     }
 
-    // Query only the fixed Continuum URI declared by the original package.
-    // Use the ordinary Launcher API; do not activate any app or modify registration.
+    // Read-only Launcher queries of the fixed original Continuum scheme and package,
+    // plus Settings as a positive control. Never activate or change registration.
     bool dock_query_busy = false;
     void dock_query_record(const Text& status) {
         store.put(u"dock_query", status);
         store.save();
         chrome_row(u"dock_result", status);
     }
+    void dock_query_control(const char16_t* key, const char16_t* row, const Text& status) {
+        store.put(key, status);
+        store.save();
+        chrome_row(row, status);
+    }
     Job<> check_dock_handler() {
         if (dock_query_busy) co_return;
         dock_query_busy = true;
         dock_query_record(u"Continuum handler: querying");
+        dock_query_control(u"dock_exact", u"dock_exact_result", u"Exact package: querying");
+        dock_query_control(u"dock_control", u"dock_control_result", u"Settings control: querying");
         auto target = ask(statics<IUriRuntimeClassFactory>(u"Windows.Foundation.Uri"),
             &IUriRuntimeClassFactory::CreateUri, Text(u"ms-secondary-screen-controller:").h);
         auto launcher = statics<Windows::System::ILauncherStatics2>(u"Windows.System.Launcher");
         if (!target || !launcher) {
             dock_query_record(u"Continuum handler: API unavailable");
+            dock_query_control(u"dock_exact", u"dock_exact_result", u"Exact package: API unavailable");
+            dock_query_control(u"dock_control", u"dock_control_result", u"Settings control: API unavailable");
             dock_query_busy = false;
             co_return;
         }
@@ -149,6 +158,27 @@ struct Calculator : App {
                 case Windows::System::LaunchQuerySupportStatus::Unknown: status = u"unknown (4)"; break;
             }
             dock_query_record(Text(u"Continuum handler: ") + status);
+        }
+        // The package family comes from the original manifest's exact identity
+        // and publisher ID; this is a query only, not a package activation.
+        auto exact = ask(launcher, &Windows::System::ILauncherStatics2::QueryUriSupportWithPackageFamilyNameAsync,
+            target.p, Windows::System::LaunchQuerySupportType::Uri,
+            Text(u"42EB8343-F0BF-4208-BCC6-52F5E308E81B_8wekyb3d8bbwe").h);
+        if (!exact) dock_query_control(u"dock_exact", u"dock_exact_result", u"Exact package: API unavailable");
+        else {
+            auto result = co_await exact;
+            dock_query_control(u"dock_exact", u"dock_exact_result", Text(u"Exact package: ") +
+                (result ? Text::of((i32)result.value) : hex((u32)result.hr)));
+        }
+        auto settings = ask(statics<IUriRuntimeClassFactory>(u"Windows.Foundation.Uri"),
+            &IUriRuntimeClassFactory::CreateUri, Text(u"ms-settings:").h);
+        auto control = settings ? ask(launcher, &Windows::System::ILauncherStatics2::QueryUriSupportAsync,
+            settings.p, Windows::System::LaunchQuerySupportType::Uri) : nullptr;
+        if (!control) dock_query_control(u"dock_control", u"dock_control_result", u"Settings control: API unavailable");
+        else {
+            auto result = co_await control;
+            dock_query_control(u"dock_control", u"dock_control_result", Text(u"Settings control: ") +
+                (result ? Text::of((i32)result.value) : hex((u32)result.hr)));
         }
         dock_query_busy = false;
     }
@@ -250,6 +280,8 @@ struct Calculator : App {
         chrome_row(u"projection_result", store.get(u"projection_probe", Text(u"Projection not checked")));
         on(p.find<IMenuFlyoutItem>(u"projection_check"), &IMenuFlyoutItem::add_Click, [this] { toggle_projection_probe(); });
         chrome_row(u"dock_result", store.get(u"dock_query", Text(u"Continuum handler not checked")));
+        chrome_row(u"dock_exact_result", store.get(u"dock_exact", Text(u"Exact package not checked")));
+        chrome_row(u"dock_control_result", store.get(u"dock_control", Text(u"Settings control not checked")));
         on(p.find<IMenuFlyoutItem>(u"dock_check"), &IMenuFlyoutItem::add_Click, [this] { check_dock_handler().leave(); });
         on(p.find<IMenuFlyoutItem>(u"fit"), &IMenuFlyoutItem::add_Click, [this] { toggle_trial(); });
         on(p.find<IMenuFlyoutItem>(u"standard"), &IMenuFlyoutItem::add_Click, [this] { mode(false); });

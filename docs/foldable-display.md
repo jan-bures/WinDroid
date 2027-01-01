@@ -2493,3 +2493,9 @@ actual available/not installed/unavailable/not supported/unknown status or
 API error; it never launches, installs, re-registers or changes an app or
 policy. A successful query means the ordinary Launcher reports a handler,
 not that the independent screen or the named executable actually starts.
+
+### Lab 77: distinguish a protocol result from package registration
+
+The full-image update completed with two changed files, but Lab 76's older APK overlay restored its Calculator+ 1.0.16 files at boot. Its normal overlay sync reported two updates. A matching Lab 77 APK from the next source commit restored the intended 1.0.17 overlay without another image import; native unfolded Start and Calculator+ worked. The ordinary two-argument Launcher query returned `NotSupported` (3) for the Continuum scheme. This is not a package-deployment or signature result.
+
+The following Calculator+ 1.0.18 probe adds the documented exact-package-family overload for the same fixed URI and a separate `ms-settings:` control. Both use the normal read-only Launcher API; neither launches, registers, modifies trust, or changes the guest policy. The package family is derived from the original manifest name and publisher metadata. A negative query alone is not a proof of certificate rejection. The native ARM64 app build passed; guest execution of these two additional queries remains to be verified.
