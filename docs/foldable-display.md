@@ -2399,3 +2399,22 @@ command, retaining normal app behavior and all existing assembler checks.
 Re-run account generation on a fresh isolated drive and
 verify the full pack; then test normal boot and the independent external
 monitor. No original Windows packages or generated account data are tracked.
+
+### Full image import (Jan 1)
+
+The full profile build and verification passed after the scoped provisioning
+change. The resulting pack verified 8,999 files. Lab74's original stock
+image still booted normally, and importing the full pack on the isolated
+clone failed before guest startup in package reconstruction (missing store
+56). An offline update of a copy of the stock image reproduced the same
+error. A synthetic package containing empty stored and deflated members in
+a block with nonempty plain data reproduced a missing store file. Empty
+package objects have no backing bytes, so their read must not open an absent
+store; the decoded-block checks and full package size/CRC checks remain
+unchanged. The regression failed before this change and passes afterward,
+including a fresh unpack and interrupted update. The previous full-pack
+update resumed successfully (1,361 changed files); its case-sensitive
+verifier reported 47 pre-existing speech paths under TTS vs tts. Each
+case-only match had identical SHA-256, with no missing or differing bytes.
+An independent fresh full unpack completed in 39.9 seconds on the Surface
+with two threads and all 8,999 files verified using the unchanged verifier.

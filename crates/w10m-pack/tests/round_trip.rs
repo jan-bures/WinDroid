@@ -3,7 +3,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use w10m_pack::cm;
-use w10m_pack::index::{Codec, Pack};
+use w10m_pack::index::{Codec, Content, Pack, Part};
 use w10m_pack::pe::{self, Kind, Seg};
 use w10m_pack::{appx, pack, unpack};
 
@@ -331,6 +331,48 @@ fn whole_image() {
     fs::remove_file(to.join("c/Windows/one byte")).unwrap();
     assert!(unpack::verify(&p, &to, 2).unwrap_err().contains("one byte"));
     assert!(!t.0.join("to Lzma.part").exists());
+}
+
+#[test]
+fn package_empty_member_in_plain_block() {
+    let t = Temporary::new("empty-package-member");
+    let (from, to, file) = (t.0.join("from"), t.0.join("to"), t.0.join("pack"));
+    fs::create_dir_all(&from).unwrap();
+    // The empty member is represented by a zero-byte object in the same
+    // block as ordinary binary data. No nonempty package bytes need a store
+    // for this block, but the package still needs the empty member.
+    let plain = vec![0, 1, 2, 3, 4, 5, 6, 7];
+    fs::write(from.join("plain.bin"), &plain).unwrap();
+    let mut o = options(Codec::Lzma);
+    o.attributes.clear();
+    pack::pack(&from, &file, &o).unwrap();
+    let old = Pack::open(fs::File::open(&file).unwrap(), 0, None).unwrap();
+    unpack::unpack(&old, &to, &how(false, false), &quiet).unwrap();
+
+    let app = package(&[("empty.bin", vec![], None), ("empty-deflated.bin", vec![], Some(9))]);
+    fs::write(from.join("empty.appx"), &app).unwrap();
+    pack::pack(&from, &file, &o).unwrap();
+    let p = Pack::open(fs::File::open(&file).unwrap(), 0, None).unwrap();
+    let e = p.index.entries.iter().find(|e| e.path == "empty.appx").unwrap();
+    let Content::Package { frame, parts } = &e.content else { panic!("expected a package") };
+    let indices: Vec<_> = std::iter::once(frame).chain(parts.iter().filter_map(|p| match p {
+        Part::Object(i) | Part::Deflated(i, _) => Some(i),
+        Part::Frame(_) => None,
+    })).copied().collect();
+    let block_of = |i| p.index.blocks.partition_point(|b| b.first + b.count <= i);
+    let empty = *indices.iter().find(|&&i| p.index.objects[i].size == 0).unwrap();
+    let b = block_of(empty);
+    assert!(p.index.blocks[b].size > 0);
+    assert!(indices.iter().filter(|&&i| block_of(i) == b).all(|&i| p.index.objects[i].size == 0));
+    // Fresh unpack and update both preserve byte-for-byte package content.
+    let fresh = t.0.join("fresh");
+    unpack::unpack(&p, &fresh, &how(false, false), &quiet).unwrap();
+    assert_eq!(fs::read(fresh.join("empty.appx")).unwrap(), app);
+    assert_eq!(unpack::verify(&p, &fresh, 2).unwrap(), 2);
+    stubborn(&p, &to, &how(true, false));
+    assert_eq!(fs::read(to.join("empty.appx")).unwrap(), app);
+    assert_eq!(fs::read(to.join("plain.bin")).unwrap(), plain);
+    assert_eq!(unpack::verify(&p, &to, 2).unwrap(), 2);
 }
 
 #[test]

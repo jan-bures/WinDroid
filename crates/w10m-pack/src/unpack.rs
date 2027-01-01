@@ -469,6 +469,12 @@ pub(crate) fn restore(pack: &Pack, part: &Path, purpose: &str, wanted: &[Want], 
         let mut open: HashMap<usize, File> = HashMap::new();
         let mut read = |i: usize| -> Result<Vec<u8>> {
             let (b, at) = in_store[&i];
+            // A block with only empty package dependencies has no store file.
+            // Its decoded block has already been checked; an empty object needs
+            // no backing bytes, and package size/CRC are still verified below.
+            if index.objects[i].size == 0 {
+                return Ok(Vec::new());
+            }
             if let std::collections::hash_map::Entry::Vacant(v) = open.entry(b) {
                 v.insert(File::open(store.join(b.to_string())).context(|| format!("store {b}"))?);
             }
