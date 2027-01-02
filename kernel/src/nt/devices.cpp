@@ -398,6 +398,20 @@ void announce(const std::u16string& id, const std::vector<Property>& of_device, 
     after(publish);
 }
 
+void notify_present_interface(const Guid& cls, const std::u16string& path) {
+    std::vector<State> publish;
+    {
+        Shared& sh = shared();
+        ke::Guard g;
+        Object interface;
+        interface.kind = Kind::Interface;
+        interface.cls = cls;
+        interface.id.assign(path.begin(), path.end());
+        tell_interface(sh, interface, true, publish);
+    }
+    after(publish);
+}
+
 u64 new_owner() {
     Shared& sh = shared();
     ke::Guard g;

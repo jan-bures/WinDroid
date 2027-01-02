@@ -11,7 +11,7 @@
 //                     p <text>                               the clipboard's text (\n, \\ escaped)
 //                     a 1                                    a program records: the microphone is needed
 //                     s <verb> <path or address>             Android is to open or share a file
-//                     x <restart>                            the session has ended
+//                     x <restart> [scale=-1]                 only an armed guest reboot can carry a scale step
 //   from it:          input lines (input.cpp), and
 //                     r<TAB>program<TAB>argument...          starts a program
 //                     X                                      Windows is to shut down, without asking the user
@@ -45,6 +45,7 @@
 #include <thread>
 
 #include "../boot.hpp"
+#include "../boot_panel.hpp"
 #include "../budget.hpp"
 #include "../dcomp/driver.hpp"
 #include "../deaths.hpp"
@@ -57,8 +58,10 @@
 #include "../nt/sound.hpp"
 #include "../nt/trace.hpp"
 #include "../phone.hpp"
+#include "../syscall.hpp"
 #include "draw.hpp"
 #include "rim.hpp"
+#include "panel.hpp"
 #include "window.hpp"
 
 namespace pn::win32k {
@@ -125,6 +128,10 @@ std::string numbers(char what, std::initializer_list<i32> v) {
 
 struct Client {
     int fd = -1;
+    bool tagged = false;  // opt in with "z w h g" on connection
+    bool external = false;  // explicit versioned secondary frame client
+    u64 sent_external = 0;
+    u64 sent_generation = 0;  // composing thread
     bool known = false, gone = false, fresh = false;
     u64 view = 0;
     i32 w = 0, h = 0;  // what it asks for
@@ -463,10 +470,36 @@ void tell_camera(Client& c) {
         else say(c, line);
 }
 
+void log_live(const Display& d) {
+    if (d.live.target && d.live.phase != LiveTrial::Target)
+        PN_INFO("[panel] %lld %d 0 choices %llu %u %u %u", display_probe_ms(), int(getpid()),
+                static_cast<unsigned long long>(d.live.target), d.live.wanted, d.live.stock, d.live.refused);
+    PN_INFO("[panel] %lld %d 0 live %u %d %d %llu %d", display_probe_ms(), int(getpid()),
+            unsigned(d.live.phase), d.w, d.h, static_cast<unsigned long long>(d.gate.ticket()), d.probe.pid);
+}
+
 // Gives the screen and the views the sizes they are to have.
 void arrange(std::vector<std::shared_ptr<Client>>& all) {
     static std::vector<std::shared_ptr<Client>> before;
-    if (!ready()) {
+    auto& d = display();
+    auto& gate = d.gate;
+    auto& live = d.live;
+    if (live.phase != LiveTrial::Idle) {
+        const auto was = live.phase;
+        live.tick(gate, d.probe.pid, now_ms());
+        if (live.phase == LiveTrial::Returning && gate.ticket() == live.target) {
+            const bool uncommitted = gate.pending();
+            resize_screen(live.source_width, live.source_height);
+            if (uncommitted) gate.restore(live.width, live.height, true);
+        }
+        if (live.phase != was) log_live(d);
+    } else if (gate.pending() && gate.expired(now_ms())) {
+        const int w = screen_w(), h = screen_h();
+        resize_screen(gate.good_w, gate.good_h);
+        gate.restore(w, h);
+        PN_INFO("[display] timeout %dx%d, restored %dx%d", w, h, gate.good_w, gate.good_h);
+    }
+    if (!ready() && !gate.confirmed) {
         for (auto& c : all)  // nothing has drawn yet
             if (c->known && !c->view && c->fresh) {
                 c->fresh = false;
@@ -476,7 +509,7 @@ void arrange(std::vector<std::shared_ptr<Client>>& all) {
             }
         return;
     }
-    for (auto& c : before)  // a view that ended: its window is on the desktop again
+    if (ready()) for (auto& c : before)  // a view that ended: its window is on the desktop again
         if (c->gone && c->view)
             if (Window* w = window(c->view);
                 w && std::none_of(all.begin(), all.end(), [&](auto& o) { return o->view == c->view; }))
@@ -487,7 +520,7 @@ void arrange(std::vector<std::shared_ptr<Client>>& all) {
         if (!c->known) continue;
         if (!c->view) {
             if (c->hidden || c->w <= 0) continue;
-        } else if (Window* w = window(c->view)) {
+        } else if (Window* w = ready() ? window(c->view) : nullptr) {
             // One that cannot be sized may need more.
             const bool fixed = !(w->style() & (WS_THICKFRAME | WS_MINIMIZE));
             const i32 vw = std::min(kScreenMost, std::max(c->w, fixed ? w->rect().width() : 0));
@@ -519,12 +552,17 @@ void arrange(std::vector<std::shared_ptr<Client>>& all) {
         sw = std::max(sw, c->w);
         sh = std::max(sh, c->h);
     }
-    if (sw > 0 && sh > 0) resize_screen(std::min(sw, kScreenMost), std::min(sh, kScreenMost));
+    sw = std::min(sw, kScreenMost);
+    sh = std::min(sh, kScreenMost);
+    if (live.phase == LiveTrial::Idle && sw > 0 && sh > 0 && gate.request(sw, sh)) resize_screen(sw, sh);
+    // Keep the existing Android descriptor and touch geometry until scanout commits.
+    if (gate.blocked()) return;
     const bool other = g_w != screen_w() || g_h != screen_h();
     g_w = screen_w(), g_h = screen_h();
     for (auto& c : all) {
         if (!c->known) continue;
-        if (!c->view && (c->fresh || other)) send_frame(*c, kFrameFd, g_w, g_h);
+        if (!c->view && (c->fresh || other || (c->tagged && c->sent_generation != gate.ticket())))
+            send_frame(*c, kFrameFd, g_w, g_h);
         if (c->view && c->fresh && c->frame) send_frame(*c, c->memory, c->frame_w, c->frame_h);
         if (c->fresh || (other && !c->view)) display().dirty = Rect{0, 0, g_w, g_h};
         c->fresh = false;
@@ -545,6 +583,9 @@ bool signalled(const char16_t* event) {
 [[noreturn]] void compose_loop(bool write_file) {
     const char* path = write_file ? std::getenv("POCKETNT_SCREEN") : nullptr;
     auto* h = reinterpret_cast<FrameHeader*>(g_frame);
+    // Explicit test-host option. Sampling alone must never change guest behavior.
+    const char* opt = std::getenv("POCKETNT_LIVE_MODE_NOTIFY");
+    const bool notify_mode = opt && !std::strcmp(opt, "1") && display_probe_enabled();
     u64 written = 0, last_drawn = 0;
     pid_t loader = -1, lsass = -1, logon = -1;
     bool unwritten = false;
@@ -557,7 +598,16 @@ bool signalled(const char16_t* event) {
         UserGuard g;
         ev = &display().ev;
     }
-    if (g_config.phone_boot) display().services = 1;
+    // The test prepares a distinct output when the Android renderer negotiates
+    // it. The guest initially boots internal-only; a later explicit dock
+    // request can publish the backed output after real primary presentation.
+    const bool waiting_for_external = display().external.facilities.prepared();
+    const char* cold_option = std::getenv("POCKETNT_CONTINUUM_COLD_DOCK");
+    const bool cold_dock = waiting_for_external && cold_option && !std::strcmp(cold_option, "1") &&
+                           display_probe_enabled() && g_config.phone_boot;
+    const u64 external_deadline = now_ms() + 3000;
+    bool boot_released = !waiting_for_external;
+    if (g_config.phone_boot && boot_released) display().services = 1;
     for (;;) {
         u32 seen = ev->seq.load();
         Rect dirty;
@@ -565,9 +615,65 @@ bool signalled(const char16_t* event) {
         std::vector<std::shared_ptr<Client>> all = clients();
         std::map<Client*, std::vector<std::string>> own;
         bool seen_by_nobody = false;
+        u64 notice = 0;
+        int notice_w = 0, notice_h = 0;
         {
             UserGuard g;
             arrange(all);
+            auto& d = display();
+            auto& other = d.external;
+            if (!boot_released) {
+                const bool negotiated = std::any_of(all.begin(), all.end(), [](const auto& c) {
+                    return c->known && c->external && !c->gone && !c->view;
+                });
+                if (negotiated) {
+                    // Distinct scanout, source validation, raw-input plane
+                    // and negotiated descriptor transport are implemented.
+                    other.facilities.mark(ExternalFacilities::Graphics);
+                    other.facilities.mark(ExternalFacilities::Host);
+                    other.facilities.mark(ExternalFacilities::Input);
+                    if (cold_dock) {
+                        const bool armed = other.facilities.arm_cold(true, negotiated, d.services == 0);
+                        PN_INFO("[panel] %lld %d 0 extcold %u %u %u %u", display_probe_ms(), int(getpid()),
+                                0u, other.facilities.installed, 1u, unsigned(armed));
+                    }
+                    boot_released = true;
+                    PN_INFO("[display] external output negotiated and hidden before guest boot");
+                    if (display_probe_enabled())
+                        PN_INFO("[panel] %lld %d 0 externalstate %u %u %llu %llu %u", display_probe_ms(), int(getpid()),
+                                other.facilities.installed, other.flips.load(),
+                                static_cast<unsigned long long>(other.gate.ticket()),
+                                static_cast<unsigned long long>(other.gate.confirmed),
+                                other.facilities.topology({u32(d.w), u32(d.h)}).count);
+                } else if (now_ms() >= external_deadline) {
+                    boot_released = true;
+                    PN_INFO("[display] no external renderer; keeping internal output only");
+                }
+                if (boot_released && g_config.phone_boot) d.services = 1;
+            }
+            // Never send an empty buffer or a primary descriptor as output 1.
+            Rect secondary_dirty;
+            std::swap(secondary_dirty, other.dirty);
+            if (other.facilities.ready() && other.flips.load() && other.gate.confirmed == other.gate.ticket()) {
+                const auto mode = other.facilities.mode;
+                secondary_dirty = intersect(secondary_dirty, Rect{0, 0, int(mode.width), int(mode.height)});
+                for (auto& c : all) {
+                    if (!c->known || !c->external || c->view || c->gone) continue;
+                    if (c->sent_external != other.gate.ticket()) {
+                        auto line = numbers('F', {int(mode.width), int(mode.height), int(mode.width * 4), int(kFrameHeader)});
+                        line += " " + std::to_string(other.gate.ticket());
+                        if (send_memory(*c, kExternalFrameFd, line)) c->sent_external = other.gate.ticket();
+                    } else if (!secondary_dirty.empty()) {
+                        own[c.get()].push_back(numbers('D', {secondary_dirty.left, secondary_dirty.top,
+                                                           secondary_dirty.width(), secondary_dirty.height()}));
+                    }
+                }
+            }
+            if ((notify_mode || d.live.phase != LiveTrial::Idle) && d.notice.last && d.notice.last != d.gate.ticket()) {
+                notice = d.notice.take(d.gate.ticket(), ready() && session_has(SLOT_WNF), d.ending != 0);
+                notice_w = d.w;
+                notice_h = d.h;
+            }
             std::swap(dirty, display().dirty);
             dirty = intersect(dirty, Rect{0, 0, g_w, g_h});
             // Views first, then the screen: it is not composed while nobody looks.
@@ -607,7 +713,16 @@ bool signalled(const char16_t* event) {
                 display().reading = 0;
             }
             g_to = {reinterpret_cast<u32*>(g_frame + kFrameHeader), g_w, g_h, 0};
+            if (display().gate.blocked()) dirty = {};
             if (!dirty.empty() && !display().flips) compose(dirty);
+        }
+        // WNF takes the session lock. Release UserGuard first, including on rollback.
+        if (notice) {
+            const bool sent = ModeNotice::send(notice, display().gate.ticket(), [](u64 name, const void* data, u32 size) {
+                return nt_success(publish_wnf(name, data, size));
+            });
+            PN_INFO("[panel] %lld %d 0 invalidate %d %d %llu %d", display_probe_ms(), int(getpid()),
+                    notice_w, notice_h, static_cast<unsigned long long>(notice), int(sent));
         }
         for (auto& c : all)
             for (auto& l : own[c.get()]) say(*c, l);
@@ -625,7 +740,8 @@ bool signalled(const char16_t* event) {
             display().said = 0;
         }
         if (u32 how = display().ending) {
-            say(numbers('x', {how == 2}));
+            if (how == 3) say("x 1 scale=-1");
+            else say(numbers('x', {how == 2}));
             if (path) write_bmp(path);
             ke::end_all();
             _exit(0);
@@ -735,12 +851,181 @@ void shut_down() {
 
 void take_line(const std::string& line, Client* from = nullptr) {
     if (line.empty()) return;
+    if (line == "?dock") {
+#ifdef POCKETNT_TEST_RESOURCES
+        const char* armed = std::getenv("POCKETNT_CONTINUUM_FRAME");
+        if (!from || !from->known || !from->external || from->view || from->gone ||
+            !armed || std::strcmp(armed, "1") || !display_probe_enabled()) return;
+        unsigned reason = 0, mask = 0, count = 1, primary = 0;
+        u64 dock_notice = 0;
+        unsigned dock_w = 0, dock_h = 0;
+        {
+            UserGuard guard;
+            auto& d = display();
+            auto& other = d.external;
+            primary = d.gate.confirmed == d.gate.ticket() && d.flips.load() &&
+                d.probe.pid && d.probe.generation == d.gate.ticket() && d.probe.build == 15254;
+            if (other.facilities.ready()) reason = 1;
+            else if (!other.facilities.backed()) reason = 2;
+            else if (!primary || !ready() || d.ending || d.services != 3) reason = 3;
+            else if (!other.facilities.attach()) reason = 4;
+            mask = other.facilities.installed;
+            count = other.facilities.topology({u32(d.w), u32(d.h)}).count;
+            // Publish the real prepared shared monitor before notifying subscribers.
+            if (!reason) {
+                current_display_topology();
+                dock_notice = ModeNotice::dock_ticket(true, other.facilities.ready() && session_has(SLOT_WNF),
+                                                     d.ending != 0, d.probe.build, other.gate.ticket());
+                dock_w = other.facilities.mode.width;
+                dock_h = other.facilities.mode.height;
+                // Monitor addition changes the virtual screen, but not the
+                // phone mode. Send the real topology invalidation to the
+                // owning top-level windows without forcing a primary resize.
+                ++layout_generation();
+                unsigned notified = 0;
+                const auto message = LayoutChange::for_screen(d.gate.ticket(), screen_w(), screen_h());
+                for (Window* w = desktop()->first_child(); w; w = w->next()) {
+                    if (w->server_proc || !w->tid) continue;
+                    send_notify(w, LayoutChange::message, LayoutChange::bits, message.dimensions);
+                    ++notified;
+                }
+                PN_INFO("[panel] %lld %d 0 extnotify %u %u %u %u", display_probe_ms(), int(getpid()),
+                        notified, u32(d.w), u32(d.h), count);
+            }
+        }
+        static std::atomic<unsigned> samples{8};
+        if (display_sample(samples))
+            PN_INFO("[panel] %lld %d 0 extattach %u %u %u %u", display_probe_ms(), int(getpid()), reason, mask, count, primary);
+        if (!reason) {
+            // These virtual interfaces are already in the real device enumeration.
+            // Notify actual subscribers without manufacturing a second store entry.
+            devices::notify_present_interface(devices::guid("e6f07b5f-ee97-4a90-b076-33f57bf4eaa7"), kExternalMonitorInterface);
+            if (kExternalTouchTrialEnabled)
+                devices::notify_present_interface(devices::guid("4d1e55b2-f16f-11cf-88cb-001111000030"), kExternalTouchInterface);
+            display().external.changed.notify_all();
+            // A real topology addition also invalidates the display configuration.
+            // Use the existing empty Mobile mode notice, not an invented dock
+            // event. The primary mode/generation is unchanged; do not hold UserGuard
+            // while publishing, because the session notification has its own lock.
+            const bool sent = ModeNotice::send(dock_notice, display().external.gate.ticket(), [](u64 name, const void* data, u32 size) {
+                return nt_success(publish_wnf(name, data, size));
+            });
+            PN_INFO("[panel] %lld %d 0 extnotice %u %u %u %u", display_probe_ms(), int(getpid()),
+                    dock_w, dock_h, count, unsigned(sent));
+            display().ev.notify_all();
+        }
+#endif
+        return;
+    }
+    if (line.starts_with("?live ") || line == "?stock") {
+#ifdef POCKETNT_TEST_RESOURCES
+        const char* opt = std::getenv("POCKETNT_LAB_VIEWPORT");
+        const char* native_opt = std::getenv("POCKETNT_LAB_NATIVE_VIEWPORT");
+        if (!from || !display_probe_enabled()) return;
+        UserGuard guard;
+        auto& d = display();
+        auto& live = d.live;
+        const bool stock = opt && std::string_view(opt) == "1" && !native_opt;
+        // The socket host never calls boot() and has build=0. Only use the
+        // actual build reported by the registered compositor's copied frame;
+        // the ordinary guest boot still determines it from ntdll.
+        const bool native = !opt && native_opt && std::string_view(native_opt) == "1" &&
+            boot_panel::active(d.probe.build, g_config.screen_w, g_config.screen_h) &&
+            native_panel(g_config.screen_w, g_config.screen_h);
+        auto gate_sample = [&](unsigned reason) {
+            static std::atomic<unsigned> budget{8};
+            if (display_sample(budget))
+                PN_INFO("[panel] %lld %d 0 livegate %u %u %u %llu %llu", display_probe_ms(), int(getpid()),
+                        reason, unsigned(stock) | (unsigned(native) << 1), d.probe.build,
+                        static_cast<unsigned long long>(d.gate.ticket()),
+                        static_cast<unsigned long long>(d.probe.generation));
+        };
+        if (!(stock || native) || scale_range_enabled() || scale_trial_active()) { gate_sample(1); return; }
+        if (line == "?stock") {
+            if (live.phase == LiveTrial::Target) live.until = 0;
+            d.ev.notify_all();
+            return;
+        }
+        const auto ticket = d.gate.ticket();
+        int w = 0, h = 0;
+        unsigned reason = 0;
+        if (std::sscanf(line.c_str(), "?live %4d %4d", &w, &h) != 2 ||
+            line != "?live " + std::to_string(w) + " " + std::to_string(h) + " " + std::to_string(ticket)) reason = 2;
+        else if (!ready() || !session_has(SLOT_WNF) || d.ending) reason = 3;
+        else if (!(native ? d.w == g_config.screen_w && d.h == g_config.screen_h : d.w == 1440 && d.h == 2560)) reason = 4;
+        else if (d.notice.last != ticket || !d.probe.checkpoints || !d.probe.whole || d.probe.generation != ticket) reason = 5;
+        else if (!live.begin(w, h, ticket, d.gate, d.probe.pid, now_ms(), native)) reason = 6;
+        else {
+            resize_screen(live.width, live.height);
+            d.ev.notify_all();
+        }
+        gate_sample(reason);
+        log_live(d);
+#endif
+        return;
+    }
+    if (line == "?scale-arm" || line == "?scale-cancel") {
+        if (!from || !display_probe_enabled()) return;
+        UserGuard guard;
+        auto& d = display();
+        const auto t = display_probe_ms();
+        bool armed = false;
+        if (line == "?scale-cancel") d.scale_trial.cancel();
+        else if (scale_range_enabled() && !scale_trial_active() && !d.ending &&
+                 d.gate.confirmed == d.gate.ticket() && panel_detail::trial_panel(current_panel_mode()))
+            armed = d.scale_trial.arm(t);
+        PN_INFO("[panel] %lld %d 0 arm %d %d", t, int(getpid()), int(line == "?scale-arm"), int(armed));
+        return;
+    }
+    if (line == "?panel") {
+        if (!from || !display_probe_enabled()) return;
+        UserGuard guard;
+        auto& d = display();
+        auto& sample = d.probe;
+        if (!sample.mark()) return;
+        const auto t = display_probe_ms();
+        const auto w = screen_w(), h = screen_h();
+        const auto scale = panel_detail::effective({static_cast<u32>(w), static_cast<u32>(h)}, scale_trial_active(), tablet_density_active()).scale;
+        // Host snapshots get role 0. The last producer can be absent or stale.
+        PN_INFO("[panel] %lld %d 0 mark %u %d %d %u %llu", t, int(getpid()), sample.checkpoints, int(w), int(h),
+                scale, static_cast<unsigned long long>(d.gate.ticket()));
+        if (d.external.facilities.prepared()) {
+            const auto& ext = d.external;
+            PN_INFO("[panel] %lld %d 0 externalstate %u %u %llu %llu %u", t, int(getpid()),
+                    ext.facilities.installed, ext.flips.load(),
+                    static_cast<unsigned long long>(ext.gate.ticket()), static_cast<unsigned long long>(ext.gate.confirmed),
+                    ext.facilities.topology({u32(w), u32(h)}).count);
+            const auto app = dcomp::projection_work_snapshot();
+            PN_INFO("[panel] %lld %d 0 appwork %u %llu %llu %llu %llu", t, int(getpid()), sample.checkpoints,
+                    static_cast<unsigned long long>(app[0]), static_cast<unsigned long long>(app[1]),
+                    static_cast<unsigned long long>(app[2]), static_cast<unsigned long long>(app[3]));
+            PN_INFO("[panel] %lld %d 0 appframe %u %llu %llu %llu %llu", t, int(getpid()), sample.checkpoints,
+                    static_cast<unsigned long long>(app[4]), static_cast<unsigned long long>(app[5]),
+                    static_cast<unsigned long long>(app[6]), static_cast<unsigned long long>(app[7]));
+        }
+        PN_INFO("[panel] %lld %d 0 copies %u %d %llu %u %u", t, int(getpid()), sample.checkpoints, sample.pid,
+                static_cast<unsigned long long>(sample.generation), sample.whole, sample.partial);
+        const auto work = dcomp::display_work_snapshot();
+        PN_INFO("[panel] %lld %d 0 chromework %u %llu %llu %llu %llu", t, int(getpid()), sample.checkpoints,
+                static_cast<unsigned long long>(work[0]), static_cast<unsigned long long>(work[1]),
+                static_cast<unsigned long long>(work[2]), static_cast<unsigned long long>(work[3]));
+        PN_INFO("[panel] %lld %d 0 chromeframe %u %llu %llu %llu %llu", t, int(getpid()), sample.checkpoints,
+                static_cast<unsigned long long>(work[4]), static_cast<unsigned long long>(work[5]),
+                static_cast<unsigned long long>(work[6]), static_cast<unsigned long long>(work[7]));
+        return;
+    }
     if (line == "X") {
         shut_down();
         return;
     }
     if (line[0] == 'r') {
         run_program(line);
+        return;
+    }
+    if (line[0] == 'E') {
+        // This is a separate, local-coordinate touch plane; legacy clients
+        // never reach it, and touch_line verifies the presented generation.
+        if (from && from->known && from->external && !from->hidden) touch_line(line.c_str() + 2, 1);
         return;
     }
     if (phone_line(line) || camera_line(line)) return;
@@ -750,7 +1035,7 @@ void take_line(const std::string& line, Client* from = nullptr) {
             if (line == "z 0 0") release_keys();
             UserGuard g;
             if (std::sscanf(line.c_str(), "z %d %d", &w, &h) == 2 && w >= 200 && h >= 200) resize_screen(std::min(w, kScreenMost), std::min(h, kScreenMost));
-            g_w = screen_w(), g_h = screen_h();
+            // arrange publishes the geometry after a matching present.
             return;
         }
         unsigned long long hwnd = 0;
@@ -764,7 +1049,11 @@ void take_line(const std::string& line, Client* from = nullptr) {
                 from->h = std::clamp(h, 200, kScreenMost);
             }
             from->view = hwnd;
-            if (!from->known) from->known = from->fresh = true;
+            if (!from->known) {
+                from->external = line[0] == 'z' && line.ends_with(" g e") && display().external.facilities.prepared();
+                from->tagged = line[0] == 'z' && (line.ends_with(" g") || from->external);
+                from->known = from->fresh = true;
+            }
         }
         if (from->hidden) keys_up_unless_seen();
         display().ev.notify_all();
@@ -850,7 +1139,12 @@ void follow_input_file(std::string p) {
 }
 
 bool send_frame(Client& c, int memory, i32 w, i32 h) {
-    return send_memory(c, memory, numbers('f', {w, h, w * 4, static_cast<i32>(kFrameHeader)}));
+    auto line = numbers('f', {w, h, w * 4, static_cast<i32>(kFrameHeader)});
+    if (c.tagged && !c.view) {
+        c.sent_generation = display().gate.ticket();
+        line += " " + std::to_string(c.sent_generation);
+    }
+    return send_memory(c, memory, line);
 }
 
 bool send_memory(Client& c, int memory, const std::string& line) {
@@ -944,9 +1238,11 @@ bool tell_display(const std::string& text) {
     return true;
 }
 
-bool end_session(bool restart) {
+bool end_session(bool restart, bool deliberate) {
     u32 none = 0;
-    const bool first = display().ending.compare_exchange_strong(none, restart ? 2 : 1);
+    const bool trial = restart && deliberate && scale_range_enabled() && !scale_trial_active() &&
+                       display().scale_trial.take(true, display_probe_ms());
+    const bool first = display().ending.compare_exchange_strong(none, trial ? 3 : restart ? 2 : 1);
     display().ev.notify_all();
     return first;
 }

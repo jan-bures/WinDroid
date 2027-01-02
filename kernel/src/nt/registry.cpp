@@ -5,6 +5,10 @@
 
 #include "../fs.hpp"
 #include "../file.hpp"
+#include "../boot.hpp"
+#include "../boot_panel.hpp"
+#include "../uix_boot_metrics.hpp"
+#include "../debug.hpp"
 #include "../log.hpp"
 #include "../registry.hpp"
 #include "../syscall.hpp"
@@ -441,6 +445,47 @@ NTSYS(NtQueryValueKey) {
     std::u16string name = read_ustr(c.arg(1));
     RegistryLock lk;
     const RegValue* v = reg_value(*k->node, name);
+    if (display_probe_enabled()) {
+        const unsigned role = display_role(process().image_path);
+        if (role == 1 || role == 3) {
+            if (const auto pref = boot_panel::uix_preference(k->name, name)) {
+                unsigned actual = 0;
+                if (v && v->type == 4 && v->data.size() == 4)
+                    std::memcpy(&actual, v->data.data(), sizeof actual);
+                if (actual > 3840) actual = 0;
+                PN_DISPLAY_SAMPLE(24, "uixsetting %u %u %u %u", pref, actual, role, unsigned(v != nullptr));
+            }
+        }
+        if ((role==1 || role==3 || role==4) && boot_panel::tile_preference(k->name,name)) {
+            unsigned actual=0;
+            if(v && v->type==reg::REG_DWORD && v->data.size()==4)
+                std::memcpy(&actual,v->data.data(),sizeof actual);
+            PN_DISPLAY_SAMPLE(24, "tilesetting %u %u %u %u",role,actual,unsigned(v!=nullptr),v?v->type:0u);
+        }
+        if (const auto pref=boot_panel::quick_count_preference(k->name,name)) {
+            unsigned actual=0;
+            if(v && v->type==reg::REG_DWORD && v->data.size()==4) std::memcpy(&actual,v->data.data(),4);
+            if(actual>32) actual=0;
+            PN_DISPLAY_SAMPLE(24, "quicksetting %u %u %u %u",pref,actual,role,unsigned(v!=nullptr));
+        }
+        if (auto pref = scale_preference(k->name, name)) {
+            PN_DISPLAY_SAMPLE(24, "lookup %u %d", pref, int(v != nullptr));
+            if ((pref == 4 || pref == 5) && boot_panel::temporary(k->name, name)) {
+                const bool stock = v && boot_panel::stock(v->type, v->data.data(), v->data.size(), pref == 4 ? 1440 : 2560);
+                PN_DISPLAY_SAMPLE(8, "selector %u %d", pref, v ? int(stock) : -1);
+                // Lab30's read-only size override did not restore Chrome and
+                // requested a missing family. Preserve the actual query now.
+                if (display_role(process().image_path) == 1) {
+                    unsigned actual = 0;
+                    if (v && v->type == 4 && v->data.size() == 4)
+                        std::memcpy(&actual, v->data.data(), sizeof actual);
+                    if (actual > 3840) actual = 0;
+                    const unsigned callers = uix_boot::chrome_callers(callers_of(*c.uc));
+                    PN_DISPLAY_SAMPLE(24, "chromereg %u %u %u", pref, actual, callers);
+                }
+            }
+        }
+    }
     PN_TRACE("    value %s\\%s%s", narrow(k->name).c_str(), narrow(name).c_str(), v ? "" : " (none)");
     if (!v) return st::OBJECT_NAME_NOT_FOUND;
     std::vector<u8> blob;
@@ -512,6 +557,16 @@ NTSYS(NtSetValueKey) {
     const std::u16string name = read_ustr(c.arg(1));
     s = change(*k, "set values in", [&] { return reg_set_value(*k->node, name, c.arg32(3), gp<u8>(c.arg(4)), size); });
     if (nt_success(s)) value_was_set(*k->node, name, c.arg32(3), gp<u8>(c.arg(4)), size);
+    if (display_probe_enabled()) {
+        if (const auto pref=boot_panel::quick_count_preference(k->name,name)) {
+            unsigned actual=0;
+            if(c.arg32(3)==reg::REG_DWORD && size==4) std::memcpy(&actual,gp<u8>(c.arg(4)),4);
+            if(actual>32) actual=0;
+            PN_DISPLAY_SAMPLE(24, "quickstore %u %u %u %u",pref,actual,display_role(process().image_path),static_cast<unsigned>(s));
+        }
+        if (auto pref = scale_preference(k->name, name))
+            PN_DISPLAY_SAMPLE(12, "store %u %u", pref, static_cast<unsigned>(s));
+    }
     if (nt_success(s) && is_timezone_switch(name)) timezone_switched();
     return s;
 }

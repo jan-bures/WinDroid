@@ -1,4 +1,5 @@
 #include "image.hpp"
+#include "emulator_counter.hpp"
 
 #include <dirent.h>
 #include <fcntl.h>
@@ -9,6 +10,7 @@
 #include <time.h>
 #include <unistd.h>
 
+#include <algorithm>
 #include <cerrno>
 #include <cstdio>
 #include <cstdlib>
@@ -541,12 +543,54 @@ void images_init(const std::string& root, bool tidy) {
     if (tidy) tidy_shared_images();
 }
 
+// Only an opt-in emulator session. All guest image mappings are MAP_PRIVATE;
+// leave on-disk files and cached shared images unchanged. Rewrite the exact
+// cycle counter read to the same virtual count our existing SIGILL handler
+// supplies on Android hardware. No other system register or instruction is
+// changed. Restore the original page protection before guest execution.
+static NTSTATUS emulator_cycle_reads(const Section& sec, u64 base) {
+    static const char* setting = std::getenv("POCKETNT_EMULATOR_CLOCK");
+    const auto& img = sec.img;
+    if (!setting || std::strcmp(setting, "1") || img.machine != IMAGE_FILE_MACHINE_ARM64 || img.il_only)
+        return st::SUCCESS;
+    auto& as = AddressSpace::get();
+    unsigned patched = 0;
+    for (const auto& sc : img.sections) {
+        if (!runs_code(sc) || !(sc.chars & 0x20) || sc.va >= img.size_of_image || (sc.va & 3)) continue;
+        const auto bytes = std::min({sc.raw_size, sc.vsize, img.size_of_image - sc.va});
+        auto* words = gp<u32>(base + sc.va);
+        const auto locations = emulator_counter::sites(words, bytes / sizeof(u32));
+        for (size_t i = 0; i < locations.size();) {
+            const u64 page = align_down(base + sc.va + locations[i] * sizeof(u32), kPage);
+            u64 at = page, size = kPage;
+            u32 old;
+            auto status = as.protect(at, size, PAGE_READWRITE, old);
+            if (!nt_success(status)) return status;
+            for (; i < locations.size() && align_down(base + sc.va + locations[i] * sizeof(u32), kPage) == page; ++i) {
+                auto& insn = words[locations[i]];
+                insn = emulator_counter::replacement(insn);
+                ++patched;
+            }
+            u32 ignored;
+            status = as.protect(at, size, old, ignored);
+            if (!nt_success(status)) return status;
+            __builtin___clear_cache(gp<char>(page), gp<char>(page + kPage));
+        }
+    }
+    if (patched) PN_INFO("[emulator-clock] substituted %u cycle counter reads", patched);
+    return st::SUCCESS;
+}
+
 NTSTATUS map_image(const std::shared_ptr<Section>& sec, u64& base) {
     const ImageInfo& img = sec->img;
     Origin o;
     if (int fd = shared_image(*sec, o); fd >= 0) {
         NTSTATUS s = map_shared_image(sec, fd, o.base, base);
         ::close(fd);
+        if (nt_success(s)) {
+            s = emulator_cycle_reads(*sec, base);
+            if (!nt_success(s)) AddressSpace::get().unmap_view(base);
+        }
         return s;
     }
     auto& as = AddressSpace::get();
@@ -569,6 +613,8 @@ NTSTATUS map_image(const std::shared_ptr<Section>& sec, u64& base) {
     u32 old;
     as.protect(hb, hs, PAGE_READONLY, old);
     for (auto& sc : img.sections) protect_section(at, img, sc, section_protection(sc.chars));
+    s = emulator_cycle_reads(*sec, at);
+    if (!nt_success(s)) { as.unmap_view(at); return s; }
     base = at;
     return st::SUCCESS;
 }

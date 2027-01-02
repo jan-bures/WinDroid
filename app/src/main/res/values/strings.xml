@@ -1,11 +1,11 @@
 <resources>
-    <string name="app_name" translatable="false">WinDroid</string>
+    <string name="app_name" translatable="false">WinDroid Lab</string>
     <string name="ask_install">Install Windows</string>
-    <string name="ask_install_text">Download the system image %1$s, or import a windows.w10p file that you have already.</string>
+    <string name="ask_install_text">Download the verified upstream image (about 670 MB), or choose a local windows.w10p file. Only use Windows images you have permission to use.</string>
     <string name="ask_repair">Windows has to be repaired</string>
-    <string name="ask_repair_text">It was cut off during its first start or an update and cannot go on from there. Download the system image %1$s again or import a local file; Windows starts as soon as it is repaired.</string>
-    <string name="ask_update">A new system image is there</string>
-    <string name="ask_update_text">Image %1$s is ready to be downloaded. Your files and settings stay.</string>
+    <string name="ask_repair_text">Download the verified upstream image again or import an authorized local windows.w10p image to repair Windows.</string>
+    <string name="ask_update">Import a Windows image</string>
+    <string name="ask_update_text">Download the verified upstream image or choose a local windows.w10p file.</string>
     <string name="ask_wrong">The image was not installed</string>
     <string name="download_image">Download image</string>
     <string name="download_update">Download &amp; update</string>
@@ -19,7 +19,7 @@
     <string name="pack_space">Not enough space: %1$s are free, %2$s are needed.</string>
     <string name="downloading">Downloading the system image</string>
     <string name="downloading_hint">It is installed by itself afterwards. You can leave the app; the download goes on.</string>
-    <string name="downloading_probing">Looking for the fastest route…</string>
+    <string name="downloading_probing">Connecting to GitHub…</string>
     <string name="downloading_checking">Checking the file…</string>
     <string name="left_seconds">less than a minute left</string>
     <string name="left_minutes">about %1$d min left</string>
@@ -62,6 +62,7 @@
     <string name="ended_forbidden">Android forbids a system call that the kernel uses (SIGSYS).</string>
     <string name="restarts_often">Windows has restarted several times in a row.</string>
     <string name="ended_code">The kernel ended with code %1$d.</string>
+    <string name="ended_segv">The kernel stopped with code %1$d (SIGSEGV). If this repeats, keep the drive and review the logs. Check for native ARM64 Android with 4 KiB pages before retrying.</string>
     <string name="ended_limit">Android ended it (SIGKILL), most likely because there were more than 32 child processes. “Try again” shows how to lift that limit.</string>
     <string name="limit_title">One setting before Windows starts</string>
     <string name="limit_why">Windows has many processes. Android ends an app’s child processes beyond 32, and all of Windows with them, unless you allow more. Only you can do that, in Android’s settings.</string>
@@ -97,7 +98,7 @@
 
     <!-- Settings & Menu -->
     <string name="menu">Menu</string>
-    <string name="settings_version">WinDroid %1$s</string>
+    <string name="settings_version">WinDroid Lab %1$s · Independent fork. Install updates manually.</string>
     <string name="settings_title">Settings</string>
     <string name="back">Back</string>
     <string name="settings_section_update">App</string>
@@ -120,7 +121,7 @@
     <string name="image_installed_none">Not installed yet</string>
     <string name="image_installed_unknown">Installed</string>
     <string name="image_installed_local">Imported file</string>
-    <string name="image_status_ok">Up to date</string>
+    <string name="image_status_ok">Installed</string>
     <string name="image_status_update">Update available</string>
     <string name="image_overlay_summary">%1$d files (%2$s)</string>
     <string name="image_overlay_none">None</string>
@@ -128,7 +129,7 @@
     <string name="image_status_busy">In progress</string>
     <string name="image_details">Details</string>
     <string name="image_hint_packed">A newer version of the app brings a newer image.</string>
-    <string name="image_hint_none">Download %1$s, or import a file that you have already.</string>
+    <string name="image_hint_none">Download the verified upstream image or import an authorized local windows.w10p file.</string>
     <string name="image_hint_update">%1$s is there. Your files and settings stay when you update.</string>
     <string name="image_hint_begun">%1$s: %2$s are downloaded already, and the rest goes on from there.</string>
     <string name="image_hint_ok">Your files and settings stay when you update or import.</string>
@@ -167,4 +168,67 @@
     <string name="update_reason_network">network or mirror unreachable</string>
     <string name="update_reason_verify">APK signature or checksum verification failed</string>
     <string name="update_reason_storage">not enough free storage space</string>
+    <string name="packages_title">Windows app packages</string>
+    <string name="packages_hint">Review a local package or a trusted catalog. To copy a package, complete Windows setup and shut it down first. Only use packages you have permission to use.</string>
+    <string name="packages_pick">Review app package</string>
+    <string name="packages_copying">Copying and checking…</string>
+    <string name="packages_stopped">Turn off Windows before importing a package.</string>
+    <string name="packages_ready">Copied %1$s to Windows Downloads. Start Windows and open it in File Explorer. Package compatibility and authenticity have not been verified.\n\nSHA-256: %2$s</string>
+    <string name="packages_failed">Could not import: %1$s</string>
+    <string name="catalog_pick">Open local catalog</string>
+    <string name="catalog_error">Choose a valid WinDroid Lab catalog export and select the entry again.</string>
+    <string name="catalog_confirm">%1$s · %2$s\nSuggested prerequisite order: %3$s\nSHA-256: %4$s\n\nChoose the matching local package. Only use a trusted catalog. A matching digest does not establish publisher identity or compatibility. Dependencies must be imported separately.</string>
+    <string name="package_size_error">File size differs from the selected catalog entry. Check the version and choose a complete package.</string>
+    <string name="package_digest_error">SHA-256 differs from the selected catalog entry. Nothing was copied. Check the source and choose a trusted matching file.</string>
+    <string name="package_space_error">Free up storage on Android, then select the package again. WinDroid Lab keeps 256 MiB free.</string>
+    <string name="package_metadata_error">Conflicting manifest or block map entries. Choose an intact package from the publisher.</string>
+    <string name="package_read_error">Cannot read this package. Choose a local AppX or MSIX file or bundle up to 2 GiB with a valid manifest and block map.</string>
+    <string name="package_retry">Choose again</string>
+    <string name="review_ready">Check the manifest and digest before copying. Windows still needs to verify and install the package.</string>
+    <string name="review_only">Preview only. Nothing copied to Windows. Finish setup and turn off Windows before copying. Publisher and compatibility are unverified.</string>
+    <string name="review_matched">Size and SHA-256 match the selected catalog entry.</string>
+    <string name="review_copy">Copy to Downloads</string>
+    <string name="review_x86">This x86 or x64 package does not target the ARM Windows guest.</string>
+    <string name="review_newer">The declared Mobile or Universal minimum is newer than Windows 10 Mobile build 15254.</string>
+    <string name="review_family">The manifest lists neither Windows.Mobile nor Windows.Universal as a target.</string>
+    <string name="review_bundle">Bundle preview only. Individual package requirements have not been checked.</string>
+    <string name="display_samples">Record display samples</string>
+    <string name="display_samples_about">Collect numerical display events on next Windows start. Scale range queries also enable sampling.</string>
+    <string name="display_report">Preview display report</string>
+    <string name="docking_report">Preview docking package report</string>
+    <string name="docking_report_off">Finish setup and turn off Windows before inspecting docking package state.</string>
+    <string name="scale_mark">Record display checkpoint</string>
+    <string name="scale_range">Answer display scale range queries</string>
+    <string name="scale_range_about">Off by default. Takes effect on the next Windows start. Reports available steps without changing scale.</string>
+    <string name="scale_instructions" formatted="false">Enable range queries before boot. After setup, save your work and record a checkpoint. Arm only on the default panel. Confirm arm 1 1 in Logs → Kernel → Preview display report before using Windows Display settings.</string>
+    <string name="panel_ended">Fold test ended. Save the Kernel report, then use Start Windows for the standard display. Your drive is unchanged by recovery.</string>
+    <string name="panel_boot">Start Windows at Fold size once</string>
+    <string name="continuum_boot">Start external display experiment once</string>
+    <string name="continuum_cold_boot">Boot docked once</string>
+    <string name="continuum_warning">Prepares a second 1280 x 720 landscape reference monitor (external touch omitted for this test). Start external display experiment once boots the phone display only; attach from Lab Settings after Start appears. Boot docked once instead publishes the backed monitor during normal guest initialization. The desktop shell may not start; both experiments stop rather than retrying. Your existing drive is retained.</string>
+    <string name="continuum_attach">Attach external display once</string>
+    <string name="continuum_phone">Show phone display</string>
+    <string name="continuum_desktop">Show external display</string>
+    <string name="guest_start_test">Go to Windows Start (temporary shortcut)</string>
+    <string name="panel_control">Boot 1080 × 1920 diagnostic once</string>
+    <string name="auto_fold_layout">Automatically switch Fold layouts</string>
+    <string name="auto_fold_about">Off by default. With display samples enabled, opening WinDroid on a full Fold screen starts Windows at that native size. Folding or unfolding an active native session restarts Windows to fit the other screen. Save your work first. Settings Start still uses stock recovery; external display tests are unchanged.</string>
+    <string name="auto_fold_switching">Switching layout: restarting Windows normally.</string>
+    <string name="panel_restart">Restart Windows to fit this screen</string>
+    <string name="panel_restart_warning">Save your work. Windows will shut down normally, then start once at %1$d × %2$d. Keep the screen in this position. This is experimental: Windows system bars may be missing. If shutdown fails, Lab will not restart automatically. Your installed drive is retained.</string>
+    <string name="panel_restart_cancelled">Resize restart cancelled. Start Windows normally when ready.</string>
+    <string name="panel_refused">Turn Windows off, use a full portrait Fold screen and keep it still. Enable display samples only.</string>
+    <string name="panel_warning">Start the Windows shell at %1$d × %2$d for this boot? The shell may freeze or exit. Keep the screen open in this position. If needed, turn Windows off from Lab and use normal Start for 1440 × 2560. Keep the installed drive.</string>
+    <string name="live_arm">Try Fold resize once</string>
+    <string name="live_native_arm">Try native live resize once</string>
+    <string name="live_native_warning">Request %1$d × %2$d without restarting? Save your work. This experimental mode may freeze Windows. Lab will request the original boot size again within 30 seconds; if recovery fails, shut down normally in Lab. Keep the installed drive.</string>
+    <string name="live_warning">Save your work first. This may stop the Windows compositor. Keep the phone still. Lab will request the visible size on the current Windows monitor for up to 30 seconds and request the original size again. If Windows freezes, use Android settings in Lab to turn Windows off and start it again. Keep the installed drive.</string>
+    <string name="live_restore">Request original size</string>
+    <string name="live_recover">If the screen stays frozen, turn Windows off and start it again. Do not clear app storage.</string>
+    <string name="live_refused">No resize sent. Check the stock frame and available Fold size, then try again.</string>
+    <string name="scale_arm" formatted="false">Arm one scale change</string>
+    <string name="scale_disarm" formatted="false">Disarm scale change</string>
+    <string name="scale_warning" formatted="false">For three minutes, allow the Windows Settings broker to request one step down from 400%. Save work in Lab before moving left one step and selecting Apply. Windows may restart even on failure. The scale lasts one boot. Stop and start Windows normally to return to 400%.</string>
+    <string name="scale_active" formatted="false">One-boot trial requested. Check the actual scale in Logs → Kernel → Preview display report. Shut down Windows normally and start it again to restore 400%.</string>
+    <string name="scale_sent" formatted="false">Request sent. Check Logs → Kernel → Preview display report for confirmation.</string>
 </resources>

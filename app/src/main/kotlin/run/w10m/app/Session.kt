@@ -38,11 +38,17 @@ class Session private constructor(private val context: Context) : Link.Listener 
     /** Others who want to know of it: the settings, while they are to be seen. */
     private val watchers = LinkedHashSet<(State) -> Unit>()
     /** On a thread of the link. */
-    @Volatile var onNewFrame: (Frame, Rect?) -> Unit = { _, _ -> }
-    @Volatile var frame: Frame? = null
-        private set
-    var link: Link? = null
-        private set
+    private var onNewFrame: (Frame, Rect?) -> Unit = { _, _ -> }
+
+    fun subscribeScreen(show: (Frame, Rect?) -> Unit) = synchronized(frames) {
+        onNewFrame = show
+        frame?.let { show(it, null) }
+        Unit
+    }
+    var onScreenStart: () -> Unit = {}
+    private val frames = DisplaySession.Frames<Link, Frame>()
+    val frame: Frame? get() = frames.latest()
+    val link: Link? get() = frames.owner()
 
     private val main = Handler(Looper.getMainLooper())
     private var device: Device? = null
@@ -55,6 +61,8 @@ class Session private constructor(private val context: Context) : Link.Listener 
     private var process: Process? = null
     /** Ends the processes of the last Windows. The next one waits for it, or its own would be ended as well. */
     private var ending: Thread? = null
+    // State.Off may precede the asynchronous kernel cleanup. Do not write into the drive while it is still ending.
+    fun canPlacePackage() = state == State.Off && ending?.isAlive != true && windows.firstStart() == Windows.FirstStart.DONE
     /** When Windows restarted by itself. */
     private val restarts = ArrayDeque<Long>()
     /** While the drive is unpacked, and while Windows does what it does only once. */
@@ -63,7 +71,10 @@ class Session private constructor(private val context: Context) : Link.Listener 
     var settingUp = false
         private set
     /** Counts starts and stops: what an earlier one still has to say is not heard. */
-    private var round = 0
+    @Volatile private var round = 0
+    private var bootStartedMs = 0L
+    private var kernelStartedMs = 0L
+    private var bootWasSettingUp = false
 
     private fun become(s: State) {
         val other = s::class != state::class
@@ -88,8 +99,8 @@ class Session private constructor(private val context: Context) : Link.Listener 
     var stayOff = false
 
     /** Whether there is a view that shows the screen. Windows starts with the first one. */
-    fun seen(yes: Boolean) {
-        if (yes) link?.size(WIDTH, HEIGHT) else link?.size(0, 0)
+    fun seen(yes: Boolean, viewWidth: Int = 0, viewHeight: Int = 0, fullWindow: Boolean = false) {
+        link?.let { if (yes) it.size(it.display.width, it.display.height) else it.size(0, 0) }
         camera.seen(yes)
         wifi.seen(yes)
         visible = yes
@@ -98,7 +109,13 @@ class Session private constructor(private val context: Context) : Link.Listener 
         val stay = stayOff
         stayOff = false
         when (state) {
-            State.Off -> if (!stay) start()
+            State.Off -> if (!stay) {
+                // A visible cold launch may choose the verified native panel. The explicit
+                // Settings Start/Retry path remains the unmodified stock recovery.
+                val automatic = windows.autoFoldLayout && DisplaySession.autoColdPanel(true,
+                    canBootPanel(), fullWindow, viewWidth, viewHeight)
+                if (!automatic || !bootPanel(viewWidth, viewHeight)) start()
+            }
             State.Limited, is State.Choose, is State.Failed -> {}
             // If the user had left while it was started, Android refused it. Without it Android ends all of Windows in the
             // background, for the processor time that its processes take (02-kernel.md, section 5).
@@ -108,9 +125,6 @@ class Session private constructor(private val context: Context) : Link.Listener 
 
     /** Until the app ends, or Android has ended Windows: the user wants it with few processes rather than change Android. */
     private var despite = false
-
-    /** Only trigger automatic first-boot GitHub Release download once per app process so failures do not loop. */
-    private var autoDownloadAttempted = false
 
     fun startDespite() {
         despite = true
@@ -122,9 +136,9 @@ class Session private constructor(private val context: Context) : Link.Listener 
     val goesOn get() = next != null
 
     /** Whether a new image can be put in place now: not while the drive is worked on or Windows shuts down. */
-    val canChangeImage get() = when (val s = state) {
-        is State.Unpacking -> s.work == Windows.Work.DOWNLOAD
-        else -> s != State.Closing
+    val canChangeImage get() = when (state) {
+        is State.Unpacking -> false
+        else -> state != State.Closing
     }
 
     /** Whether Windows has to shut down for that first. */
@@ -142,12 +156,6 @@ class Session private constructor(private val context: Context) : Link.Listener 
         become(State.Choose(windows.ask(), wrong))
     }
 
-    /** Skip the pending GitHub Release image update for this APK's [Windows.imageTag] and boot immediately. */
-    fun skipImageUpdate() {
-        windows.skipImageUpdate()
-        start()
-    }
-
     /** Works on the file of the download. The next one waits for it, or both would write to it. */
     private var fetching: Thread? = null
 
@@ -161,7 +169,6 @@ class Session private constructor(private val context: Context) : Link.Listener 
 
     private fun fetch() {
         val mine = ++round
-        autoDownloadAttempted = true
         windows.cancelDownload()
         SessionService.start(context)
         val looking = State.Unpacking(Windows.Work.DOWNLOAD, null, context.getString(R.string.downloading_probing))
@@ -213,17 +220,15 @@ class Session private constructor(private val context: Context) : Link.Listener 
     }
 
     /**
-     * The user stops the download. What is there of it stays, and the next one goes on from it. Windows, if there is one, can
-     * be started as it is, and does not ask for the same image again; the settings have it.
+     * The user stops the download. The partial file remains for a verified resume; the chooser also allows local import or starting an existing drive.
      */
     fun cancelDownload() {
         if ((state as? State.Unpacking)?.work != Windows.Work.DOWNLOAD) return
-        if (windows.lacksPack()) return choose(null)
-        windows.skipImageUpdate()
-        stop()
+        windows.cancelDownload()
+        choose(null)
     }
 
-    /** Looks at a file that the user has chosen, before a download or a running Windows is given up for it. */
+    /** Looks at a file that the user has chosen, before shutting down Windows. */
     fun check(pack: Uri, wrong: (why: String) -> Unit, good: (name: String) -> Unit) {
         Thread({
             val name = runCatching { windows.check(pack) }.onFailure { Log.i(TAG, "check", it) }
@@ -232,7 +237,7 @@ class Session private constructor(private val context: Context) : Link.Listener 
     }
 
     /**
-     * The user has chosen a local pack file. Cancels any in-flight download, copies it, and starts Windows. One that runs is
+     * The user has chosen a local pack file. Copies it, and starts Windows. One that runs is
      * shut down first.
      */
     fun take(pack: Uri) {
@@ -244,13 +249,13 @@ class Session private constructor(private val context: Context) : Link.Listener 
 
     private fun copy(pack: Uri) {
         val mine = ++round
-        windows.cancelDownload()
         SessionService.start(context)
         become(State.Unpacking(Windows.Work.COPY, null))
         awake.acquire(60 * 60 * 1000L)
         fun later(what: () -> Unit) = main.post { if (round == mine) what() }
         Thread({
             try {
+                fetching?.join()
                 windows.take(pack) { done -> later { become(State.Unpacking(Windows.Work.COPY, done)) } }
                 later {
                     awake.release()
@@ -268,17 +273,84 @@ class Session private constructor(private val context: Context) : Link.Listener 
         }, "copy").start()
     }
 
-    fun start() {
+    fun start() = start(false)
+
+    private fun panelReady() = windows.isImageInstalled() && windows.setupComplete() &&
+        windows.displaySamples && !windows.readScaleRange && !windows.lacksPack() && !windows.settingUp()
+
+    fun canBootPanel() = state == State.Off && panelReady()
+
+    fun canBootContinuum(w: Int, h: Int) = canBootPanel() && w == 1968 && h == 2184
+    fun bootContinuum(w: Int, h: Int, cold: Boolean = false): Boolean {
+        if (!canBootContinuum(w, h)) return false
+        start(false, w, h, true, cold)
+        return true
+    }
+    fun canAttachContinuum(w: Int, h: Int): Boolean {
+        val f = frame ?: return false
+        return state == State.Running && !settingUp && next == null && w == 1968 && h == 2184 &&
+            link?.display?.canAttachDock() == true && f.source == 0 && f.width == 1440 && f.height == 2560
+    }
+    fun attachContinuum(w: Int, h: Int): Boolean {
+        if (!canAttachContinuum(w, h)) return false
+        return link?.attachDock() == true
+    }
+    fun canSwapOutput() = state == State.Running && link?.display?.continuum == true && frames.hasExternal()
+    fun swapOutput(): Boolean {
+        if (!canSwapOutput()) return false
+        val source = if (frame?.source == 1) 0 else 1
+        return frames.select(source) { onNewFrame(it, null) }
+    }
+
+    private val panelRestart = DisplaySession.PanelRestart<Link>()
+    fun canRestartPanel(w: Int, h: Int): Boolean {
+        val current = link ?: return false
+        val drawn = frame ?: return false
+        return state == State.Running && !settingUp && next == null && !panelRestart.pending() && panelReady() &&
+            current.display.samples && !current.display.range && !current.display.trial && !current.display.continuum &&
+            !current.display.pendingViewport() && !current.display.usedViewport() &&
+            DisplaySession.panel(w, h) && (drawn.width != w || drawn.height != h)
+    }
+
+    fun restartPanel(w: Int, h: Int): Boolean {
+        if (!canRestartPanel(w, h)) return false
+        val current = link ?: return false
+        val drawn = frame ?: return false
+        if (!panelRestart.arm(current, w, h, drawn.width, drawn.height)) return false
+        turnOff() // waits for a real x 0 acknowledgement, not next/timeout
+        return true
+    }
+
+    fun canSendGuestShortcut(): Boolean {
+        val current = link ?: return false
+        return state == State.Running && !settingUp && next == null && !panelRestart.pending() &&
+            current.display.guestNavigation() && !current.display.pendingViewport() && !current.display.usedViewport()
+    }
+
+    fun sendGuestShortcut(shortcut: DisplaySession.GuestShortcut): Boolean {
+        if (!canSendGuestShortcut()) return false
+        val current = link ?: return false
+        // Ordinary Windows key events, from a finite set of explicit actions.
+        // Android may intercept the physical Meta key. Never retry or replay.
+        shortcut.send { code, down -> current.key(code, down) }
+        return true
+    }
+
+    fun bootPanel(w: Int, h: Int): Boolean {
+        if (!canBootPanel() || !DisplaySession.bootPanel(w, h)) return false
+        start(false, w, h)
+        return true
+    }
+
+    private fun start(trialRestart: Boolean, w: Int = WIDTH, h: Int = HEIGHT, continuum: Boolean = false, coldDock: Boolean = false) {
         val mine = ++round
         windows.unfit()?.let { return become(State.Failed(it)) }
         if (!windows.packed) {
             val cutOff = windows.copyCutOff()
             if (cutOff) return choose(context.getString(R.string.pack_cut_off))
             if (windows.lacksPack()) {
-                if (!autoDownloadAttempted) return fetch()
                 return choose(null)
             }
-            if (windows.hasImageUpdate()) return choose(null)
         }
         if (!despite && !windows.limit.lifted()) {
             SessionService.stop(context)
@@ -289,6 +361,8 @@ class Session private constructor(private val context: Context) : Link.Listener 
         become(State.Starting)
         awake.acquire(60 * 60 * 1000L)
         val began = SystemClock.elapsedRealtime()
+        bootStartedMs = began
+        bootWasSettingUp = settingUp
         fun later(what: () -> Unit) = main.post { if (round == mine) what() }
         val last = ending
         Thread({
@@ -303,7 +377,7 @@ class Session private constructor(private val context: Context) : Link.Listener 
                     // started for ever when the drive is put back each time.
                     val took = SystemClock.elapsedRealtime() - began
                     restarts.indices.forEach { restarts[it] += took }
-                    startKernel()
+                    startKernel(trialRestart, w, h, continuum, coldDock)
                 }
             } catch (e: Exception) {
                 Log.i(TAG, "unpack", e)
@@ -313,23 +387,29 @@ class Session private constructor(private val context: Context) : Link.Listener 
         }, "unpack").start()
     }
 
-    private fun startKernel() {
+    private fun startKernel(trialRestart: Boolean, w: Int, h: Int, continuum: Boolean, coldDock: Boolean) {
+        val display = DisplaySession(windows.displaySamples, windows.readScaleRange,
+            trialRestart, !settingUp && windows.setupComplete(), w, h, continuum, coldDock)
         val mine = round
+        kernelStartedMs = SystemClock.elapsedRealtime()
         become(State.Starting)
-        val socket = "w10m.${android.os.Process.myPid()}.${System.nanoTime()}"
+        onScreenStart()
+        val prefix = "w10m"
+        val socket = "$prefix.${android.os.Process.myPid()}.${System.nanoTime()}"
         val p = try {
-            windows.startKernel(socket, WIDTH, HEIGHT)
+            windows.startKernel(socket, display.width, display.height, display)
         } catch (e: java.io.IOException) {
             return fail("$e")
         }
         process = p
         val sound = Sound(context) { h -> visible.also { if (it) onSoundHint(h) } }.also { this.sound = it }
-        link = Link(socket, WIDTH, HEIGHT, this, sound).also { l ->
+        val reader = Link(socket, display.width, display.height, this, sound, display).also { l ->
             device = Device(context, main, l::tell).apply { seen(visible); start() }
             camera.begin(l::tell)
             wifi.begin(l::tell)
         }
-        windows.checkRemoteImageUpdateInBackground()
+        frames.attach(reader)
+        reader.connect()
         watchSetup(mine)
         Thread({
             val code = p.waitFor()
@@ -398,6 +478,11 @@ class Session private constructor(private val context: Context) : Link.Listener 
     fun stop() = stop(false)
 
     private fun stop(byItself: Boolean) {
+        if (panelRestart.pending()) {
+            panelRestart.cancel()
+            stayOff = true
+            Toast.makeText(context, R.string.panel_restart_cancelled, Toast.LENGTH_LONG).show()
+        }
         end(byItself)
         next?.let { what ->
             next = null
@@ -415,23 +500,25 @@ class Session private constructor(private val context: Context) : Link.Listener 
         device = null
         camera.end()
         wifi.end()
-        link?.close()
-        link = null
+        val old = link
+        frames.detach()
+        old?.close()
         sound?.stop()
         sound = null
-        frame = null
         settingUp = false
         awake.release()
         process?.let { ending = Thread { windows.end(it, byItself) }.apply { start() } }
         process = null
     }
 
-    override fun onFrame(frame: Frame, part: Rect?) {
-        val first = this.frame == null
-        this.frame = frame
-        onNewFrame(frame, part)
-        if (first) main.post {
-            if (state != State.Starting) return@post
+    override fun onFrame(sender: Link, frame: Frame, part: Rect?) {
+        if (frames.deliverOutput(sender, frame, frame.source, sender.display.continuum) { onNewFrame(frame, part) }) main.post {
+            if (sender !== link || state != State.Starting) return@post
+            val frameMs = SystemClock.elapsedRealtime()
+            if (bootStartedMs > 0 && kernelStartedMs >= bootStartedMs) {
+                Log.i("W10M.performance", "first_frame_ms=${frameMs - bootStartedMs} prepare_ms=${kernelStartedMs - bootStartedMs} kernel_ms=${frameMs - kernelStartedMs} setup=$bootWasSettingUp")
+                bootStartedMs = 0L
+            }
             become(State.Running)
             windows.toStart().forEach { link?.start(it) }
         }
@@ -443,12 +530,38 @@ class Session private constructor(private val context: Context) : Link.Listener 
 
     override fun onGone() = camera.gone()
 
-    override fun onEnded(restart: Boolean) {
+    override fun onEnded(sender: Link, restart: Boolean, trialRestart: Boolean) {
         val mine = round
         main.post {
-            if (round != mine) return@post
+            if (round != mine || sender !== link) return@post
+            // Only a matching link's normal shutdown acknowledgement can
+            // consume the explicitly requested alternate-panel restart.
+            val requestedPanel = panelRestart.pending()
+            val target = panelRestart.consume(sender, state == State.Closing, !restart)
+            if (requestedPanel && target == null) {
+                stayOff = true
+                Toast.makeText(context, R.string.panel_restart_cancelled, Toast.LENGTH_LONG).show()
+                return@post stop(true)
+            }
+            if (target != null) {
+                if (!panelReady()) {
+                    stayOff = true
+                    Toast.makeText(context, R.string.panel_restart_cancelled, Toast.LENGTH_LONG).show()
+                    return@post stop(true)
+                }
+                end(true)
+                stayOff = false
+                start(false, target.width, target.height)
+                return@post
+            }
             // Whatever the reason: who turns it off does not want it again.
             if (!restart || state == State.Closing) return@post stop(true)
+            if (sender.display.stopAfterExit()) {
+                stayOff = true
+                stop(true)
+                Toast.makeText(context, R.string.panel_ended, Toast.LENGTH_LONG).show()
+                return@post
+            }
             // As a phone does when a process ends that Windows cannot do without. The service stays: while the app is
             // not in front, it could not be started again.
             val now = SystemClock.elapsedRealtime()
@@ -464,7 +577,7 @@ class Session private constructor(private val context: Context) : Link.Listener 
             end(true)
             // A page of ours would be gone before it can be read: the first picture of Windows comes at once.
             Toast.makeText(context, R.string.starting_again, Toast.LENGTH_LONG).show()
-            start()
+            start(trialRestart)
         }
     }
 

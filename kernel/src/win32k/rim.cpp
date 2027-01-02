@@ -29,6 +29,7 @@
 #include <signal.h>
 
 #include "../boot.hpp"
+#include "../display_probe.hpp"
 #include "../log.hpp"
 #include "../nt/security.hpp"
 #include "../syscall.hpp"
@@ -48,6 +49,7 @@ struct Finger {
     i32 x = 0, y = 0;
 };
 struct Moment {
+    u64 generation = 0;
     u64 counter = 0;  // as QueryPerformanceCounter has it
     u32 count = 0;
     bool cancelled = false;  // who does not touch any more was not lifted: Android took the gesture away
@@ -66,14 +68,17 @@ struct Keyboard {
     Stroke ring[kRing];
     Keys down;
 };
-struct Screen {
+struct TouchPlane {
     static constexpr u32 kRing = 64;
-    ShmEvent ev;
-    std::atomic<u64> moments{0};  // ever; the last ones are in the ring
+    std::atomic<u64> moments{0};
     Moment ring[kRing];
     Moment now;
-    u32 pointers = 0;  // numbers given out
-    Keyboard keyboard, buttons;  // their strokes set `ev` too
+};
+struct Screen {
+    ShmEvent ev;
+    TouchPlane planes[2];         // separate touch devices and moment queues
+    u32 pointers = 0;            // Windows pointer IDs are shared across devices
+    Keyboard keyboard, buttons;  // their strokes set ev too
 };
 Screen& touch_screen() { return shared_state<Screen>(SLOT_RAW_INPUT); }
 
@@ -175,7 +180,9 @@ enum : u32 { kNew = 1, kInRange = 2, kInContact = 4, kFirstButton = 0x10, kPrima
 
 constexpr u32 kPtTouch = 2;  // PT_TOUCH
 constexpr u32 kArrival = 2;  // 3 would be a removal
-enum Which { kTouch, kKeys, kButtons, kDevices };
+enum Which { kTouch, kKeys, kButtons, kExternalTouch, kDevices };
+constexpr bool touch_device(Which which) { return which == kTouch || which == kExternalTouch; }
+constexpr unsigned touch_source(Which which) { return which == kExternalTouch ? 1u : 0u; }
 constexpr struct {
     u32 type;  // what is registered for: 1 mice, 2 keyboards, 4 pens, 8 touchpads, 0x10 touch, 0x20 other HID, by usage
     u32 kind;  // of device: 0 a mouse, 1 a keyboard, 2 HID
@@ -186,6 +193,7 @@ constexpr struct {
     {0x10, 2, 4, 0xD, kTouchInterface, "touch screen"},
     {2, 1, 6, 1, kKeyboardInterface, "keyboard"},
     {0x20, 2, 1, 0xC, kButtonsInterface, "buttons"},
+    {0x10, 2, 4, 0xD, kExternalTouchInterface, "external touch screen"},
 };
 constexpr NTSTATUS kShutDown = 0xC0000128;   // STATUS_FILE_CLOSED, for ISM the end of a manager's reads
 
@@ -211,9 +219,11 @@ struct Manager : pn::Object {
     std::shared_ptr<pn::Event> changed;  // set when a device comes or goes
     u64 devices[kDevices] = {};      // handles, once it has been told of them
     std::unique_ptr<Read> read;      // the one that waits
-    u64 seen = 0;                    // moments
-    Moment last;                     // as the reader knows it
-    u32 frames = 0;
+    struct TouchReader {
+        u64 seen = 0;
+        Moment last;
+    } touch[2];
+    u32 frames = 0;                 // common frame sequence
     struct {
         u64 strokes = 0;  // seen
         Keys down;        // as the reader knows it
@@ -227,7 +237,7 @@ std::vector<std::shared_ptr<Manager>> g_managers;
 i32 himetric(i32 v, i32 pixels, u32 mm) { return pixels ? static_cast<i32>(i64(v) * mm * 100 / pixels) : 0; }
 
 // The frame that leads from what the reader knows to `to`; its size, 0 when there is nothing to say.
-u32 make_frame(Manager& m, const Moment& to, u64 at, u8* out) {
+u32 make_frame(Manager& m, Which which, Manager::TouchReader& reader, const Moment& to, u64 at, u8* out) {
     auto find = [](const Moment& in, u32 pointer) -> const Finger* {
         for (u32 i = 0; i < in.count; ++i)
             if (in.fingers[i].pointer == pointer) return &in.fingers[i];
@@ -235,6 +245,11 @@ u32 make_frame(Manager& m, const Moment& to, u64 at, u8* out) {
     };
     Frame f{};
     Contact contacts[kFingers] = {};
+    const unsigned source = touch_source(which);
+    const auto topology = display().external.facilities.topology({u32(screen_w()), u32(screen_h())});
+    if (source >= topology.count) return 0;
+    const auto output = topology.outputs[source];
+    const Panel physical = source ? panel_detail::external_metrics(output.mode) : panel();
     auto add = [&](const Finger& finger, u32 flags) {
         Contact& c = contacts[f.count++];
         c.pointer = static_cast<u16>(finger.pointer);
@@ -242,12 +257,14 @@ u32 make_frame(Manager& m, const Moment& to, u64 at, u8* out) {
         c.id = finger.pointer;
         c.frame = f.id;
         c.flags = flags | kConfidence | (f.count == 1 ? kPrimary : 0);
-        c.device = m.devices[kTouch];
-        const i32 px[2] = {finger.x, finger.y}, size[2] = {screen_w(), screen_h()};
-        const u32 mm[2] = {panel().width_mm, panel().height_mm};
+        c.device = m.devices[which];
+        const i32 local[2] = {finger.x, finger.y};
+        const i32 px[2] = {output.left + finger.x, output.top + finger.y};
+        const i32 size[2] = {i32(output.mode.width), i32(output.mode.height)};
+        const u32 mm[2] = {physical.width_mm, physical.height_mm};
         for (int i : {0, 1}) {
             c.pixel[i] = c.pixel_raw[i] = px[i];
-            c.himetric[i] = c.himetric_raw[i] = himetric(px[i], size[i], mm[i]);
+            c.himetric[i] = c.himetric_raw[i] = himetric(local[i], size[i], mm[i]);
         }
         c.time = f.time;
         c.history = 1;
@@ -260,15 +277,15 @@ u32 make_frame(Manager& m, const Moment& to, u64 at, u8* out) {
     // Fingers that were lifted first: with ten down, a new one could only have come after that. The rest waits for the
     // next frame if there is no room.
     Moment then = to;
-    for (u32 i = 0; i < m.last.count; ++i) {
-        const Finger& old = m.last.fingers[i];
+    for (u32 i = 0; i < reader.last.count; ++i) {
+        const Finger& old = reader.last.fingers[i];
         if (const Finger* still = find(to, old.pointer)) add(*still, kInRange | kInContact | kFirstButton | kUpdate);
         else add(old, kUp | (to.cancelled ? u32(kCanceled) : 0));
     }
     then.count = 0;
     for (u32 i = 0; i < to.count; ++i) {
         const Finger& finger = to.fingers[i];
-        if (!find(m.last, finger.pointer)) {
+        if (!find(reader.last, finger.pointer)) {
             if (f.count == kFingers) continue;
             add(finger, kNew | kInRange | kInContact | kFirstButton | kDown);
         }
@@ -277,7 +294,7 @@ u32 make_frame(Manager& m, const Moment& to, u64 at, u8* out) {
     if (!f.count) return 0;
     f.all_up = then.count == 0;
     f.contacts = at + sizeof f;
-    m.last = then;
+    reader.last = then;
     ++m.frames;
     std::memcpy(out, &f, sizeof f);
     std::memcpy(out + sizeof f, contacts, f.count * sizeof(Contact));
@@ -351,27 +368,35 @@ void go_on(Manager& m) {
         PN_TRACE("[rim] %u bytes of the %s", bytes, kKnown[which].label);
         finish(m, st::SUCCESS, bytes);
     }
-    while (m.read && m.devices[kTouch]) {
-        const Screen& s = touch_screen();
-        const u64 ever = s.moments;
-        if (m.seen == ever) return;
-        if (ever - m.seen > Screen::kRing) m.seen = ever - Screen::kRing;
-        const Moment next = s.ring[m.seen % Screen::kRing];
-        u8 frame[sizeof(Frame) + kFingers * sizeof(Contact)];
-        Read& r = *m.read;
-        const u32 bytes = make_frame(m, next, r.buffer, frame);
-        // A moment that had more in it than a frame can say is looked at once more.
-        if (m.last.count == next.count) ++m.seen;
-        if (!bytes) continue;
-        if (bytes > r.size) {  // not from ISM, which leaves room for ten
-            finish(m, st::BUFFER_TOO_SMALL, 0);
-            return;
+    for (const Which which : {kTouch, kExternalTouch}) {
+        const auto source = touch_source(which);
+        const auto& s = touch_screen().planes[source];
+        auto& reader = m.touch[source];
+        while (m.read && m.devices[which]) {
+            const u64 ever = s.moments;
+            if (reader.seen == ever) break;
+            if (ever - reader.seen > TouchPlane::kRing) reader.seen = ever - TouchPlane::kRing;
+            Moment next = s.ring[reader.seen % TouchPlane::kRing];
+            const auto& gate = source ? display().external.gate : display().gate;
+            if (next.generation != gate.ticket()) {
+                next.count = 0;
+                next.cancelled = true;
+            }
+            u8 frame[sizeof(Frame) + kFingers * sizeof(Contact)];
+            Read& r = *m.read;
+            const u32 bytes = make_frame(m, which, reader, next, r.buffer, frame);
+            if (reader.last.count == next.count || !bytes) ++reader.seen;
+            if (!bytes) continue;
+            if (bytes > r.size) {
+                finish(m, st::BUFFER_TOO_SMALL, 0);
+                return;
+            }
+            std::memcpy(gp<void>(r.buffer), frame, bytes);
+            *gp<u64>(r.device) = m.devices[which];
+            *gp<u32>(r.type) = kKnown[which].type;
+            PN_TRACE("[rim] source %u frame %u: %u fingers", source, m.frames, reinterpret_cast<Frame*>(frame)->count);
+            finish(m, st::SUCCESS, bytes);
         }
-        std::memcpy(gp<void>(r.buffer), frame, bytes);
-        *gp<u64>(r.device) = m.devices[kTouch];
-        *gp<u32>(r.type) = kKnown[kTouch].type;
-        PN_TRACE("[rim] frame %u: %u fingers", m.frames, reinterpret_cast<Frame*>(frame)->count);
-        finish(m, st::SUCCESS, bytes);
     }
 }
 
@@ -407,11 +432,13 @@ NTSTATUS check_device(u64 manager_handle, u64 handle, Which* which = nullptr) {
 
 // ---- what the touch screen does -----------------------------------------------------------
 
-void push(Screen& s, bool cancelled) {
-    s.now.counter = interrupt_time_100ns();
-    s.now.cancelled = cancelled;
-    s.ring[s.moments % Screen::kRing] = s.now;
-    s.moments = s.moments + 1;
+void push(Screen& s, unsigned source, bool cancelled) {
+    auto& p = s.planes[source];
+    p.now.generation = source ? display().external.gate.ticket() : display().gate.ticket();
+    p.now.counter = interrupt_time_100ns();
+    p.now.cancelled = cancelled;
+    p.ring[p.moments % TouchPlane::kRing] = p.now;
+    p.moments = p.moments + 1;
     s.ev.notify_all();
 }
 
@@ -424,25 +451,39 @@ void lift(Moment& m, u32 id) {
         }
 }
 
-void put(Screen& s, u32 id, bool comes, i32 x, i32 y) {
-    x = std::clamp(x, 0, screen_w() - 1);
-    y = std::clamp(y, 0, screen_h() - 1);
-    if (comes) lift(s.now, id);  // its last lifting got lost
-    for (u32 i = 0; i < s.now.count; ++i)
-        if (Finger& f = s.now.fingers[i]; f.id == id) {
+void put(Screen& s, unsigned source, u32 id, bool comes, i32 x, i32 y) {
+    auto& now = s.planes[source].now;
+    const auto mode = source ? display().external.facilities.mode : PanelMode{u32(screen_w()), u32(screen_h())};
+    x = std::clamp(x, 0, int(mode.width) - 1);
+    y = std::clamp(y, 0, int(mode.height) - 1);
+    if (comes) lift(now, id);
+    for (u32 i = 0; i < now.count; ++i)
+        if (Finger& f = now.fingers[i]; f.id == id) {
             f.x = x, f.y = y;
             return;
         }
-    if (s.now.count == kFingers) return;
+    if (now.count == kFingers) return;
     s.pointers = s.pointers % 0xFFFF + 1;
-    s.now.fingers[s.now.count++] = {id, s.pointers, x, y};
+    now.fingers[now.count++] = {id, s.pointers, x, y};
 }
 
 }  // namespace
 
 bool has_touch_screen() { return windows_mobile(); }
 
-void touch_line(const char* text) {
+void cancel_panel_contacts() {
+    if (!session_has(SLOT_RAW_INPUT)) return;
+    auto& s = touch_screen();
+    for (unsigned source : {0u, 1u}) {
+        auto& now = s.planes[source].now;
+        if (now.count) {
+            now.count = 0;
+            push(s, source, true);
+        }
+    }
+}
+
+void touch_line(const char* text, unsigned source) {
     unsigned long long ms;
     unsigned count;
     int used;
@@ -454,28 +495,46 @@ void touch_line(const char* text) {
         if (std::sscanf(text, " %u %c %d %d%n", &f.id, &f.state, &f.x, &f.y, &used) != 4 || !std::strchr("dmuc", f.state)) return;
     }
     UserGuard g;
+    if (source > 1 || (source && (!kExternalTouchTrialEnabled || !display().external.facilities.ready()))) return;
+    const auto& gate = source ? display().external.gate : display().gate;
+    unsigned long long generation = gate.ticket();  // legacy test clients omit the suffix
+    if (text[used] && std::sscanf(text + used, " g %llu", &generation) != 1) return;
+    if (!gate.accepts_input(generation) || (source && gate.confirmed != generation)) return;
+    if (source) {
+        const auto topology = display().external.facilities.topology({u32(screen_w()), u32(screen_h())});
+        for (unsigned i = 0; i < count; ++i)
+            if (!topology.local_to_desktop(source, in[i].x, in[i].y)) return;
+    }
     Screen& s = touch_screen();
+    auto& now = s.planes[source].now;
     bool cancelled = false;
-    // Who is not named does not touch any more
-    for (u32 i = s.now.count; i--;) {
-        const u32 id = s.now.fingers[i].id;
-        if (std::none_of(in, in + count, [&](auto& f) { return f.id == id; })) lift(s.now, id);
+    for (u32 i = now.count; i--;) {
+        const u32 id = now.fingers[i].id;
+        if (std::none_of(in, in + count, [&](auto& f) { return f.id == id; })) lift(now, id);
     }
     for (unsigned i = 0; i < count; ++i) {
-        if (in[i].state == 'd' || in[i].state == 'm') put(s, in[i].id, in[i].state == 'd', in[i].x, in[i].y);
-        else lift(s.now, in[i].id);
+        if (in[i].state == 'd' || in[i].state == 'm') put(s, source, in[i].id, in[i].state == 'd', in[i].x, in[i].y);
+        else lift(now, in[i].id);
         cancelled |= in[i].state == 'c';
     }
-    push(s, cancelled);
+    push(s, source, cancelled);
+    if (source && display_probe_enabled()) {
+        static std::atomic<unsigned> samples{12};
+        if (display_sample(samples))
+            PN_INFO("[panel] %lld %d 0 externalinput %u %u %llu", display_probe_ms(), int(getpid()),
+                    source, count, static_cast<unsigned long long>(generation));
+    }
 }
 
 void touch_single(i32 x, i32 y, bool down) {
     UserGuard g;
     Screen& s = touch_screen();
-    if (!down && !s.now.count) return;  // a mouse that only passes
-    if (down) put(s, 0, false, x, y);
-    else s.now.count = 0;
-    push(s, false);
+    if (display().gate.blocked()) return;
+    auto& now = s.planes[0].now;
+    if (!down && !now.count) return;
+    if (down) put(s, 0, 0, false, x, y);
+    else now.count = 0;
+    push(s, 0, false);
 }
 
 // ---- what the keyboard and the buttons do --------------------------------------------------
@@ -512,6 +571,7 @@ NTSYS(NtRIMRegisterForInput) {
     m->changed = changed;
     bool device = false;
     for (int i = 0; has_touch_screen() && i < kDevices; ++i) {
+        if (i == kExternalTouch && (!kExternalTouchTrialEnabled || current_display_topology().count != 2)) continue;
         const auto& d = kKnown[i];
         m->wants[i] = types & d.type;
         if (d.type == 0x20) {
@@ -524,7 +584,7 @@ NTSYS(NtRIMRegisterForInput) {
     }
     if (device) {
         UserGuard g;
-        m->seen = touch_screen().moments;
+        for (unsigned source : {0u, 1u}) m->touch[source].seen = touch_screen().planes[source].moments;
         m->keys[kKeys].strokes = touch_screen().keyboard.strokes;
         m->keys[kButtons].strokes = touch_screen().buttons.strokes;
     }
@@ -559,7 +619,7 @@ NTSYS(NtRIMOnPnpNotification) {
     NTSTATUS s;
     auto m = manager(c.arg(0), s);
     if (!m) return s;
-    for (const Which which : {kTouch, kKeys, kButtons}) {
+    for (const Which which : {kTouch, kKeys, kButtons, kExternalTouch}) {
         const auto& d = kKnown[which];
         u64& device = m->devices[which];
         {
@@ -624,7 +684,7 @@ NTSYS(NtRIMGetDeviceProperties) {
         return st::NOT_SUPPORTED;
     }
     *gp<u32>(out) = 3;                          // HID
-    *gp<u64>(out + 8) = the_monitor();          // the one it lies on
+    *gp<u64>(out + 8) = monitor_for_source(touch_source(which)); // the actual monitor it lies on
     std::memset(gp<void>(out + 0x10), 0, 6);    // maker, product and version: none
     return st::SUCCESS;
 }
@@ -638,16 +698,18 @@ NTSYS(NtRIMGetDevicePreparsedData) {
     Preparsed touch;
     touch.usage = kKnown[kTouch].usage, touch.page = kKnown[kTouch].page;
     const Buttons buttons;
-    const u32 size = which == kTouch ? sizeof touch : sizeof buttons;
-    if (c.arg(2)) std::memcpy(gp<void>(c.arg(2)), which == kTouch ? static_cast<const void*>(&touch) : &buttons, std::min(size, *gp<u32>(c.arg(3))));
+    const u32 size = touch_device(which) ? sizeof touch : sizeof buttons;
+    if (c.arg(2)) std::memcpy(gp<void>(c.arg(2)), touch_device(which) ? static_cast<const void*>(&touch) : &buttons, std::min(size, *gp<u32>(c.arg(3))));
     else *gp<u32>(c.arg(3)) = size;
     return st::SUCCESS;
 }
 
 // NtRIMGetPhysicalDeviceRect(manager, device, RECT*): in hundredths of a millimetre
 NTSYS(NtRIMGetPhysicalDeviceRect) {
-    if (NTSTATUS s = check_device(c.arg(0), c.arg(1)); !nt_success(s)) return s;
-    *gp<Rect>(c.arg(2)) = {0, 0, static_cast<i32>(panel().width_mm * 100), static_cast<i32>(panel().height_mm * 100)};
+    Which which{};
+    if (NTSTATUS s = check_device(c.arg(0), c.arg(1), &which); !nt_success(s)) return s;
+    const Panel physical = which == kExternalTouch ? panel_detail::external_metrics(display().external.facilities.mode) : panel();
+    *gp<Rect>(c.arg(2)) = {0, 0, static_cast<i32>(physical.width_mm * 100), static_cast<i32>(physical.height_mm * 100)};
     return st::SUCCESS;
 }
 

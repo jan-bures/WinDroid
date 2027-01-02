@@ -12,6 +12,7 @@
 #include "../image.hpp"
 #include "../log.hpp"
 #include "../calls.hpp"
+#include "../display_probe.hpp"
 #include "../syscall.hpp"
 #include "../win32k/host.hpp"
 #include "../win32k/window.hpp"
@@ -203,7 +204,7 @@ static void leave(ProcessRecord* r) {
     dereference(reinterpret_cast<u64>(c));  // and with the last reference the record goes
 }
 
-static void give_up(const std::string& why);
+static void give_up(const std::string& why, u32 pid = 0, u32 status = 0);
 void process_exit() {
     ProcessRecord* r = g_image && process().cell ? record_of(process().cell) : nullptr;
     if (!r) return;
@@ -227,9 +228,10 @@ void process_exit() {
 // window manager ends, in whatever way: LaunchApplicationSvc, which starts dwm.exe, does not start it again (seen: dwm.exe
 // killed in a running phone, nothing in the next 40 s), and without it there is no picture.
 
-static void give_up(const std::string& why) {
+static void give_up(const std::string& why, u32 pid, u32 status) {
     u32 none = 0;
     if (!state().torn.compare_exchange_strong(none, 1)) return;
+    display_exit(pid ? 5 : 4, pid, status);
     logf("[dcomp] WINDOWS HAS TO START AGAIN: %s", why.c_str());
     win32k::end_session(true);
 }
@@ -306,7 +308,7 @@ static void process_died(const Death& d) {
     if (constexpr u32 kSessionEnds = 0x40010004; host_pid == state().composer && d.status != kSessionEnds) {
         char why[80];
         std::snprintf(why, sizeof why, "the window manager, process %u, has ended with 0x%x", d.pid, d.status);
-        give_up(why);
+        give_up(why, d.pid, d.status);
     }
 }
 
@@ -327,6 +329,7 @@ void set_window_manager(bool on) {
     if (i32 none = 0; on && !state().composer.compare_exchange_strong(none, getpid()) && none != getpid()) return;
     if (on) reference(me);
     now = on ? me : 0;
+    PN_DISPLAY_SAMPLE(4, "manager %d", int(on));
     if (!on) dereference(me);
 }
 bool someone_composes() { return g_image && global<u64>(kWindowManager) != 0; }
@@ -487,7 +490,6 @@ PASS_ON(NtDCompositionGetConnectionBatch)
 PASS_ON(NtDCompositionGetDeletedResources)
 PASS_ON(NtDCompositionGetFrameLegacyTokens)
 PASS_ON(NtDCompositionGetFrameStatistics)
-PASS_ON(NtDCompositionGetFrameSurfaceUpdates)
 PASS_ON(NtDCompositionReferenceSharedResourceOnDwmChannel)
 PASS_ON(NtDCompositionRegisterThumbnailVisual)
 PASS_ON(NtDCompositionReleaseAllResources)
@@ -555,22 +557,53 @@ static SyscallRegistration reg_capture("NtDesktopCaptureBits", capture_desktop, 
 
 constexpr NTSTATUS kQuotaExceeded = 0xC0000044;
 
+std::array<std::uint64_t, 8> display_work_snapshot() {
+    if (!display_probe_enabled() || !win32k::session_has(win32k::SLOT_COMPOSITION)) return {};
+    return state().display_work.snapshot();
+}
+
+std::array<std::uint64_t, 8> projection_work_snapshot() {
+    if (!display_probe_enabled() || !win32k::session_has(win32k::SLOT_COMPOSITION)) return {};
+    return state().projection_work.snapshot();
+}
+
+static void record_display_work(CompositionOp op, u64 result) {
+    if (!display_probe_enabled()) return;
+    if (display_role(process().image_path) == 1 && window_manager())
+        state().display_work.record(op, nt_success(static_cast<NTSTATUS>(result)));
+    else if (projection_probe_app(process().image_path))
+        state().projection_work.record(op, nt_success(static_cast<NTSTATUS>(result)));
+}
+
+static u64 surface_updates(Call& c) {
+    static u64 function = 0;
+    const auto r = pass_on(c, "NtDCompositionGetFrameSurfaceUpdates", function);
+    record_display_work(CompositionOp::Updates, r);
+    return r;
+}
+static SyscallRegistration reg_updates("NtDCompositionGetFrameSurfaceUpdates", surface_updates, SyscallRegistration::OwnLocks);
+
 // What a program sends stays in the driver's pool until the window manager takes it. One that sends without waiting,
 // while the window manager is slow or stopped, waits here, and then gets STATUS_QUOTA_EXCEEDED (state.hpp).
 static u64 commit(Call& c) {
     static u64 function = 0;
     if (!wait_for_quota()) return kQuotaExceeded;
-    return pass_on(c, "NtDCompositionCommitChannel", function);
+    const auto r = pass_on(c, "NtDCompositionCommitChannel", function);
+    record_display_work(CompositionOp::Commit, r);
+    return r;
 }
 static u64 process_batch(Call& c) {
     static u64 function = 0;
     if (!wait_for_quota()) return kQuotaExceeded;
-    return pass_on(c, "NtDCompositionProcessChannelBatchBuffer", function);
+    const auto r = pass_on(c, "NtDCompositionProcessChannelBatchBuffer", function);
+    record_display_work(CompositionOp::Batch, r);
+    return r;
 }
 static u64 begin_frame(Call& c) {
     static u64 function = 0;
     const u64 r = pass_on(c, "NtDCompositionBeginFrame", function);
     state().frames.fetch_add(1, std::memory_order_release);
+    record_display_work(CompositionOp::Frame, r);
     return r;
 }
 static SyscallRegistration reg_frame("NtDCompositionBeginFrame", begin_frame, SyscallRegistration::OwnLocks);

@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <cstring>
 
+#include "../display_probe.hpp"
 #include "../file.hpp"
 #include "../fs.hpp"
 #include "../log.hpp"
@@ -38,8 +39,19 @@ bool devices::may_change_devices(const char* what) {
 
 // The names of a class' interfaces, each with its zero.
 static std::u16string disk_names() { return u"\\\\?\\" + std::u16string(kDiskInterface) + u'\0'; }
-static std::u16string monitor_names() { return win32k::kMonitorInterface + std::u16string(1, u'\0'); }
-static std::u16string hid_names() { return win32k::has_touch_screen() ? win32k::kTouchInterface + std::u16string(1, u'\0') : u""; }
+static std::u16string monitor_names() {
+    std::u16string names = win32k::kMonitorInterface + std::u16string(1, u'\0');
+    if (win32k::current_display_topology().count == 2)
+        names += win32k::kExternalMonitorInterface + std::u16string(1, u'\0');
+    return names;
+}
+static std::u16string hid_names() {
+    if (!win32k::has_touch_screen()) return u"";
+    std::u16string names = win32k::kTouchInterface + std::u16string(1, u'\0');
+    if (win32k::kExternalTouchTrialEnabled && win32k::current_display_topology().count == 2)
+        names += win32k::kExternalTouchInterface + std::u16string(1, u'\0');
+    return names;
+}
 static std::u16string ril_names() { return u"\\\\?\\PntRil" + std::u16string(1, u'\0'); }
 static std::u16string volume_names() {
     std::u16string names;
@@ -58,6 +70,26 @@ static constexpr struct {
     {{0xb2, 0x55, 0x1e, 0x4d, 0x6f, 0xf1, 0xcf, 0x11, 0x88, 0xcb, 0x00, 0x11, 0x11, 0x00, 0x00, 0x30}, hid_names},
     {{0x28, 0x06, 0xca, 0x47, 0xc1, 0x71, 0xe1, 0x4b, 0x8f, 0xfb, 0x50, 0x32, 0x01, 0xfe, 0xad, 0x27}, ril_names},
 };
+
+// Opt-in numeric diagnostics for the two fixed virtual monitor identities only.
+// No arbitrary device names, registry keys, property content, or access flags.
+static bool monitor_probe_on() {
+    const char* armed = std::getenv("POCKETNT_CONTINUUM_FRAME");
+    return display_probe_enabled() && armed && !std::strcmp(armed, "1");
+}
+
+static u32 monitor_probe_target(std::u16string_view name) {
+    auto same = [&](std::u16string_view fixed) {
+        if (name.size() != fixed.size()) return false;
+        auto lower = [](char16_t ch) { return ch >= u'A' && ch <= u'Z' ? ch + 32 : ch; };
+        for (size_t i = 0; i < name.size(); ++i)
+            if (lower(name[i]) != lower(fixed[i])) return false;
+        return true;
+    };
+    if (same(win32k::kMonitorInterface) || same(win32k::kMonitorId)) return 1;
+    if (same(win32k::kExternalMonitorInterface) || same(u"DISPLAY\\Default_Monitor\\1&0&0&UID1")) return 2;
+    return 0;
+}
 
 // A name that a request points to: `bytes` with the final zero.
 static bool name_at(u64 at, u32 bytes, std::u16string& name) {
@@ -120,6 +152,12 @@ static NTSTATUS interface_list(u64 in, u32 in_len, u64 out, u32 out_len, u64& in
     if (!name_at(id_at, f.number(), device)) return st::INVALID_PARAMETER;
     for (auto& known : kClasses)
         if (!std::memcmp(cls.b, known.guid, 16)) names = known.names();
+    if (monitor_probe_on() && !std::memcmp(cls.b, kClasses[2].guid, 16)) {
+        const u32 target = monitor_probe_target(device);
+        if (device.empty() || target)
+            PN_DISPLAY_SAMPLE(16, "extpnp %u %u %u %u", 1u, target,
+                              static_cast<u32>(std::count(names.begin(), names.end(), u'\0')), 0u);
+    }
     const std::u16string made = interfaces(cls, device, flags & kPresent);
     if (!made.empty()) PN_INFO("[pnp] a list of interfaces has %s", narrow(made.substr(0, made.find(u'\0'))).c_str());
     names += made;
@@ -161,6 +199,13 @@ static NTSTATUS device_list(u64 in, u32 in_len, u64 out, u32 out_len, u64& info)
         const bool wanted = by == 0 ? true : by == kClass ? same_text(text_of(d.properties[0]), filter) : by == kEnumerator && same_text(d.id.substr(0, filter.size() + 1), filter + u'\\');
         if (wanted) names += d.id + u'\0';
     }
+    if (monitor_probe_on() &&
+        ((by == kEnumerator && same_text(filter, u"DISPLAY")) ||
+         (by == kClass && same_text(filter, u"{4d36e96e-e325-11ce-bfc1-08002be10318}")))) {
+        const auto count = std::count(names.begin(), names.end(), u'\0');
+        PN_DISPLAY_SAMPLE(16, "extpnp %u %u %u %u", 9u, 0u,
+                          std::min<u32>(static_cast<u32>(count), 64u), 0u);
+    }
     names.append(names.empty() ? 2 : 1, u'\0');
     const u32 bytes = static_cast<u32>(names.size() * 2);
     return answer(out, out_len, info, out_len >= 0x14 + bytes ? st::SUCCESS : st::BUFFER_TOO_SMALL, bytes, 0, names.data(), bytes);
@@ -183,6 +228,10 @@ static NTSTATUS interface_alias(u64 in, u32 in_len, u64 out, u32 out_len, u64& i
     if (!name_at(name_is, f.number(), name)) return st::INVALID_PARAMETER;
     constexpr Key kDeviceOf = {guid("78c34fc8-104a-4aca-9ea4-524d52996e57"), 256};
     const auto device = property(Kind::Interface, name, kDeviceOf);
+    if (monitor_probe_on()) {
+        const u32 target = monitor_probe_target(name);
+        if (target) PN_DISPLAY_SAMPLE(16, "extpnp %u %u %u %u", 7u, target, unsigned(bool(device)), 4u);
+    }
     const size_t brace = name.rfind(u'{');
     if (!device || brace == name.npos) return answer(out, out_len, info, st::OBJECT_NAME_NOT_FOUND);
     std::u16string alias = name.substr(0, brace) + widen(to_text(cls)) + name.substr(std::min(name.size(), brace + 38));
@@ -207,6 +256,10 @@ static NTSTATUS open_interface_key(u64 in, u32 in_len, u64 out, u32 out_len, u64
     u64 key = 0;
     NTSTATUS s = st::OBJECT_NAME_NOT_FOUND;
     if (what == kInterfaceName && exists(Kind::Interface, name)) s = open_key_handle(interface_key(name), access, key);
+    if (monitor_probe_on() && what == kInterfaceName) {
+        const u32 target = monitor_probe_target(name);
+        if (target) PN_DISPLAY_SAMPLE(16, "extpnp %u %u %u %u", 8u, target, unsigned(nt_success(s)), 4u);
+    }
     PN_TRACE("    key of %s -> %08x", narrow(name).c_str(), s);
     return answer(out, out_len, info, s, static_cast<u32>(key));
 }
@@ -229,6 +282,13 @@ NTSTATUS cm_ioctl(u32 code, u64 in, u32 in_len, u64 out, u32 out_len, u64& info)
     const u64 name_is = f.pointer();
     const Kind kind = what == kInterfaceName ? Kind::Interface : Kind::Device;
     const bool ours = (what == kDeviceName || what == kInterfaceName) && name_at(name_is, f.number(), name) && exists(kind, name);
+    if (monitor_probe_on() && (what == kDeviceName || what == kInterfaceName)) {
+        const u32 target = monitor_probe_target(name);
+        const u32 operation = code == kValidate ? 2u : code == kStatus ? 3u : code == kKeys ? 4u :
+                              code == kRegistryProperty ? 5u : code == kGet ? 6u : 0u;
+        if (target && operation)
+            PN_DISPLAY_SAMPLE(32, "extpnp %u %u %u %u", operation, target, unsigned(ours), what);
+    }
     if (ours && code == kValidate) return answer(out, out_len, info, st::SUCCESS);
     if (ours && code == kStatus && kind == Kind::Device) return answer(out, out_len, info, st::SUCCESS, kDriverLoaded | kStarted, 0);
     if (ours && code == kKeys) {  // cfgmgr32 looks at the length itself when they do not fit, and calls that a small buffer

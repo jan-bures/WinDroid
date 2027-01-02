@@ -23,6 +23,7 @@
 #include "../syscall.hpp"
 #include "dxgk.hpp"
 #include "win32k.hpp"
+#include "window.hpp"
 
 namespace pn::win32k {
 
@@ -110,7 +111,7 @@ SharedThing* new_texture(u64 runtime, u32 runtime_size, u64 driver, u32 driver_s
     return t;
 }
 
-u64 add_part(SharedThing& t, u64 size, u64 data, u32 data_size) {
+u64 add_part(SharedThing& t, u64 generation, u32 source_id, u64 size, u64 data, u32 data_size) {
     constexpr u64 kAlign = 0x10000;
     const u64 block = shm_alloc_large(align_up(size, kPage) + kAlign);
     if (!block) {
@@ -118,6 +119,8 @@ u64 add_part(SharedThing& t, u64 size, u64 data, u32 data_size) {
         return 0;
     }
     auto& p = t.parts.emplace_back();
+    p.generation = generation;
+    p.source_id = source_id;
     p.size = size;
     p.block = block;
     if (counted()) logf("[texture] + %llu", static_cast<unsigned long long>(size));
@@ -192,11 +195,17 @@ NTSTATUS open_texture(const std::shared_ptr<Shared>& shared, const Opening& o) {
         a->type = Object::Allocation;
         a->shared = shared;
         a->device = o.device;
+        a->generation = part.generation;
+        a->source_id = part.source_id;
         a->memory = part.memory;
         a->size = part.size;
         if (part.data.size() >= sizeof a->what) std::memcpy(&a->what, part.data.data(), sizeof a->what);
         if (!part.data.empty()) std::memcpy(gp<void>(data), part.data.data(), part.data.size());
         PN_TRACE("    a shared texture %ux%u, format %u, is opened", a->what.width, a->what.height, a->what.format);
+        if (display_probe_enabled() && display().gate.ticket() > 1 && display_role(process().image_path) == 1)
+            PN_DISPLAY_SAMPLE(16, "opened %u %u %u %llu %llu", a->what.width, a->what.height,
+                              a->what.format, static_cast<unsigned long long>(a->generation),
+                              static_cast<unsigned long long>(display().gate.ticket()));
         resource->parts.push_back(*gp<u32>(info) = add(a));
         *gp<u64>(info + 8) = data;
         *gp<u32>(info + 0x10) = size_of(part.data);

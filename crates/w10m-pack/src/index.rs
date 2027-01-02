@@ -297,7 +297,7 @@ impl Index {
 
     /// `Pack::id` for `Pack::raw`.
     pub fn id(raw: &[u8]) -> String {
-        Sha256::digest(raw).iter().map(|b| format!("{b:02x}")).collect()
+        format!("{:x}", Sha256::digest(raw))
     }
 
     /// The index and the tail, for the end of a pack in which `at` bytes are written already.
@@ -353,7 +353,7 @@ impl Pack {
         if index.blocks.iter().any(|b| b.at.checked_add(b.packed).map_or(true, |e| e > at)) {
             return Err("a block is outside of the pack".into());
         }
-        Ok(Pack { file, start, index, id: Index::id(&raw), raw })
+        Ok(Pack { file, start, index, id: format!("{sha:x}"), raw })
     }
 
     /// How much memory restoring this block takes.

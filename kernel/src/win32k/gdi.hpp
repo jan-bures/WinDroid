@@ -97,6 +97,7 @@ struct Dc : GdiObject {
     Dc() : GdiObject(GDI_DC) {}
     std::shared_ptr<Bitmap> surface;  // what it draws on
     u64 hwnd = 0;                     // a window DC
+    unsigned display_probe_request = 2;  // fixed DC diagnostic class; not used for drawing
     Rect bounds;                      // drawn on since the last reset, while bounds_on
     bool bounds_on = false;
     i32 base_x = 0, base_y = 0;       // device origin on the surface

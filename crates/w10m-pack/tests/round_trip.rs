@@ -3,7 +3,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use w10m_pack::cm;
-use w10m_pack::index::{Codec, Pack};
+use w10m_pack::index::{Codec, Content, Pack, Part};
 use w10m_pack::pe::{self, Kind, Seg};
 use w10m_pack::{appx, pack, unpack};
 
@@ -334,6 +334,48 @@ fn whole_image() {
 }
 
 #[test]
+fn package_empty_member_in_plain_block() {
+    let t = Temporary::new("empty-package-member");
+    let (from, to, file) = (t.0.join("from"), t.0.join("to"), t.0.join("pack"));
+    fs::create_dir_all(&from).unwrap();
+    // The empty member is represented by a zero-byte object in the same
+    // block as ordinary binary data. No nonempty package bytes need a store
+    // for this block, but the package still needs the empty member.
+    let plain = vec![0, 1, 2, 3, 4, 5, 6, 7];
+    fs::write(from.join("plain.bin"), &plain).unwrap();
+    let mut o = options(Codec::Lzma);
+    o.attributes.clear();
+    pack::pack(&from, &file, &o).unwrap();
+    let old = Pack::open(fs::File::open(&file).unwrap(), 0, None).unwrap();
+    unpack::unpack(&old, &to, &how(false, false), &quiet).unwrap();
+
+    let app = package(&[("empty.bin", vec![], None), ("empty-deflated.bin", vec![], Some(9))]);
+    fs::write(from.join("empty.appx"), &app).unwrap();
+    pack::pack(&from, &file, &o).unwrap();
+    let p = Pack::open(fs::File::open(&file).unwrap(), 0, None).unwrap();
+    let e = p.index.entries.iter().find(|e| e.path == "empty.appx").unwrap();
+    let Content::Package { frame, parts } = &e.content else { panic!("expected a package") };
+    let indices: Vec<_> = std::iter::once(frame).chain(parts.iter().filter_map(|p| match p {
+        Part::Object(i) | Part::Deflated(i, _) => Some(i),
+        Part::Frame(_) => None,
+    })).copied().collect();
+    let block_of = |i| p.index.blocks.partition_point(|b| b.first + b.count <= i);
+    let empty = *indices.iter().find(|&&i| p.index.objects[i].size == 0).unwrap();
+    let b = block_of(empty);
+    assert!(p.index.blocks[b].size > 0);
+    assert!(indices.iter().filter(|&&i| block_of(i) == b).all(|&i| p.index.objects[i].size == 0));
+    // Fresh unpack and update both preserve byte-for-byte package content.
+    let fresh = t.0.join("fresh");
+    unpack::unpack(&p, &fresh, &how(false, false), &quiet).unwrap();
+    assert_eq!(fs::read(fresh.join("empty.appx")).unwrap(), app);
+    assert_eq!(unpack::verify(&p, &fresh, 2).unwrap(), 2);
+    stubborn(&p, &to, &how(true, false));
+    assert_eq!(fs::read(to.join("empty.appx")).unwrap(), app);
+    assert_eq!(fs::read(to.join("plain.bin")).unwrap(), plain);
+    assert_eq!(unpack::verify(&p, &to, 2).unwrap(), 2);
+}
+
+#[test]
 fn damage_is_noticed() {
     let t = Temporary::new("damage");
     let from = t.0.join("from");
@@ -533,4 +575,91 @@ fn another_image_and_what_windows_has_made() {
     let r = unpack::unpack(&one, &to, &how(true, false), &quiet).unwrap();
     assert!(r.blocks < one.index.blocks.len(), "{}", r.blocks);
     assert!(unpack::unpack(&two, &to, &how(false, false), &quiet).is_err());
+}
+
+#[test]
+fn android_unpack_progress() {
+    use std::process::Command;
+    let t = Temporary::new("progress");
+    let from = t.0.join("from");
+    let file = t.0.join("pack");
+    let to = t.0.join("to");
+    make_tree(&from);
+    let packed = pack::pack(&from, &file, &options(Codec::Lzma)).unwrap();
+    let p = Pack::open(fs::File::open(&file).unwrap(), 0, None).unwrap();
+    assert_eq!(p.id, packed.id);
+    assert_eq!(p.id, w10m_pack::index::Index::id(&p.raw));
+    assert_eq!(p.id.len(), 64);
+    let run = || {
+        Command::new(env!("CARGO_BIN_EXE_w10m-pack"))
+            .arg("unpack").arg(&file).arg(&to)
+            .args(["--at", "0", "--size", &packed.packed.to_string(), "--progress", "--update"])
+            .output().unwrap()
+    };
+    let result = run();
+    assert!(result.status.success(), "{:?}", result.stderr);
+    let log = String::from_utf8(result.stdout).unwrap();
+    let mut stages = vec![];
+    let mut last = 0;
+    let mut progress = false;
+    for line in log.lines() {
+        if let Some(record) = line.strip_prefix("d unpack_stage=") {
+            let (stage, time) = record.split_once(" elapsed_us=").unwrap();
+            let now = time.parse::<u128>().unwrap();
+            assert!(now >= last);
+            last = now;
+            stages.push(stage);
+        } else if line.starts_with("p ") {
+            let fields: Vec<_> = line.split_whitespace().collect();
+            assert_eq!(fields.len(), 5);
+            assert_eq!(fields[3], "unpack");
+            assert_eq!(stages.last(), Some(&fields[4]));
+            progress = true;
+        }
+    }
+    assert!(progress);
+    assert_eq!(stages, ["index_ready", "files", "packages", "finishing", "complete"]);
+    assert_eq!(unpack::verify(&p, &to, 2).unwrap(), 13);
+
+    // Change just the expected index checksum. The reader must still check it.
+    let mut data = fs::read(&file).unwrap();
+    let at = data.len() - w10m_pack::index::TAIL + 16;
+    data[at] ^= 1;
+    fs::write(&file, data).unwrap();
+    let failed = run();
+    assert!(!failed.status.success());
+    let log = String::from_utf8(failed.stdout).unwrap();
+    assert!(log.contains("e the index is damaged"));
+    assert!(!log.contains("unpack_stage="));
+}
+
+#[test]
+fn dock_files_cli_requires_controller_in_the_guest_drive() {
+    use std::process::Command;
+    let temp = Temporary::new("dock-files");
+    let root = temp.0.join("image");
+    let windows = root.join("c/Windows");
+    let exe = windows.join("DockingController/DockingController.exe");
+    for name in [
+        "DockingController/AppxManifest.xml", "DockingController/en-US/DockingController.exe.mui",
+        "System32/MobileProjectionManager.dll", "SysArm32/MobileProjectionManager.dll",
+        "System32/DisplayManager.dll", "SysArm32/DisplayManager.dll", "System32/ShellChromeAPI.dll",
+    ] {
+        let file = windows.join(name);
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        fs::write(file, b"fixture").unwrap();
+    }
+    let tool = || Command::new(env!("CARGO_BIN_EXE_w10m-pack"));
+    for present in [false, true] {
+        if present { fs::write(&exe, b"fixture").unwrap(); }
+        let pack = temp.0.join(format!("{present}.w10p"));
+        let creation = tool().arg("pack").arg(&root).arg(&pack).args(["--codec", "lzma", "--threads", "1"]).output().unwrap();
+        assert!(creation.status.success());
+        let before = fs::read(&pack).unwrap();
+        let report = tool().arg("dock-files").arg(&pack).output().unwrap();
+        let text = String::from_utf8(report.stdout).unwrap();
+        assert_eq!(report.status.success(), present, "{text}");
+        assert!(text.contains(if present { "remain unverified" } else { "missing c/Windows/DockingController/DockingController.exe" }));
+        assert_eq!(fs::read(pack).unwrap(), before);
+    }
 }

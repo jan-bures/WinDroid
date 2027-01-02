@@ -32,7 +32,7 @@ class SessionService : Service() {
 
     companion object {
         private const val CHANNEL = "session"
-        private const val OFF = "run.w10m.app.OFF"
+        private val OFF = BuildConfig.APPLICATION_ID + ".OFF"
 
         /**
          * Android ends an app that stops such a service before it has shown its notification. A file that is no pack is

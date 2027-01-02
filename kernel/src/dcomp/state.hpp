@@ -3,6 +3,7 @@
 #include <atomic>
 
 #include "../ke.hpp"
+#include "../display_probe.hpp"
 #include "../thread.hpp"
 #include "driver.hpp"
 
@@ -134,6 +135,8 @@ struct State {
     win32k::svector<EarlyHandle> early_handles;
     win32k::svector<u64> stray_handles;  // whose tokens will not come any more: the window manager closes them
     std::atomic<u64> frames{0};         // that the window manager began (NtDCompositionBeginFrame)
+    CompositionProbe display_work;    // diagnostic only; not used in any decision
+    CompositionProbe projection_work; // same counters, restricted to the opt-in app-owned probe
     // Somebody died inside the driver: what it keeps may be half changed, and the session ends (driver.cpp).
     std::atomic<u32> torn{0};
     std::atomic<i32> composer{0};  // the host's process id of the window manager, also when it has gone

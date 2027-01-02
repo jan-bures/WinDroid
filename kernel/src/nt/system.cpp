@@ -5,6 +5,7 @@
 
 #include "../boot.hpp"
 #include "../debug.hpp"
+#include "../boot_panel.hpp"
 #include "../fs.hpp"
 #include "../hostinfo.hpp"
 #include "../ke.hpp"
@@ -891,6 +892,9 @@ NTSYS(NtRaiseHardError) {
         std::snprintf(b, sizeof(b), " %llx", (unsigned long long)gp<u64>(c.arg(3))[i]);
         params += b;
     }
+    // Display qualifier failure evidence only; never alter how the error is handled.
+    if (c.arg32(0) == 0xf0554958 && boot_panel::active(g_config.build, g_config.screen_w, g_config.screen_h))
+        PN_DISPLAY_SAMPLE(1, "harderror %u", c.arg32(0));
     logf("[hard error] status 0x%x%s%s", c.arg32(0), params.empty() ? "" : ", parameters", params.c_str());
     if (g_verbose >= 1) {
         dump_state(c.uc, 0);
@@ -920,7 +924,7 @@ NTSYS(NtIsUILanguageComitted) { return st::SUCCESS; }
 // NtShutdownSystem(action): halt 0, reboot 1, power off 2. Whoever calls has asked the programs before.
 NTSYS(NtShutdownSystem) {
     PN_INFO("[system] shutting down (%u)", c.arg32(0));
-    win32k::end_session(c.arg32(0) == 1);
+    win32k::end_session(c.arg32(0) == 1, true);
     return st::SUCCESS;
 }
 

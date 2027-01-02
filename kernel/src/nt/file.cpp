@@ -15,6 +15,14 @@
 #include <algorithm>
 
 #include "../debug.hpp"
+#include "../display_probe.hpp"
+#include "../boot_panel.hpp"
+#include "../uix_boot_metrics.hpp"
+#ifdef POCKETNT_TEST_RESOURCES
+#include "../dcomp/driver.hpp"
+#include "../win32k/window.hpp"
+#include "../shell_resources.hpp"
+#endif
 #include "../boot.hpp"
 #include "../console.hpp"
 #include "../file.hpp"
@@ -201,12 +209,11 @@ static bool only_appends(u32 access) { return (access & 6) == 4 && !(access & 0x
 
 std::shared_ptr<File> wfp_open(const std::u16string& device);
 
-static NTSTATUS open_file(Call& c, u64 handle_out, u32 access, u64 attrs, u64 iosb, u32 disposition,
-                          u32 options, u32 share, u64 ea = 0, u32 ea_len = 0, u32 attributes = 0) {
-    std::u16string path;
-    NTSTATUS s = object_path(attrs, path);
-    if (!nt_success(s)) return s;
-    if (is_console_path(upcase(path))) {
+static NTSTATUS open_path(const std::u16string& path, bool console, u64 handle_out, u32 access, u64 attrs, u64 iosb,
+                          u32 disposition, u32 options, u32 share, u64 ea, u32 ea_len, u32 attributes,
+                          ShellAsset fallback = {}, u64 ticket = 0) {
+    NTSTATUS s;
+    if (console) {
         std::shared_ptr<File> f;
         s = console_enabled() || !g_config.console_windows || console_broker() ? console_open(path, access, options, ea, ea_len, f)
                                                                                : condrv_open(path, attrs, access, options, ea, ea_len, f);
@@ -221,6 +228,7 @@ static NTSTATUS open_file(Call& c, u64 handle_out, u32 access, u64 attrs, u64 io
         PN_TRACE("    open %s: 0x%x", narrow(path).c_str(), s);
         return s;
     }
+    if (ticket && (!rp.device.empty() || rp.volume || rp.mount_point)) return st::OBJECT_NAME_NOT_FOUND;
     if (!rp.device.empty()) {
         std::u16string d = upcase(rp.device);
         std::shared_ptr<File> f;
@@ -356,6 +364,12 @@ static NTSTATUS open_file(Call& c, u64 handle_out, u32 access, u64 attrs, u64 io
         if (attributes & kKeptAttributes) set_attributes(rp.host, attributes | FILE_ATTRIBUTE_ARCHIVE);
         info = disposition == FILE_SUPERSEDE ? FILE_SUPERSEDED : FILE_OVERWRITTEN;
     }
+#ifdef POCKETNT_TEST_RESOURCES
+    if (ticket && (!resources::verified(fd, fallback) || win32k::display().gate.ticket() != ticket)) {
+        ::close(fd);
+        return st::OBJECT_NAME_NOT_FOUND;
+    }
+#endif
     auto f = make_fd_file(fd, true, Device::Disk);
     f->host_path = rp.host;
     f->nt_path = path;
@@ -367,16 +381,92 @@ static NTSTATUS open_file(Call& c, u64 handle_out, u32 access, u64 attrs, u64 io
     f->delete_on_close = options & FILE_DELETE_ON_CLOSE;
     *gp<u64>(handle_out) = handles().insert(f, access, attrs ? gp<ObjectAttributes>(attrs)->Attributes : 0);
     put_iosb(iosb, opened, info);
-    (void)c;
     return opened;
 }
 
+static NTSTATUS open_file(u64 handle_out, u32 access, u64 attrs, u64 iosb, u32 disposition,
+                          u32 options, u32 share, u64 ea = 0, u32 ea_len = 0, u32 attributes = 0) {
+    std::u16string path;
+    NTSTATUS s = object_path(attrs, path);
+    if (!nt_success(s)) return s;
+    const auto upper = upcase(path);
+    s = open_path(path, is_console_path(upper), handle_out, access, attrs, iosb, disposition, options, share,
+                  ea, ea_len, attributes);
+    if (display_probe_enabled() && disposition == FILE_OPEN) {
+        if (const auto module = docking_module(upper))
+            PN_DISPLAY_SAMPLE(24, "dockmodule %u %u %u", module, 1u, static_cast<unsigned>(s));
+        if (display_role(process().image_path) == 1) {
+            const auto kb = keyboard_asset(upper);
+            if (kb.directory) PN_DISPLAY_SAMPLE(24, "kbasset %u %u %u %u %u", kb.directory, kb.width, kb.height, 1u, static_cast<unsigned>(s));
+            if (const auto module = chrome_module(upper))
+                PN_DISPLAY_SAMPLE(40, "chromemodule %u %u %u", module, 1u, static_cast<unsigned>(s));
+        }
+        const auto asset = shell_asset(upper);
+        if (!asset.directory) return s;
+        if (boot_panel::active(g_config.build, g_config.screen_w, g_config.screen_h)) {
+            const auto role = display_role(process().image_path);
+            if (uix_boot::start_asset(role, asset.directory, asset.uix, asset.width, asset.height, nt_success(s)))
+                uix_boot::start_assets_loaded.store(true, std::memory_order_relaxed);
+        }
+        if (asset.uix)
+            PN_DISPLAY_SAMPLE(16, "uixasset %u %u %u %u", asset.directory, asset.width, asset.height, static_cast<unsigned>(s));
+        else
+            PN_DISPLAY_SAMPLE(16, "asset %u %u %u %u", asset.directory, asset.width, asset.height, static_cast<unsigned>(s));
+#ifdef POCKETNT_TEST_RESOURCES
+        auto enabled = [](const char* key) {
+            const char* value = std::getenv(key);
+            return value && std::string_view(value) == "1";
+        };
+        const bool boot = boot_panel::active(g_config.build, g_config.screen_w, g_config.screen_h);
+        if (s != st::OBJECT_NAME_NOT_FOUND) return s;
+        const bool viewport = enabled("POCKETNT_LAB_VIEWPORT");
+        const bool eligible_trial = (enabled("POCKETNT_LIVE_MODE_NOTIFY") && enabled("POCKETNT_RESOURCE_FALLBACK")) || viewport || boot;
+        const bool manager = eligible_trial && g_config.build == 15254 && windows_mobile() && dcomp::window_manager();
+        if (boot)
+            PN_DISPLAY_SAMPLE(16, "assetopen %u %u %u %u %u", access, share, options, attributes, unsigned(ea || ea_len));
+        auto denied = [&](unsigned reason, u64 generation = 0) {
+            if (boot) PN_DISPLAY_SAMPLE(16, "assetgate %u %llu", reason, static_cast<unsigned long long>(generation));
+            return s;
+        };
+        // FILE_OPEN uses no creation attributes. NORMAL is a benign ordinary
+        // open flag, not a permission grant; the sibling is still opened with
+        // the original requested access/sharing and verified on that same fd.
+        if (ea || ea_len) return denied(1);
+        if (!(boot ? resources::ordinary_open_attributes(attributes) : attributes == 0)) return denied(2);
+        if (!(share & 1) || (share & 2)) return denied(3);
+        if (!manager) return denied(4);
+        u64 ticket;
+        {
+            win32k::UserGuard guard;
+            auto& d = win32k::display();
+            ticket = d.gate.ticket();
+            if (viewport && (d.live.phase != win32k::LiveTrial::Target || ticket != d.live.target ||
+                             d.live.manager != getpid())) return denied(5, ticket);
+            if (d.ending) return denied(6, ticket);
+            if (!(boot ? resources::eligible_boot_open(asset, d.w, d.h, access, options, share) :
+                         resources::eligible(asset, d.w, d.h, access, options))) return denied(7, ticket);
+            if (boot) {
+                if (ticket != 1 || d.w != g_config.screen_w || d.h != g_config.screen_h) return denied(8, ticket);
+            } else if (!d.notice.last || !d.gate.confirmed || ticket <= 1) return denied(9, ticket);
+        }
+        // Repeat the ordinary open on the real sibling, keeping its true path
+        // and all normal access, sharing and subsequent image validation.
+        const auto retry = open_path(resources::sibling(path, asset), false, handle_out, access, attrs, iosb,
+                                     disposition, options, share, ea, ea_len, attributes, asset, ticket);
+        PN_DISPLAY_SAMPLE(16, "resource %u %u %llu %u", asset.directory, unsigned(asset.uix),
+                          static_cast<unsigned long long>(ticket), static_cast<unsigned>(retry));
+        if (nt_success(retry)) return retry;
+#endif
+    }
+    return s;
+}
+
 NTSYS(NtCreateFile) {
-    return open_file(c, c.arg(0), c.arg32(1), c.arg(2), c.arg(3), c.arg32(7), c.arg32(8), c.arg32(6), c.arg(9),
+    return open_file(c.arg(0), c.arg32(1), c.arg(2), c.arg(3), c.arg32(7), c.arg32(8), c.arg32(6), c.arg(9),
                      c.arg32(10), c.arg32(5));
 }
 
-NTSYS(NtOpenFile) { return open_file(c, c.arg(0), c.arg32(1), c.arg(2), c.arg(3), FILE_OPEN, c.arg32(5), c.arg32(4)); }
+NTSYS(NtOpenFile) { return open_file(c.arg(0), c.arg32(1), c.arg(2), c.arg(3), FILE_OPEN, c.arg32(5), c.arg32(4)); }
 
 static std::shared_ptr<File> file_of(u64 h, NTSTATUS& s) { return ref_as<File>(h, ObjType::File, s); }
 
@@ -895,18 +985,70 @@ NTSYS(NtSetInformationFile) {
     return st::SUCCESS;
 }
 
+#ifdef POCKETNT_TEST_RESOURCES
+// Loaders can probe attributes before their first open. Only answer from
+// the same verified, readable data file. A later open rechecks everything.
+static bool boot_asset_attributes(const std::u16string& path, ResolvedPath& rp, struct stat& sb) {
+    if (!boot_panel::active(g_config.build, g_config.screen_w, g_config.screen_h) ||
+        !rp.parent_exists || rp.mount_point || rp.volume) return false;
+    const auto asset = shell_asset(upcase(path));
+    if (!resources::eligible_boot(asset, g_config.screen_w, g_config.screen_h, 1, 0) ||
+        !dcomp::window_manager()) return false;
+    {
+        win32k::UserGuard guard;
+        auto& d = win32k::display();
+        if (d.ending || d.gate.ticket() != 1 || d.w != g_config.screen_w || d.h != g_config.screen_h) return false;
+    }
+    ResolvedPath other;
+    if (!nt_success(resolve_nt_path(resources::sibling(path, asset), other)) ||
+        !other.exists || !other.device.empty() || other.mount_point || other.volume) return false;
+    u32 access = 0x81; // read data and attributes
+    if (!nt_success(may_open_file(other.host, false, access))) return false;
+    int fd = ::open(other.host.c_str(), O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK);
+    if (fd < 0) return false;
+    const bool valid = fstat(fd, &sb) == 0 && S_ISREG(sb.st_mode) &&
+                       nt_success(share_open(fd, access, 1, false)) && resources::verified(fd, asset);
+    ::close(fd);
+    if (!valid) return false;
+    rp = std::move(other);
+    PN_DISPLAY_SAMPLE(12, "assetstat %u %u %u %u", asset.directory, unsigned(asset.uix), asset.width, asset.height);
+    return true;
+}
+#endif
+
 static NTSTATUS query_attributes(u64 attrs, bool full, u64 out) {
     std::u16string path;
     NTSTATUS s = object_path(attrs, path);
     if (!nt_success(s)) return s;
+    // A loader can reject a resource during its attributes probe and never open
+    // it; record the actual status for only the known shell asset names.
+    const auto asset = boot_panel::active(g_config.build, g_config.screen_w, g_config.screen_h)
+        ? shell_asset(upcase(path)) : ShellAsset{};
+    const auto kb = display_probe_enabled() && display_role(process().image_path) == 1
+        ? keyboard_asset(upcase(path)) : ShellAsset{};
+    auto report = [&](NTSTATUS status) {
+        if (kb.directory) PN_DISPLAY_SAMPLE(24, "kbasset %u %u %u %u %u", kb.directory, kb.width, kb.height, 0u, static_cast<unsigned>(status));
+        if (asset.directory)
+            PN_DISPLAY_SAMPLE(24, "assetquery %u %u %u %u %u", asset.directory, unsigned(asset.uix),
+                              asset.width, asset.height, static_cast<unsigned>(status));
+        return status;
+    };
     ResolvedPath rp;
     s = resolve_nt_path(path, rp);
     PN_TRACE("    attributes of %s", narrow(path).c_str());
-    if (!nt_success(s)) return s;
-    if (!rp.device.empty()) return st::OBJECT_NAME_NOT_FOUND;
+    if (!nt_success(s)) return report(s);
+    if (!rp.device.empty()) return report(st::OBJECT_NAME_NOT_FOUND);
     struct stat sb;
-    if (!rp.exists || stat(rp.host.c_str(), &sb) != 0) return st::OBJECT_NAME_NOT_FOUND;
-    if (u32 access = 0x80 /*FILE_READ_ATTRIBUTES*/; !nt_success(s = may_open_file(rp.host, S_ISDIR(sb.st_mode), access))) return s;
+    if (rp.exists) {
+        if (stat(rp.host.c_str(), &sb) != 0) return report(st::OBJECT_NAME_NOT_FOUND);
+    } else {
+#ifdef POCKETNT_TEST_RESOURCES
+        if (!boot_asset_attributes(path, rp, sb)) return report(st::OBJECT_NAME_NOT_FOUND);
+#else
+        return report(st::OBJECT_NAME_NOT_FOUND);
+#endif
+    }
+    if (u32 access = 0x80 /*FILE_READ_ATTRIBUTES*/; !nt_success(s = may_open_file(rp.host, S_ISDIR(sb.st_mode), access))) return report(s);
     BasicInfo bi = basic_of(sb, rp.host, rp.mount_point);
     if (!full) {
         std::memcpy(gp<void>(out), &bi, sizeof(bi));
@@ -917,7 +1059,7 @@ static NTSTATUS query_attributes(u64 attrs, bool full, u64 out) {
         *gp<u32>(out + 48) = bi.FileAttributes;
         *gp<u32>(out + 52) = 0;
     }
-    return st::SUCCESS;
+    return report(st::SUCCESS);
 }
 
 NTSYS(NtQueryAttributesFile) { return query_attributes(c.arg(0), false, c.arg(1)); }
@@ -1502,13 +1644,27 @@ static NTSTATUS create_section(Call& c, u64 handle_out, u32 access, u64 attrs, u
     return result;
 }
 
-NTSYS(NtCreateSection) {
-    return create_section(c, c.arg(0), c.arg32(1), c.arg(2), c.arg(3), c.arg32(4), c.arg32(5), c.arg(6));
+static NTSTATUS create_section_sampled(Call& c) {
+    ShellAsset asset, kb;
+    if (display_probe_enabled() && c.arg(6)) {
+        const auto role = display_role(process().image_path);
+        if (role == 1 || role == 3) {
+            NTSTATUS status;
+            if (auto f = file_of(c.arg(6), status)) {
+                const auto path = upcase(f->nt_path);
+                asset = shell_asset(path);
+                if (role == 1) kb = keyboard_asset(path);
+            }
+        }
+    }
+    const NTSTATUS s = create_section(c, c.arg(0), c.arg32(1), c.arg(2), c.arg(3), c.arg32(4), c.arg32(5), c.arg(6));
+    if (kb.directory) PN_DISPLAY_SAMPLE(24, "kbasset %u %u %u %u %u", kb.directory, kb.width, kb.height, 2u, static_cast<unsigned>(s));
+    if (asset.directory) PN_DISPLAY_SAMPLE(32, "assetsection %u %u %u %u %u", asset.directory,
+        unsigned(asset.uix), c.arg32(5), c.arg32(4), static_cast<unsigned>(s));
+    return s;
 }
-
-NTSYS(NtCreateSectionEx) {
-    return create_section(c, c.arg(0), c.arg32(1), c.arg(2), c.arg(3), c.arg32(4), c.arg32(5), c.arg(6));
-}
+NTSYS(NtCreateSection) { return create_section_sampled(c); }
+NTSYS(NtCreateSectionEx) { return create_section_sampled(c); }
 
 NTSYS(NtOpenSection) {
     std::u16string path;
@@ -1585,6 +1741,25 @@ static NTSTATUS map_view(u64 sh, u64 ph, u64 base_ptr, u64 zero_bits, u64 offset
     } else {
         if (!is_self_process(ph)) return st::INVALID_HANDLE;
         s = place_view(sec, v);
+        if (display_probe_enabled()) {
+            if (sec->image) {
+                if (const auto module = docking_module(sec->nt_path))
+                    PN_DISPLAY_SAMPLE(24, "dockmodule %u %u %u", module, 2u, static_cast<unsigned>(s));
+            }
+            const auto role = display_role(process().image_path);
+            if (role == 1 || role == 3) {
+                const auto path = upcase(sec->nt_path);
+                if (role == 1) {
+                    const auto kb = keyboard_asset(path);
+                    if (kb.directory) PN_DISPLAY_SAMPLE(24, "kbasset %u %u %u %u %u", kb.directory, kb.width, kb.height, 3u, static_cast<unsigned>(s));
+                    if (const auto module = chrome_module(path))
+                        PN_DISPLAY_SAMPLE(40, "chromemodule %u %u %u", module, 2u, static_cast<unsigned>(s));
+                }
+                const auto asset = shell_asset(path);
+                if (asset.directory) PN_DISPLAY_SAMPLE(32, "assetmap %u %u %u %u %u", asset.directory,
+                    unsigned(asset.uix), unsigned(sec->image), prot, static_cast<unsigned>(s));
+            }
+        }
     }
     if (!nt_success(s)) return s;
     *gp<u64>(base_ptr) = v.base;

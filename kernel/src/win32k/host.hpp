@@ -14,10 +14,12 @@ constexpr i32 kScreenMost = 3840;  // pixels each way; what is not used takes no
 constexpr u64 kFrameSize = kFrameHeader + u64(kScreenMost) * kScreenMost * 4;
 
 // scanout.cpp: what the window manager presents to the display itself. Rows of 32-bit pixels, some parts of them new;
-// rgba: red comes first; count: the program's number for it. False when it does not fit the screen.
+// rgba: red comes first; count: the program's number for it. Only SUCCESS copied pixels.
 struct Rect;
-bool flip(const u8* pixels, u32 pitch, i32 w, i32 h, const std::vector<Rect>& parts, bool rgba, u32 count);
-void flip_statistics(u64 at);  // for D3DKMTGetDeviceState
+namespace dxgk { struct Object; }
+NTSTATUS flip(const dxgk::Object* allocation, u64 binding, u64 submitted, u64 generation, const u8* pixels, u32 pitch, i32 w, i32 h, const std::vector<Rect>& parts, bool rgba, u32 count);
+NTSTATUS flip_external(const dxgk::Object* allocation, u64 binding, u64 submitted, const u8* pixels, u32 pitch, i32 w, i32 h, const std::vector<Rect>& parts, bool rgba, u32 count);
+bool flip_statistics(u64 at);  // for D3DKMTGetDeviceState
 
 // Sets up the screen and the desktop's own picture (view.cpp), before anything runs.
 void display_init(int w, int h);
@@ -30,6 +32,6 @@ bool tell_display(const std::string& text);
 void navigation_host_init();
 // Ends every program and the session; the display learns whether to start it again. The first reason counts: true if
 // this is it. A shutdown stays one, whatever ends during it.
-bool end_session(bool restart);
+bool end_session(bool restart, bool deliberate = false);
 
 }  // namespace pn::win32k

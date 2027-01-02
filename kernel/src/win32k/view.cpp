@@ -7,14 +7,22 @@
 
 #include "../log.hpp"
 #include "../nls.hpp"
+#include "../syscall.hpp"
 #include "draw.hpp"
 #include "host.hpp"
+#include "panel.hpp"
+#include "rim.hpp"
 #include "window.hpp"
 
 namespace pn::win32k {
 
 i32 screen_w() { return display().w; }
 i32 screen_h() { return display().h; }
+
+PanelMode current_panel_mode() {
+    UserGuard guard;
+    return {static_cast<u32>(screen_w()), static_cast<u32>(screen_h())};
+}
 
 // ---- the size of the screen ---------------------------------------------------------------
 
@@ -47,8 +55,16 @@ void resize_screen(i32 w, i32 h) {
     Display& d = display();
     if (w == d.w && h == d.h) return;
     const Rect old{0, 0, d.w, d.h};
+    cancel_panel_contacts();
     d.w = w;
     d.h = h;
+    d.gate.change(now_ms());
+    if (d.gate.confirmed) {
+        const auto scale = panel_detail::effective({static_cast<u32>(w), static_cast<u32>(h)}, scale_trial_active(), tablet_density_active()).scale;
+        PN_INFO("[display] requested %dx%d generation %llu virtual scale %u%% estimated effective %ux%u",
+                w, h, static_cast<unsigned long long>(d.gate.ticket()), scale,
+                static_cast<u32>(w) * 100 / scale, static_cast<u32>(h) * 100 / scale);
+    }
     paint_background(w, h);
     d.dirty = Rect{0, 0, w, h};
     if (!session_has(SLOT_SHARED) || !session_has(SLOT_WINDOWS) || !session_has(SLOT_QUEUES)) return;
@@ -56,15 +72,14 @@ void resize_screen(i32 w, i32 h) {
     Rect& work = work_area();
     const Rect took{work.left, work.top, old.right - work.right, old.bottom - work.bottom};
     screen_in_monitor();
-    work_area() = Rect{took.left, took.top, w - took.right, h - took.bottom};
+    set_work_area(0, Rect{took.left, took.top, w - took.right, h - took.bottom});
     fill_screen_metrics(server_info());
-    desktop()->rect() = desktop()->client() = Rect{0, 0, w, h};
+    desktop()->rect() = desktop()->client() = virtual_screen();
     set_cursor_pos(input_state().x, input_state().y);
     ++layout_generation();
     for (Window* k = desktop()->first_child(); k; k = k->next()) {
         if (k->server_proc) continue;
-        fit_later(k);
-        post_message(k, 0x7E /*WM_DISPLAYCHANGE*/, 32, u64(u32(w & 0xFFFF) | u32(h) << 16));
+        display_change_later(k);
     }
 }
 
@@ -112,13 +127,49 @@ u64 view_of(Window* w) {
 
 bool in_front_view(Window* w) { return !display().views || view_of(w) == display().front; }
 
+Rect virtual_screen() {
+    // Do not initialize the shared user area from its own constructor.
+    const auto t = display().external.facilities.topology({u32(screen_w()), u32(screen_h())});
+    const auto r = t.bounds();
+    return {r[0], r[1], r[2], r[3]};
+}
+
+unsigned screen_source(Window* w) {
+    const auto t = display().external.facilities.topology({u32(screen_w()), u32(screen_h())});
+    if (t.count == 1 || !w) return 0;
+    const auto r = w->rect();
+    return t.source_for_rect({r.left, r.top, r.right, r.bottom});
+}
+
 Rect screen_for(Window* w) {
     if (Window* v = w ? window(view_of(w)) : nullptr) return Rect{0, 0, v->view_w, v->view_h};
-    return Rect{0, 0, screen_w(), screen_h()};
+    const auto t = display().external.facilities.topology({u32(screen_w()), u32(screen_h())});
+    const auto r = t.outputs[screen_source(w)].rectangle();
+    return {r[0], r[1], r[2], r[3]};
 }
 
 // Puts a window where it belongs after its view or the screen has another size. On its own thread.
-void fit_window(Call& c, Window* w) {
+void fit_window(Call& c, Window* w, u64 ticket) {
+    if (ticket && display().live.target && ticket == display().gate.ticket() &&
+        w->cls && w->top_level() && w->visible() && !w->owner() && !w->view_w &&
+        !(w->style() & WS_MINIMIZE) && !w->destroying) {
+        const Rect before = w->rect(), client = w->client();
+        if (!before.left && !before.top && !client.left && !client.top &&
+            before.right == client.right && before.bottom == client.bottom &&
+            display().live.follows(ticket, str(w->cls->name), before.width(), before.height())) {
+            // Normal WINDOWPOS processing on the owning thread. The app
+            // can constrain the request or destroy its window in a callback.
+            const auto handle = w->hwnd;
+            const int width = screen_w(), height = screen_h();
+            const bool ok = set_window_pos(c, w, 0, 0, 0, width, height, 0x14);
+            auto* current = window(handle);
+            if (ticket == display().gate.ticket() && current == w)
+                PN_DISPLAY_SAMPLE(8, "viewport %d %d %d %d %llu", before.width(), before.height(),
+                                  ok ? current->client().width() : 0, ok ? current->client().height() : 0,
+                                  static_cast<unsigned long long>(ticket));
+            return;
+        }
+    }
     const bool sizes = (w->style() & WS_THICKFRAME) != 0;
     if (w->view_w) {
         if (w->style() & WS_MINIMIZE) show_window(c, w, 9);
@@ -149,7 +200,7 @@ void fit_window(Call& c, Window* w) {
         MinMaxInfo mm = min_max_info(c, w);
         if (!w->dead) set_window_pos(c, w, 0, mm.max_pos[0], mm.max_pos[1], mm.max_size[0], mm.max_size[1], 0x14);
     } else if (main_window(w)) {  // its caption within reach
-        const Rect r = w->rect(), work = work_area();
+        const Rect r = w->rect(), work = work_area(screen_source(w));
         const i32 x = std::max(work.left, std::min(r.left, work.right - r.width()));
         const i32 y = std::max(work.top, std::min(r.top, work.bottom - r.height()));
         if (x != r.left || y != r.top) set_window_pos(c, w, 0, x, y, 0, 0, 0x15);

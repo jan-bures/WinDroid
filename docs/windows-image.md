@@ -1,7 +1,6 @@
 # The Windows image
 
-WinDroid contains no files of Windows and downloads none. This page says what is needed and how the pack `windows.w10p` is made from it,
-on your own computer and for your own use.
+WinDroid contains no files of Windows. The app can download the pinned, checksum-verified upstream release asset on request, or import your own authorized file. This page describes what is needed to prepare `windows.w10p` for your own use.
 
 ## What is needed
 

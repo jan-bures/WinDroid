@@ -4,7 +4,11 @@
 
 #include "../log.hpp"
 #include "../boot.hpp"
+#include "../boot_panel.hpp"
+#include "../debug.hpp"
+#include "../uix_boot_metrics.hpp"
 #include "../syscall.hpp"
+#include "../vm.hpp"
 #include "draw.hpp"
 #include "panel.hpp"
 #include "window.hpp"
@@ -182,7 +186,31 @@ NTSYS(NtUserGetDCEx) {
 
 // NtGdiOpenDCW(device, DEVMODE*, log address, type, display, ...): CreateDC and CreateIC. The one
 // device is the screen.
-NTSYS(NtGdiOpenDCW) { return desktop() ? window_dc(desktop(), true) : 0; }
+// Read at most the exact fixed GDI device-name length, and only from a
+// readable Unicode string. The diagnostic never retains or prints the name.
+static unsigned dc_display_request(u64 device) {
+    if (!device) return 2;  // default desktop
+    if (!AddressSpace::get().readable(device, sizeof(UnicodeString))) return 3;
+    const auto* name = gp<UnicodeString>(device);
+    if (!name->Length) return 2;
+    constexpr u16 bytes = sizeof(u"\\\\.\\DISPLAY1") - sizeof(char16_t);
+    if (name->Length != bytes || name->MaximumLength < bytes || !name->Buffer ||
+        !AddressSpace::get().readable(name->Buffer, bytes)) return 3;
+    const std::u16string_view text(gp<char16_t>(name->Buffer), bytes / sizeof(char16_t));
+    if (text == u"\\\\.\\DISPLAY1") return 0;
+    if (text == u"\\\\.\\DISPLAY2") return 1;
+    return 3;
+}
+NTSYS(NtGdiOpenDCW) {
+    const auto h = desktop() ? window_dc(desktop(), true) : 0;
+    if (display_probe_enabled() && display().external.facilities.ready()) {
+        const unsigned requested = dc_display_request(c.arg(0));
+        if (auto d = gdi_get_as<Dc>(h, GDI_DC)) d->display_probe_request = requested;
+        if (requested == 1) PN_DISPLAY_SAMPLE(12, "extdc %u %u %u %u", 1u, requested, unsigned(h != 0), 0u);
+        else PN_DISPLAY_SAMPLE(12, "extdc %u %u %u %u", 1u, requested, unsigned(h != 0), 0u);
+    }
+    return h;
+}
 
 // NtUserReleaseDC(hdc)
 NTSYS(NtUserReleaseDC) {
@@ -377,13 +405,61 @@ NTSYS(NtGdiSetBrushOrg) {
 
 // NtGdiGetDeviceCaps(hdc, index)
 NTSYS(NtGdiGetDeviceCaps) {
-    switch (c.arg32(1)) {
+    const auto index = c.arg32(1);
+    const auto role = display_role(process().image_path);
+    // Record actual GDI results for the known shell and touch-keyboard call
+    // path, at boot and again after the first explicit display checkpoint.
+    auto measured = [&](u64 value) -> u64 {
+        if (role == 1 && display_probe_enabled()) {
+            static std::atomic<unsigned> startup{40}, focused{40};
+            const unsigned checkpoint = display().probe.checkpoints;
+            if (display_sample(checkpoint ? focused : startup)) {
+                const auto callers = uix_boot::chrome_callers(callers_of(*c.uc));
+                PN_INFO("[panel] %lld %d 1 shellcap %u %u %u %u", display_probe_ms(), int(getpid()),
+                    index, unsigned(value), callers, checkpoint);
+            }
+        }
+        if (display_probe_enabled() && display().external.facilities.ready() &&
+            (index == 8 || index == 10 || index == 117 || index == 118)) {
+            const auto d = gdi_get_as<Dc>(c.arg(0), GDI_DC);
+            const unsigned requested = d ? d->display_probe_request : 3u;
+            if (requested == 1) PN_DISPLAY_SAMPLE(16, "extdc %u %u %u %u", 2u, requested, index, unsigned(value));
+            else PN_DISPLAY_SAMPLE(16, "extdc %u %u %u %u", 2u, requested, index, unsigned(value));
+        }
+        return value;
+    };
+    if ((index == 8 || index == 10) && role == 1 && display_probe_enabled()) {
+        const auto who = uix_boot::cap_callers(callers_of(*c.uc));
+        const auto& d = display();
+        PN_DISPLAY_SAMPLE(48, "capcaller %u %u %u %llu", index, who.first, who.second,
+                          static_cast<unsigned long long>(d.gate.confirmed));
+    }
+    if ((index == 8 || index == 10) && boot_panel::active(g_config.build, g_config.screen_w, g_config.screen_h) &&
+        (role == 1 || role == 3)) {
+        // Syscall dispatch holds UserGuard. UIX's legacy qualifier is not
+        // the physical monitor: use the installed bootstrap family only
+        // for its direct initial query, never for a real app or scanout.
+        const auto& d = display();
+        const auto frames = callers_of(*c.uc);
+        const auto value = uix_boot::bootstrap_cap(true, role, d.gate.ticket(), d.gate.confirmed, d.ending != 0,
+                                                   index, frames, uix_boot::start_assets_loaded.load(std::memory_order_relaxed));
+        // Measure denied as well as accepted bootstrap queries without logging stack addresses.
+        PN_DISPLAY_SAMPLE(24, "uixquery %u %u %u %llu %llu", index, unsigned(value),
+                          unsigned(uix_boot::direct_uix_caller(frames)),
+                          static_cast<unsigned long long>(d.gate.ticket()),
+                          static_cast<unsigned long long>(d.gate.confirmed));
+        if (value) {
+            PN_DISPLAY_SAMPLE(12, "uixcaps %u %u %u %u", index, unsigned(value), unsigned(d.w), unsigned(d.h));
+            return measured(static_cast<u64>(value));
+        }
+    }
+    switch (index) {
     case 0: return 0x4000;  // DRIVERVERSION
     case 2: return 1;     // TECHNOLOGY: DT_RASDISPLAY
-    case 4: return windows_mobile() ? panel().width_mm : 340;   // HORZSIZE mm
-    case 6: return windows_mobile() ? panel().height_mm : 190;  // VERTSIZE
-    case 8: return static_cast<u64>(screen()->width);   // HORZRES
-    case 10: return static_cast<u64>(screen()->height); // VERTRES
+    case 4: return measured(windows_mobile() ? panel().width_mm : 340);   // HORZSIZE mm
+    case 6: return measured(windows_mobile() ? panel().height_mm : 190);  // VERTSIZE
+    case 8: return measured(static_cast<u64>(screen()->width));   // HORZRES
+    case 10: return measured(static_cast<u64>(screen()->height)); // VERTRES
     case 12: return 32;   // BITSPIXEL
     case 14: return 1;    // PLANES
     case 16: case 18: return static_cast<u64>(-1);  // NUMBRUSHES, NUMPENS
@@ -396,13 +472,13 @@ NTSYS(NtGdiGetDeviceCaps) {
     case 40: case 42: return 36;  // ASPECTX, ASPECTY
     case 44: return 51;      // ASPECTXY
     case 121: return 2;      // COLORMGMTCAPS
-    case 88: return 96;   // LOGPIXELSX
-    case 90: return 96;   // LOGPIXELSY
+    case 88: return measured(96);   // LOGPIXELSX
+    case 90: return measured(96);   // LOGPIXELSY
     case 104: return 0;   // SIZEPALETTE
     case 108: return 24;  // COLORRES
     case 116: return 60;  // VREFRESH
-    case 117: return static_cast<u64>(screen()->height);  // DESKTOPVERTRES
-    case 118: return static_cast<u64>(screen()->width);   // DESKTOPHORZRES
+    case 117: return measured(static_cast<u64>(screen()->height));  // DESKTOPVERTRES
+    case 118: return measured(static_cast<u64>(screen()->width));   // DESKTOPHORZRES
     case 38: return 0x7E99;  // RASTERCAPS
     }
     return 0;

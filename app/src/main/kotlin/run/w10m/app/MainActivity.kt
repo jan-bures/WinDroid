@@ -31,7 +31,6 @@ import android.window.OnBackInvokedDispatcher
 /** The screen of Windows; before it is there, how far it is; and the Menu button over both. */
 class MainActivity : Activity() {
     private lateinit var session: Session
-    private lateinit var updater: AppUpdater
     private lateinit var screen: Screen
     private lateinit var root: FrameLayout
     private lateinit var panel: Panel
@@ -39,11 +38,87 @@ class MainActivity : Activity() {
     private lateinit var menu: ImageView
     private var night = false
 
+    private var viewportQueued = false
+    private val autoPanel = DisplaySession.AutoPanel<Link>()
+    private var autoQueued = false
+    private val tryAutoPanel = Runnable { checkAutoPanel() }
+
+    private fun cancelAutoPanel() {
+        root.removeCallbacks(tryAutoPanel)
+        autoPanel.cancel()
+    }
+
+    private fun queueAutoPanel() {
+        if (autoQueued || !::root.isInitialized) return
+        autoQueued = true
+        root.postOnAnimation {
+            autoQueued = false
+            checkAutoPanel()
+        }
+    }
+
+    private fun checkAutoPanel() {
+        root.removeCallbacks(tryAutoPanel)
+        val link = session.link
+        val drawn = screen.drawnFrame()
+        val bounds = windowManager.currentWindowMetrics.bounds
+        val w = bounds.width()
+        val h = bounds.height()
+        val eligible = session.windows.autoFoldLayout && resumed && root.isAttachedToWindow &&
+            root.hasWindowFocus() && !isInMultiWindowMode && !isInPictureInPictureMode &&
+            link?.display?.nativeViewport == true && drawn != null && drawn === session.frame &&
+            session.canRestartPanel(w, h)
+        if (autoPanel.observe(link, eligible, w, h, drawn?.width ?: 0, drawn?.height ?: 0, SystemClock.elapsedRealtime())) {
+            if (session.restartPanel(w, h)) Toast.makeText(this, R.string.auto_fold_switching, Toast.LENGTH_SHORT).show()
+        } else if (autoPanel.pending()) root.postDelayed(tryAutoPanel, DisplaySession.AutoPanel.STABLE_MS)
+    }
+
+    private val tryViewport = Runnable {
+        val link = session.link ?: return@Runnable
+        if (!link.display.pendingViewport() || !resumed || !root.hasWindowFocus()) return@Runnable
+        val f = screen.drawnFrame()
+        val bars = root.rootWindowInsets?.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
+        if (session.state != Session.State.Running || session.settingUp || !session.windows.displaySamples ||
+            session.windows.readScaleRange || f == null || f !== session.frame || bars == null ||
+            !link.requestViewport(SystemClock.elapsedRealtime(), root.width - bars.left - bars.right,
+                root.height - bars.top - bars.bottom, f)) {
+            link.display.cancelViewport()
+            Toast.makeText(this, R.string.live_refused, Toast.LENGTH_LONG).show()
+        }
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (::root.isInitialized) {
+            if (hasFocus) queueViewport() else cancelAutoPanel()
+        }
+    }
+
+    private fun queueViewport() {
+        queueAutoPanel()
+        if (viewportQueued || session.link?.display?.samples != true) return
+        viewportQueued = true
+        root.postOnAnimation {
+            viewportQueued = false
+            if (!root.isAttachedToWindow || session.state != Session.State.Running) return@postOnAnimation
+            val link = session.link ?: return@postOnAnimation
+            if (!link.display.samples) return@postOnAnimation
+            if (resumed && link.display.pendingViewport()) {
+                root.removeCallbacks(tryViewport)
+                root.postDelayed(tryViewport, 600)
+            }
+            val drawn = screen.drawnFrame() ?: return@postOnAnimation
+            if (drawn !== session.frame) return@postOnAnimation
+            val insets = root.rootWindowInsets?.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
+                ?: return@postOnAnimation
+            link.viewports.record(root.width, root.height, insets.left, insets.top, insets.right, insets.bottom,
+                screen.width, screen.height, drawn.width, drawn.height, drawn.generation)
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         session = Session.get(this)
-        updater = AppUpdater.get(this)
-        updater.onAppStart()
 
         screen = Screen(this)
         root = FrameLayout(this).apply {
@@ -52,18 +127,28 @@ class MainActivity : Activity() {
             setOnApplyWindowInsetsListener { _, insets ->
                 bars = insets.getInsetsIgnoringVisibility(WindowInsets.Type.statusBars() or WindowInsets.Type.displayCutout()).top
                 placeMenu()
+                queueViewport()
                 insets
             }
         }
-        screen.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> placeMenu() }
+        root.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> queueViewport() }
         setContentView(root)
         pages()
         window.insetsController?.systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
 
-        screen.onSeen = session::seen
-        screen.onTouch = { ms, fingers -> session.link?.touch(ms, fingers) }
-        session.onNewFrame = screen::show
-        session.frame?.let { screen.show(it) }
+        bindScreen()
+        session.onScreenStart = {
+            // SurfaceView may retain the last posted buffer across a guest shutdown.
+            // Replace its queue, dirty state, touch stream and native window together.
+            root.removeCallbacks(tryViewport)
+            cancelAutoPanel()
+            screen.onSeen = {}
+            screen.release()
+            root.removeView(screen)
+            screen = Screen(this)
+            bindScreen()
+            root.addView(screen, 0, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.CENTER))
+        }
         session.onState = ::show
         volumeControlStream = android.media.AudioManager.STREAM_MUSIC
         session.onSoundHint = { h ->
@@ -83,6 +168,18 @@ class MainActivity : Activity() {
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
         }
+    }
+
+    private fun bindScreen() {
+        screen.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> placeMenu(); queueViewport() }
+        screen.onFirstDraw = ::queueViewport
+        screen.onSeen = { yes ->
+            val bounds = windowManager.currentWindowMetrics.bounds
+            session.seen(yes, bounds.width(), bounds.height(), yes && root.isAttachedToWindow &&
+                !isInMultiWindowMode && !isInPictureInPictureMode)
+        }
+        screen.onTouch = { ms, fingers, generation, source -> session.link?.touch(ms, fingers, generation, source) }
+        session.subscribeScreen(screen::show)
     }
 
     /** The app's own pages, in the colours of the day or the night. */
@@ -132,6 +229,7 @@ class MainActivity : Activity() {
 
     override fun onConfigurationChanged(c: Configuration) {
         super.onConfigurationChanged(c)
+        queueViewport()
         if (Look.night(c) == night) return
         pages()
         show(session.state)
@@ -142,16 +240,17 @@ class MainActivity : Activity() {
     override fun onPause() {
         super.onPause()
         resumed = false
-        updater.onActivityPaused(this)
+        root.removeCallbacks(tryViewport)
+        cancelAutoPanel()
     }
 
     override fun onResume() {
         super.onResume()
         resumed = true
+        queueViewport()
         guide.look()
         askForCamera()
         askForNames()
-        updater.onActivityResumed(this)
     }
 
     /** A question for a permission is on the screen: the camera's, or that for the names of Wi-Fi networks. */
@@ -249,17 +348,19 @@ class MainActivity : Activity() {
 
     override fun onDestroy() {
         super.onDestroy()
-        updater.onActivityDestroyed(this)
+        cancelAutoPanel()
         session.onState = {}
         session.onSoundHint = {}
         session.camera.onAsk = {}
         session.wifi.onAsk = {}
-        session.onNewFrame = { _, _ -> }
+        session.onScreenStart = {}
+        session.subscribeScreen { _, _ -> }
         screen.release()
     }
 
     private fun show(s: Session.State) {
         val windows = s == Session.State.Running
+        if (windows) queueViewport() else cancelAutoPanel()
         guide.show(s == Session.State.Limited)
         panel.animate().cancel()
         if (!windows) {

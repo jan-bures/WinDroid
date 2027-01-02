@@ -24,6 +24,8 @@
 #include "../spawn.hpp"
 #include "../vm.hpp"
 #include "host.hpp"
+#include "window.hpp"
+#include "../boot.hpp"
 
 namespace pn::win32k {
 
@@ -378,6 +380,27 @@ void session_init(int w, int h, const std::string& socket, const std::vector<std
     fd = static_cast<int>(syscall(SYS_memfd_create, "pocketnt-frame", 0));
     if (fd < 0 || ftruncate(fd, static_cast<off_t>(kFrameSize)) != 0) fatal("memfd: %s", strerror(errno));
     keep_as(fd, kFrameFd);
+    // Reserve our own descriptor even in normal mode, with no mapped pixel
+    // memory. The explicit frame trial alone allocates the independent plane.
+    const char* external_trial = std::getenv("POCKETNT_CONTINUUM_FRAME");
+    // Landscape reference control for the deferred dock experiment; native Fold panel modes are unchanged.
+    constexpr PanelMode external_mode{1280, 720};
+    const bool requested = external_trial && !std::strcmp(external_trial, "1") && windows_mobile() && !socket.empty();
+    const auto size = kFrameHeader + std::uint64_t(external_mode.width) * external_mode.height * 4;
+    int other = static_cast<int>(syscall(SYS_memfd_create, "pocketnt-external-frame", MFD_ALLOW_SEALING));
+    if (other < 0) fatal("external frame descriptor: %s", strerror(errno));
+    bool external_frame = false;
+    if (requested && ftruncate(other, static_cast<off_t>(size)) == 0) {
+        const u32 head[] = {0x46544E50, external_mode.width, external_mode.height, external_mode.width * 4};
+        external_frame = pwrite(other, head, sizeof head, 0) == static_cast<ssize_t>(sizeof head);
+    }
+    if (!external_frame && ftruncate(other, 0) != 0) fatal("external frame descriptor: %s", strerror(errno));
+    if (fcntl(other, F_ADD_SEALS, F_SEAL_SHRINK | F_SEAL_GROW | F_SEAL_SEAL) != 0) {
+        external_frame = false;
+        if (ftruncate(other, 0) != 0) fatal("external frame descriptor: %s", strerror(errno));
+    }
+    if (requested && !external_frame) logf("[display] external framebuffer preparation failed; keeping internal output only");
+    keep_as(other, kExternalFrameFd);
     fd = static_cast<int>(syscall(SYS_memfd_create, "pocketnt-sound", MFD_ALLOW_SEALING));
     if (fd < 0 || ftruncate(fd, static_cast<off_t>(sound::kSize)) != 0) fatal("memfd: %s", strerror(errno));
     keep_as(fd, kSoundFd);
@@ -401,6 +424,13 @@ void session_init(int w, int h, const std::string& socket, const std::vector<std
     log_share(&r->log);
     setenv("POCKETNT_SESSION", "1", 1);
     display_init(w, h);
+    if (external_frame) {
+        auto& f = display().external.facilities;
+        if (f.prepare(external_mode, true)) {
+            f.mark(ExternalFacilities::Pnp);
+            f.mark(ExternalFacilities::Terminal);
+        }
+    }
     budget::init();
     zygote_start(!socket.empty());
 

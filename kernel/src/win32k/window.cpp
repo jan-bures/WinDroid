@@ -6,6 +6,7 @@
 #include "../image.hpp"
 #include "../log.hpp"
 #include "../nls.hpp"
+#include "../display_probe.hpp"
 #include "../syscall.hpp"
 #include "draw.hpp"
 #include "window.hpp"
@@ -287,11 +288,16 @@ Window* desktop() {
     WinState& s = state();
     if (s.desktop) return s.desktop;
     Window* w = new_root(u"#32769", 0x8001, FNID_DESKTOP);
-    w->rect() = Rect{0, 0, screen_w(), screen_h()};
+    w->rect() = virtual_screen();
     w->client() = w->rect();
     for (bool composited : {false, true}) *gp<u64>(desktop_info(composited) + di::spwnd) = w->pwnd;
     s.desktop = w;
     return w;
+}
+
+void sync_desktop_geometry() {
+    if (session_has(SLOT_WINDOWS))
+        if (auto* w = state().desktop) w->rect() = w->client() = virtual_screen();
 }
 
 Window* message_root() {
@@ -401,15 +407,16 @@ MinMaxInfo min_max_info(Call& c, Window* w) {
     i32 b = (w->style() & WS_THICKFRAME) ? frame_width(w) : 0;  // a maximized window's frame is off the screen
     // A window without a caption covers the taskbar when it is maximized.
     Rect full = screen_for(w);
-    const Rect& area = (w->style() & WS_CAPTION) == WS_CAPTION && !w->view_w ? work_area() : full;
+    const Rect& area = (w->style() & WS_CAPTION) == WS_CAPTION && !w->view_w ? work_area(screen_source(w)) : full;
     mm.max_size[0] = area.width() + 2 * b;
     mm.max_size[1] = area.height() + 2 * b;
     mm.max_pos[0] = area.left - b;
     mm.max_pos[1] = area.top - b;
     mm.min_track[0] = 136;
     mm.min_track[1] = 39;
-    mm.max_track[0] = screen_w() + 16;
-    mm.max_track[1] = screen_h() + 16;
+    const auto desktop_bounds = virtual_screen();
+    mm.max_track[0] = desktop_bounds.width() + 16;
+    mm.max_track[1] = desktop_bounds.height() + 16;
     send_struct(c, w, 0x24 /*WM_GETMINMAXINFO*/, 0, mm);
     return mm;
 }
@@ -970,6 +977,9 @@ bool set_window_pos(Call& c, Window* w, u64 hafter, i32 x, i32 y, i32 cx, i32 cy
     // SWP_NOCLIENTSIZE / SWP_NOCLIENTMOVE tell DefWindowProc not to send WM_SIZE / WM_MOVE.
     const Rect& ac = w->client();
     bool client_sized = ac.width() != before_client.width() || ac.height() != before_client.height();
+    if (client_sized && top)
+        PN_DISPLAY_SAMPLE(24, "client %d %d %d %d %d", int(before_client.width()), int(before_client.height()),
+                          int(ac.width()), int(ac.height()), int(w->view_w != 0));
     bool client_moved = ac.left != before_client.left || ac.top != before_client.top;
     u32 done = flags | (moved ? 0 : 2u) | (sized ? 0 : 1u) | (client_sized ? 0 : 0x800u) | (client_moved ? 0 : 0x1000u);
     wp = WindowPos{h, hafter, x, y, cx, cy, done, 0};

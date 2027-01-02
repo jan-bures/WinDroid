@@ -4,8 +4,12 @@
 #include <cstring>
 
 #include "../boot.hpp"
+#include "../display_probe.hpp"
+#include "display_topology.hpp"
+#include "internal.hpp"
 #include "../log.hpp"
 #include "../syscall.hpp"
+#include "../vm.hpp"
 #include "win32k.hpp"
 #include "window.hpp"
 
@@ -23,10 +27,23 @@ NTSYS(NtModerncoreProcessConnect) {
 // NtUserCallTwoParam(a, b, routine): small services behind one number.
 NTSYS(NtUserCallTwoParam) {
     switch (c.arg32(2)) {
-        case 3:  // GetMonitorInfo: a monitor, and where its adapter's name goes, 32 characters
-            std::memset(gp<void>(c.arg(1)), 0, 64);
-            std::memcpy(gp<void>(c.arg(1)), u"\\\\.\\DISPLAY1", 24);
+        case 3: { // GetMonitorInfo: a monitor and the 32-WCHAR GDI device-name result
+            UserGuard guard;
+            const int source = monitor_source(c.arg(0));
+            const auto name = monitor_gdi_name(source);
+            const bool ok = name.has_value() && c.arg(1) && AddressSpace::get().writable(c.arg(1), sizeof(*name));
+            if (display().external.facilities.ready()) {
+                const unsigned expected = source < 0 ? 2u : unsigned(source);
+                PN_DISPLAY_SAMPLE(24, "extidentity %u %u %u %u", 6u, expected, ok ? expected : 2u, unsigned(ok));
+                if (display_probe_enabled()) {
+                    if (expected == 1) PN_DISPLAY_SAMPLE(16, "extviewmetric %u %u %u %u", 2u, display_view_thread_slot(), expected, unsigned(ok));
+                    else PN_DISPLAY_SAMPLE(16, "extviewmetric %u %u %u %u", 2u, display_view_thread_slot(), expected, unsigned(ok));
+                }
+            }
+            if (!ok) return 0;
+            std::memcpy(gp<void>(c.arg(1)), name->data(), sizeof(*name));
             return 1;
+        }
         case 4:  // RegisterLogonProcess: a process id, and the LUID in the name of its RPC endpoint, which win32k would call
             PN_INFO("[win32k] process %u looks after the logon", c.arg32(0));
             return 1;

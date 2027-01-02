@@ -83,6 +83,7 @@ listed in one table (module, place, original bytes, reason).
 | Module | Place | Original instruction | Changed to | Reason |
 |---|---|---|---|---|
 | `wowarmhw.dll` | the only `msr tpidr_el0, x?` | `D51BD040` plus the register number | `nop` (`D503201F`) | It would overwrite the host's thread pointer; the TEB address for 32-bit code is supplied by the translation engine |
+| ARM64 executable code, opt-in native Android emulator only | exact aligned `mrs xN, pmccntr_el0` (`D53B9D00 + N`), outside recognized literal targets | `mrs xN, cntvct_el0` (`D53BE040 + N`) | Mac HVF aborts before Android delivers SIGILL; same virtual counter as the existing trap handler, private mapping only |
 
 ### 3.4 Graphics composition (decided, M0 passed)
 `dwm.exe`, `dwmcore.dll` and `MobileUI.dll` run as they are. For the kernel half of DirectComposition, Microsoft's code is used

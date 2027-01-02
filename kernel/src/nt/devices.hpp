@@ -69,6 +69,9 @@ void host_init();  // forgets what belonged to a process that has died
 // session ends. Those who listen hear of it now, or with `late` each at the time when it asks. For the host.
 void announce(const std::u16string& id, const std::vector<Property>& of_device, const Guid& cls, const std::u16string& reference,
               const std::vector<Property>& of_interface, bool late = false);
+// An already-present host-backed virtual interface enumerated by pnp.cpp.
+// Notify subscribers of its real arrival without duplicating its name in the store.
+void notify_present_interface(const Guid& cls, const std::u16string& path);
 
 // Who may make devices, change what is known of them, or reach the memory for sound: not the user, and nobody whose
 // token only says who somebody is. Administrators and the services' accounts may. `what` is for the log.

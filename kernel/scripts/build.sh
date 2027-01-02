@@ -15,9 +15,11 @@ if [[ -f "$OUT/sources.built" ]]; then
 elif [[ -f "$OUT/build.ninja" ]]; then
   first=(--clean-first)
 fi
+cargo build --locked --release --manifest-path "$ROOT/tests/resource-digest/Cargo.toml" \
+  --target aarch64-linux-android --target-dir "$OUT/digest"
 cmake -S "$ROOT" -B "$OUT" -G Ninja \
   -DCMAKE_TOOLCHAIN_FILE="$NDK/build/cmake/android.toolchain.cmake" \
-  -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-31 \
+  -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-31 -DPOCKETNT_TEST_RESOURCES=OFF -DPOCKETNT_LAB_VIEWPORT=ON \
   -DCMAKE_BUILD_TYPE="${BUILD_TYPE:-Release}" >/dev/null
 cmake --build "$OUT" -j "${JOBS:-4}" ${first[@]+"${first[@]}"} "$@"
 mv "$OUT/sources.now" "$OUT/sources.built"

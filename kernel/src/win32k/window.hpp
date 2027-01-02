@@ -4,6 +4,12 @@
 #include <memory>
 
 #include "gdi.hpp"
+#include "present_gate.hpp"
+#include "live_trial.hpp"
+#include "mode_notice.hpp"
+#include "scale_trial.hpp"
+#include "external_output.hpp"
+#include "../display_probe.hpp"
 #include "internal.hpp"
 #include "session.hpp"
 
@@ -192,6 +198,7 @@ struct Sent {
     u32 msg = 0;
     u64 wp = 0, lp = 0, result = 0;
     u64 callback = 0, data = 0;
+    u64 panel_generation = 0;  // queued screen resize only
     u32 from = 0;  // sender's thread
     bool done = false, orphan = false, replied = false;
 };
@@ -265,7 +272,8 @@ void invalidate(Window* w, const Rect* r, bool erase, bool children);
 Window* window_to_paint(u32 tid);
 // Draws the non-client area: frame, caption, menu bar, scroll bars.
 void draw_frame(Window* w);
-Rect& work_area();  // of the screen: what the taskbar leaves
+Rect& work_area(unsigned source = 0);  // of the selected monitor: what the taskbar leaves
+void set_work_area(unsigned source, Rect rect);  // synchronize native awareness variants
 Rect button_rect(Window* w, u32 hit);           // a caption button by its hit test code; empty if there is none
 void track_button(Call& c, Window* w, u32 hit);     // follows a press on one until the mouse comes up
 void redraw_title(Window* w);
@@ -428,6 +436,20 @@ void write_msg(u64 p, const Msg& m);
 
 constexpr u32 kAccountsMaking = 1, kAccountsReady = 2;  // lsass makes its databases; the user is logged on
 struct Display {
+    PresentGate gate;
+    // Secondary source has its own lifecycle, pixels and present generation.
+    struct ExternalScanout {
+        ExternalFacilities facilities;
+        ShmEvent changed;  // actual one-time attachment, separate from frame updates
+        PresentGate gate;
+        Rect dirty;
+        std::atomic<u32> flips{0};
+        u32 owner_pid = 0, owner_device = 0, owner_type = 0;
+    } external;
+    LiveTrial live;
+    ModeNotice notice;
+    ProbeFrames probe;
+    panel_detail::ScaleTrial scale_trial;
     i32 w = 0, h = 0;  // the screen
     Rect dirty;
     ShmEvent ev;
@@ -440,7 +462,7 @@ struct Display {
     std::atomic<u32> services{0};  // Windows' services: 1 when a program wants them, 2 lsass runs, 3 all started
     std::atomic<u32> accounts{0};  // nt/accounts.cpp: kAccounts...
     std::atomic<u32> theme{0};     // the visual style: 1 wanted, 2 being loaded, 3 done
-    std::atomic<u32> ending{0};    // the session: 1 shut down, 2 restart
+    std::atomic<u32> ending{0};    // 1 shut down, 2 restart, 3 one-shot scale restart
     std::atomic<u32> said{0};      // `message` is for the display
     char message[4096];
 };
@@ -466,12 +488,16 @@ void screen_in_monitor();           // shared.cpp
 bool main_window(Window* w);        // one a taskbar would list
 u64 view_of(Window* w);             // the window whose view shows this one, 0: the desktop does
 bool in_front_view(Window* w);      // whether it is where the input goes
+Rect virtual_screen();             // bounding rectangle of backed monitors
+void sync_desktop_geometry();      // update an existing root without constructing one
+unsigned screen_source(Window* w); // source containing most of this window
 Rect screen_for(Window* w);         // what a maximized window without a caption covers
 void set_view(Window* w, i32 cx, i32 cy);  // 0, 0: back to the desktop
 void view_gone(Window* w);          // the window is being destroyed
 void bring_to_front(u64 view);      // the input is for this view from now on, 0: the desktop
+void display_change_later(Window* w);
 void fit_later(Window* w);          // has its thread call
-void fit_window(Call& c, Window* w);
+void fit_window(Call& c, Window* w, u64 ticket);
 
 // ---- the end of threads and processes (window.cpp) ----------------------------------------
 

@@ -2,10 +2,13 @@
 #include <cstring>
 
 #include "../boot.hpp"
+#include "../display_probe.hpp"
 #include "../log.hpp"
 #include "../nls.hpp"
 #include "../syscall.hpp"
 #include "../wow/wow.hpp"
+#include "display_topology.hpp"
+#include "draw.hpp"
 #include "gdi.hpp"
 #include "window.hpp"
 
@@ -41,7 +44,8 @@ struct Shared {
     u64 desk_plain = 0;  // the same without composition, see show_composition
     u32 next_handle = 1;  // index 0 is never used: a null handle
     svector<u32> free_handles;
-    u64 monitor = 0;  // the one monitor's handle
+    u64 monitor = 0;  // primary monitor handle
+    u64 external_monitor = 0, external_record = 0;
     Shared() {
         server_info = shm_alloc(srv::Size);
         disp_info = shm_alloc(kDispInfoSize);
@@ -136,43 +140,144 @@ std::vector<u64> handle_objects(u8 type) {
     return out;
 }
 
-// DISPLAYINFO {u32 count; u64 primary@8, first@0x10; RECT screen@0x18}, and its one MONITOR
-// {u64 h; u64 next@0x10; u32 flags@0x18; RECT monitor@0x1c, work@0x2c; u16 dpi@0x3c, @0x3e}.
+// DISPLAYINFO {u32 count; u64 primary@8, first@0x10; three RECTs@0x18}.
+// Original 15254 GetMonitorInfoW uses monitor bounds@0x1c/0x2c/0x3c
+// and work@0x4c/0x5c/0x6c. Monitor selection also reads the DISPLAYINFO
+// virtual rectangles at 0x18/0x28/0x38. Retain the single-output ABI;
+// populate all slots only for the prepared dock path.
+static void mirror_rectangles(u64 record, const std::array<std::uint32_t, 3>& offsets, Rect rect) {
+    for (auto offset : offsets) *gp<Rect>(record + offset) = rect;
+}
 u64 the_monitor() {
     UserGuard g;
     Shared& s = shared();
-    if (s.monitor) return s.monitor;
-    u64 m = shm_alloc(0x200);
-    s.monitor = handle_alloc(TYPE_MONITOR, m, 0);
-    *gp<u32>(m + 0x18) = 1;
-    for (u64 at : {m + 0x1c, m + 0x2c, s.disp_info + 0x18}) {
-        gp<i32>(at)[0] = gp<i32>(at)[1] = 0;
-        gp<i32>(at)[2] = screen_w();
-        gp<i32>(at)[3] = screen_h();
+    if (!s.monitor) {
+        u64 m = shm_alloc(0x200);
+        s.monitor = handle_alloc(TYPE_MONITOR, m, 0);
+        *gp<u32>(m + 0x18) = shared_monitor_flags(0, true);
+        for (u64 at : {m + 0x1c, m + 0x2c, s.disp_info + 0x18})
+            *gp<Rect>(at) = Rect{0, 0, screen_w(), screen_h()};
+        *gp<u16>(m + 0x3c) = *gp<u16>(m + 0x3e) = 96;
+        *gp<u32>(s.disp_info) = 1;
+        *gp<u64>(s.disp_info + 8) = *gp<u64>(s.disp_info + 0x10) = m;
     }
-    *gp<u16>(m + 0x3c) = *gp<u16>(m + 0x3e) = 96;
-    *gp<u32>(s.disp_info) = 1;
-    *gp<u64>(s.disp_info + 8) = *gp<u64>(s.disp_info + 0x10) = m;
+    auto& facilities = display().external.facilities;
+    if (facilities.prepared() && !s.external_monitor) {
+        // Prepare the distinct shared monitor adjacent to the primary, before
+        // any WOW client maps the shared user area. Publish only when ready.
+        s.external_record = shm_alloc(0x200);
+        s.external_monitor = handle_alloc(TYPE_MONITOR, s.external_record, 0);
+        // Migrate the primary work rectangle before publishing a second
+        // monitor. The raw monitor bounds must remain a full rectangle.
+        const u64 primary = *gp<u64>(s.disp_info + 8);
+        const Rect legacy_work = *gp<Rect>(primary + shared_work_rect_offset(false));
+        const Rect primary_bounds = *gp<Rect>(primary + 0x1c);
+        mirror_rectangles(primary, kSharedMonitorBounds, primary_bounds);
+        mirror_rectangles(primary, kSharedMonitorWork, legacy_work);
+        mirror_rectangles(s.disp_info, kSharedVirtualBounds, primary_bounds);
+        facilities.mark(ExternalFacilities::Monitor);
+    }
+    if (facilities.prepared()) {
+        const auto primary = *gp<u64>(s.disp_info + 8);
+        const auto mode = facilities.mode;
+        const Rect ext{screen_w(), 0, screen_w() + int(mode.width), int(mode.height)};
+        auto& current = *gp<Rect>(s.external_record + 0x1c);
+        if (current.left != ext.left || current.top != ext.top || current.right != ext.right || current.bottom != ext.bottom) {
+            mirror_rectangles(s.external_record, kSharedMonitorBounds, ext);
+            mirror_rectangles(s.external_record, kSharedMonitorWork, ext);
+        }
+        // The selected cold-dock trial completes only when this ordinary
+        // monitor record has actually been allocated and all backing exists.
+        if (facilities.complete_cold() && display_probe_enabled())
+            PN_INFO("[panel] %lld %d 0 extcold %u %u %u %u", display_probe_ms(), int(getpid()),
+                    1u, facilities.installed, 2u, 1u);
+        auto& external_flags = *gp<u32>(s.external_record + 0x18);
+        external_flags = shared_monitor_flags(external_flags, facilities.ready());
+        if (facilities.ready()) {
+            *gp<u64>(primary + 0x10) = s.external_record;
+            // The first monitor in the chain remains the primary.
+            *gp<u64>(s.disp_info + 0x10) = primary;
+            const bool newly_ready = *gp<u32>(s.disp_info) != 2;
+            *gp<u32>(s.disp_info) = 2;
+            mirror_rectangles(s.disp_info, kSharedVirtualBounds, virtual_screen());
+            if (newly_ready) {
+                fill_screen_metrics(s.server_info);
+                sync_desktop_geometry();
+                if (display_probe_enabled()) {
+                    const auto& out = display().external;
+                    PN_INFO("[panel] %lld %d 0 externalstate %u %u %llu %llu %u", display_probe_ms(), int(getpid()),
+                            facilities.installed, out.flips.load(),
+                            static_cast<unsigned long long>(out.gate.ticket()),
+                            static_cast<unsigned long long>(out.gate.confirmed), 2u);
+                }
+            }
+        } else {
+            *gp<u64>(primary + 0x10) = 0;
+            *gp<u64>(s.disp_info + 0x10) = primary;
+            *gp<u32>(s.disp_info) = 1;
+            mirror_rectangles(s.disp_info, kSharedVirtualBounds, *gp<Rect>(primary + 0x1c));
+        }
+    }
     return s.monitor;
+}
+
+u64 monitor_for_source(u32 source) {
+    const u64 primary = the_monitor();
+    if (!source) return primary;
+    return source == 1 && display().external.facilities.ready() ? shared().external_monitor : 0;
+}
+int monitor_source(u64 handle) {
+    if (handle && handle == monitor_for_source(0)) return 0;
+    if (handle && handle == monitor_for_source(1)) return 1;
+    return -1;
 }
 
 void screen_in_monitor() {
     the_monitor();
     Shared& s = shared();
     const u64 m = *gp<u64>(s.disp_info + 8);
-    for (u64 at : {m + 0x1c, s.disp_info + 0x18}) *gp<Rect>(at) = Rect{0, 0, screen_w(), screen_h()};
+    const Rect bounds{0, 0, screen_w(), screen_h()};
+    *gp<Rect>(m + 0x1c) = bounds;
+    if (display().external.facilities.prepared()) {
+        mirror_rectangles(m, kSharedMonitorBounds, bounds);
+        mirror_rectangles(s.disp_info, kSharedVirtualBounds, virtual_screen());
+    } else {
+        *gp<Rect>(s.disp_info + 0x18) = bounds;
+    }
 }
 
-Rect& work_area() {
+Rect& work_area(unsigned source) {
     the_monitor();
-    return *gp<Rect>(*gp<u64>(shared().disp_info + 8) + 0x2c);
+    auto& s = shared();
+    const u64 record = source == 1 && display().external.facilities.ready()
+        ? s.external_record : *gp<u64>(s.disp_info + 8);
+    return *gp<Rect>(record + shared_work_rect_offset(display().external.facilities.prepared()));
+}
+
+void set_work_area(unsigned source, Rect rect) {
+    UserGuard guard;
+    work_area(source) = rect;
+    if (display().external.facilities.prepared()) {
+        auto& s = shared();
+        const u64 record = source == 1 && display().external.facilities.ready()
+            ? s.external_record : *gp<u64>(s.disp_info + 8);
+        mirror_rectangles(record, kSharedMonitorWork, rect);
+    }
 }
 
 // NtUserGetHDevName(hmonitor, WCHAR[32])
 NTSYS(NtUserGetHDevName) {
-    static const char16_t name[] = u"\\\\.\\DISPLAY1";
-    if (c.arg(0) != the_monitor() || !c.arg(1)) return 0;
-    std::memcpy(gp<void>(c.arg(1)), name, sizeof name);
+    const int source = monitor_source(c.arg(0));
+    if (display().external.facilities.ready()) {
+        const unsigned expected = source < 0 ? 2u : unsigned(source);
+        const bool ok = source >= 0 && c.arg(1);
+        PN_DISPLAY_SAMPLE(24, "extidentity %u %u %u %u", 4u, expected, ok ? expected : 2u, unsigned(ok));
+    }
+    const auto name = monitor_gdi_name(source);
+    if (!name || !c.arg(1)) return 0;
+    // Keep this legacy entry point's existing short, NUL-terminated write size.
+    constexpr auto bytes = sizeof(u"\\\\.\\DISPLAY1");
+    std::memcpy(gp<void>(c.arg(1)), name->data(), bytes);
     return 1;
 }
 
@@ -191,8 +296,11 @@ NTSTATUS user_connect(u64 info, u32 size) {
     *gp<u32>(info + 4) = 0x00050000;
     u64 sh = info + 8;
     // 32-bit code cannot reach the session's memory: it has a view of this part of it, and subtracts the difference.
-    const u64 delta = wow::active() ? wow::shared_view({{s.server_info, srv::Size}, {s.handles, u64(kMaxHandles) * he::Size},
-                                                        {s.disp_info, kDispInfoSize}, {*gp<u64>(s.disp_info + 8), 0x200}}) : 0;
+    const u64 delta = !wow::active() ? 0 : s.external_record
+        ? wow::shared_view({{s.server_info, srv::Size}, {s.handles, u64(kMaxHandles) * he::Size},
+                            {s.disp_info, kDispInfoSize}, {*gp<u64>(s.disp_info + 8), 0x200}, {s.external_record, 0x200}})
+        : wow::shared_view({{s.server_info, srv::Size}, {s.handles, u64(kMaxHandles) * he::Size},
+                            {s.disp_info, kDispInfoSize}, {*gp<u64>(s.disp_info + 8), 0x200}});
     *gp<u64>(sh + si::psi) = s.server_info - delta;
     *gp<u64>(sh + si::aheList) = s.handles - delta;
     *gp<u32>(sh + si::HeEntrySize) = he::Size;

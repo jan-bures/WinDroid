@@ -13,8 +13,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
-import android.text.TextUtils
-import android.text.format.DateUtils
+import android.provider.OpenableColumns
 import android.text.format.Formatter
 import android.view.Gravity
 import android.view.View
@@ -40,7 +39,6 @@ class SettingsActivity : Activity() {
     private enum class LogSource { KERNEL, UNPACK, PREVIOUS }
 
     private lateinit var session: Session
-    private lateinit var updater: AppUpdater
     private lateinit var look: Look
     private val main = Handler(Looper.getMainLooper())
 
@@ -68,24 +66,33 @@ class SettingsActivity : Activity() {
     private lateinit var imageDetails: LinearLayout
     private lateinit var imageDetailsArrow: ImageView
 
-    // The app's updates
-    private lateinit var updateText: TextView
-    private lateinit var updateCheck: Button
-    private lateinit var updateMore: LinearLayout
-    private lateinit var updateBar: ProgressBar
-    private lateinit var updateNotes: TextView
-    private lateinit var updateGo: Button
-
     // The rest
     private lateinit var gpuRow: View
+    private lateinit var packagePick: Button
+    private lateinit var catalogPick: Button
+    private var selection: LocalCatalog.Entry? = null
+    private var importingPackage = false
+    private var review: PackageImport.Staged? = null
+
+    override fun onDestroy() {
+        runCatching { review?.close() }
+        review = null
+        super.onDestroy()
+    }
     private lateinit var logsAbout: TextView
+    private var panelButton: Button? = null
+    private var continuumButton: Button? = null
+    private var liveButton: Button? = null
+    private var checkpoint: Button? = null
+    private var guestStartButton: Button? = null
+    private var trialControls: View? = null
+    private var trialHelp: TextView? = null
 
     // The page of the logs
     private lateinit var tabs: Map<LogSource, TextView>
     private lateinit var logScroll: ScrollView
     private lateinit var logText: TextView
 
-    private val onUpdate: (AppUpdater.State) -> Unit = { if (!isDestroyed) showUpdate(it) }
     private val onSession: (Session.State) -> Unit = { if (!isDestroyed) showWindows() }
     private val refreshLog = object : Runnable {
         override fun run() {
@@ -99,8 +106,6 @@ class SettingsActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         session = Session.get(this)
-        updater = AppUpdater.get(this)
-        updater.onAppStart()
         look = Look(this)
 
         settingsPage = settingsPage()
@@ -119,6 +124,12 @@ class SettingsActivity : Activity() {
                 insets
             }
         }
+        // Window metrics can settle after onResume when Android changes the
+        // display size. Refresh just the panel action, not the whole settings UI.
+        root.addOnLayoutChangeListener { _, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom ->
+            if (right - left != oldRight - oldLeft || bottom - top != oldBottom - oldTop)
+                root.post { if (!isDestroyed) updatePanelAction() }
+        }
         setContentView(root)
         Look.bars(this)
         if (Build.VERSION.SDK_INT >= 33) onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, ::back)
@@ -132,26 +143,15 @@ class SettingsActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
-        updater.settingsInFront = true
-        updater.onActivityResumed(this)
-        updater.addListener(onUpdate)
         session.watch(onSession)
         if (logs) main.post(refreshLog)
     }
 
     override fun onPause() {
         session.unwatch(onSession)
-        updater.removeListener(onUpdate)
-        updater.settingsInFront = false
-        updater.onActivityPaused(this)
         main.removeCallbacks(refreshLog)
         if (intent.getBooleanExtra(FROM_WINDOWS, false) && (session.state == Session.State.Off || session.state == Session.State.Closing)) session.stayOff = true
         super.onPause()
-    }
-
-    override fun onDestroy() {
-        updater.onActivityDestroyed(this)
-        super.onDestroy()
     }
 
     /** The logs are a page behind the settings, unless they were asked for from elsewhere. */
@@ -196,10 +196,95 @@ class SettingsActivity : Activity() {
         val body = look.column().apply {
             setPadding(dp(16), dp(6), dp(16), dp(28))
             addView(windowsCard())
+            addView(look.switchRow(R.drawable.ic_log, R.string.display_samples,
+                R.string.display_samples_about, session.windows.displaySamples) { session.windows.displaySamples = it; showWindows() }.first)
+            addView(look.switchRow(R.drawable.ic_shortcut_settings, R.string.auto_fold_layout,
+                R.string.auto_fold_about, session.windows.autoFoldLayout) { on ->
+                    session.windows.autoFoldLayout = on
+                    showWindows()
+                }.first)
+            addView(look.column().apply {
+                addView(look.switchRow(R.drawable.ic_shortcut_settings, R.string.scale_range,
+                    R.string.scale_range_about, session.windows.readScaleRange) { on ->
+                    session.windows.readScaleRange = on
+                    if (!on) session.link?.armScale(false)
+                    showWindows()
+                }.first)
+                addView(look.text(14f).apply {
+                    trialHelp = this
+                    setText(R.string.scale_instructions)
+                }, full(12))
+                addView(look.column().apply {
+                    trialControls = this
+                    addView(look.button(Look.Kind.TONAL).apply {
+                        setText(R.string.scale_arm)
+                        setOnClickListener { confirmTrial() }
+                    }, full(10))
+                    addView(look.button(Look.Kind.PLAIN).apply {
+                        setText(R.string.scale_disarm)
+                        setOnClickListener {
+                            session.link?.armScale(false)
+                            Toast.makeText(this@SettingsActivity, R.string.scale_sent, Toast.LENGTH_LONG).show()
+                        }
+                    }, full(4))
+                })
+                addView(look.button(Look.Kind.TONAL).apply {
+                    panelButton = this
+                    setText(R.string.panel_boot)
+                    setOnClickListener { confirmPanel() }
+                }, full(10))
+                addView(look.button(Look.Kind.TONAL).apply {
+                    continuumButton = this
+                    setText(R.string.continuum_boot)
+                    setOnClickListener { confirmContinuum() }
+                }, full(10))
+                addView(look.button(Look.Kind.TONAL).apply {
+                    liveButton = this
+                    setText(R.string.live_arm)
+                    setOnClickListener { confirmLive() }
+                }, full(10))
+                addView(look.button(Look.Kind.TONAL).apply {
+                    guestStartButton = this
+                    visibility = View.GONE
+                    setText(R.string.guest_start_test)
+                    setOnClickListener { if (session.sendGuestShortcut(DisplaySession.GuestShortcut.START)) openWindows() }
+                }, full(10))
+                addView(look.button(Look.Kind.TONAL).apply {
+                    checkpoint = this
+                    isEnabled = false
+                    setText(R.string.scale_mark)
+                    setOnClickListener {
+                        if (session.state != Session.State.Running || session.settingUp) return@setOnClickListener
+                        val link = session.link ?: return@setOnClickListener
+                        link.checkpoint()
+                        Toast.makeText(this@SettingsActivity, R.string.scale_sent, Toast.LENGTH_LONG).show()
+                    }
+                }, full(10))
+            })
             heading(R.string.settings_section_image)
             addView(imageCard())
+            heading(R.string.packages_title)
+            addView(look.card().apply {
+                setPadding(dp(16), dp(16), dp(16), dp(16))
+                addView(look.text(13f, R.color.text_soft).apply { setText(R.string.packages_hint) })
+                packagePick = look.button(Look.Kind.TONAL).apply {
+                    setText(R.string.packages_pick)
+                    setOnClickListener { pickPackage() }
+                }
+                addView(packagePick, full(12))
+                catalogPick = look.button(Look.Kind.TONAL).apply {
+                    setText(R.string.catalog_pick)
+                    setOnClickListener { pickPackage(OPEN_CATALOG) }
+                }
+                addView(catalogPick, full(10))
+            })
             heading(R.string.settings_section_update)
-            addView(updateCard())
+            addView(look.card().apply {
+                addView(look.text(14f).apply {
+                    setPadding(dp(16), dp(16), dp(16), dp(16))
+                    text = getString(R.string.settings_version, BuildConfig.VERSION_NAME)
+                })
+            })
             heading(R.string.settings_section_tools)
             addView(toolsCard())
         }
@@ -265,7 +350,7 @@ class SettingsActivity : Activity() {
             })
             addView(imageHint, full(6))
             addView(imageBar, full(8))
-            addView(imageDownload, full(16))
+            addView(imageDownload, full(10))
             addView(imagePick, full(10))
         })
         line()
@@ -285,39 +370,6 @@ class SettingsActivity : Activity() {
         addView(imageDetails)
     }
 
-    private fun updateCard() = look.card().apply {
-        updateCheck = look.button(Look.Kind.TONAL, small = true).apply { setOnClickListener { updater.checkNow() } }
-        val name = "${updater.installedVersionName} (${updater.installedVersionCode})${if (BuildConfig.DEBUG) " · debug" else ""}"
-        val (row, about) = look.entry(R.drawable.ic_update, R.string.app_name, "", updateCheck, null)
-        ((about.parent as LinearLayout).getChildAt(0) as TextView).text = getString(R.string.settings_version, name)
-        updateText = about
-        addView(row)
-
-        updateBar = look.bar()
-        updateNotes = look.text(13f, R.color.text_soft).apply {
-            background = look.shape(look.color(R.color.page_bottom), 14)
-            setPadding(dp(14), dp(12), dp(14), dp(12))
-            setLineSpacing(0f, 1.2f)
-            // The button below is to be seen without moving the page. A tap shows the rest.
-            maxLines = NOTES
-            ellipsize = TextUtils.TruncateAt.END
-            setOnClickListener { maxLines = if (maxLines == NOTES) Int.MAX_VALUE else NOTES }
-        }
-        updateGo = look.button(Look.Kind.MAIN)
-        updateMore = look.column().apply {
-            setPadding(dp(16), 0, dp(16), dp(16))
-            addView(updateBar, full(0))
-            addView(updateNotes, full(6))
-            addView(updateGo, full(12))
-        }
-        addView(updateMore)
-        line(start = 68)
-        addView(look.switchRow(R.drawable.ic_auto, R.string.settings_auto_update, R.string.settings_auto_update_about, updater.autoUpdateEnabled) { on ->
-            updater.autoUpdateEnabled = on
-            if (on) updater.checkIfDue()
-        }.first)
-    }
-
     private fun toolsCard() = look.card().apply {
         gpuRow = look.column().apply {
             addView(look.switchRow(R.drawable.ic_gpu, R.string.gpu, R.string.gpu_about, session.windows.gpu) { session.windows.gpu = it }.first)
@@ -334,9 +386,139 @@ class SettingsActivity : Activity() {
 
     // ── How it is ───────────────────────────────────────────────────────────
 
+    private fun confirmPanel() {
+        // MainActivity is immersive. Use the whole current window, excluding
+        // split-screen and floating windows, never the last fitted child.
+        val bounds = windowManager.currentWindowMetrics.bounds
+        val w = bounds.width()
+        val h = bounds.height()
+        val restart = session.state == Session.State.Running
+        val eligible = if (restart) session.canRestartPanel(w, h) else session.canBootPanel()
+        if (isInMultiWindowMode || !eligible || !(if (restart) DisplaySession.panel(w, h) else DisplaySession.bootPanel(w, h))) {
+            Toast.makeText(this, R.string.panel_refused, Toast.LENGTH_LONG).show()
+            return
+        }
+        val action = if (restart) R.string.panel_restart else if (DisplaySession.controlPanel(w, h)) R.string.panel_control else R.string.panel_boot
+        AlertDialog.Builder(this).setTitle(action)
+            .setMessage(getString(if (restart) R.string.panel_restart_warning else R.string.panel_warning, w, h))
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton(action) { _, _ ->
+                if (!isInMultiWindowMode && windowManager.currentWindowMetrics.bounds == bounds &&
+                    (if (restart) session.restartPanel(w, h) else session.bootPanel(w, h))) openWindows()
+                else Toast.makeText(this, R.string.panel_refused, Toast.LENGTH_LONG).show()
+            }.show()
+    }
+
+    private fun confirmContinuum() {
+        if (session.canSwapOutput()) {
+            if (session.swapOutput()) openWindows()
+            return
+        }
+        val bounds = windowManager.currentWindowMetrics.bounds
+        if (!isInMultiWindowMode && !isInPictureInPictureMode && session.canAttachContinuum(bounds.width(), bounds.height())) {
+            if (session.attachContinuum(bounds.width(), bounds.height())) openWindows()
+            return
+        }
+        if (isInMultiWindowMode || !session.canBootContinuum(bounds.width(), bounds.height())) return
+        AlertDialog.Builder(this).setTitle(R.string.continuum_boot).setMessage(R.string.continuum_warning)
+            .setNegativeButton(android.R.string.cancel, null)
+            .setNeutralButton(R.string.continuum_cold_boot) { _, _ ->
+                if (!isInMultiWindowMode && !isInPictureInPictureMode && windowManager.currentWindowMetrics.bounds == bounds &&
+                    session.bootContinuum(bounds.width(), bounds.height(), true)) openWindows()
+            }
+            .setPositiveButton(R.string.continuum_boot) { _, _ ->
+                if (!isInMultiWindowMode && windowManager.currentWindowMetrics.bounds == bounds &&
+                    session.bootContinuum(bounds.width(), bounds.height())) openWindows()
+            }.show()
+    }
+
+    private fun confirmLive() {
+        val current = session.link ?: return
+        if (current.display.usedViewport()) {
+            current.restoreStock()
+            Toast.makeText(this, R.string.live_recover, Toast.LENGTH_LONG).show()
+            return
+        }
+        val native = current.display.nativeViewport
+        val bounds = windowManager.currentWindowMetrics.bounds
+        val w = bounds.width()
+        val h = bounds.height()
+        if (native && (isInMultiWindowMode || !session.canRestartPanel(w, h))) return
+        val label = if (native) R.string.live_native_arm else R.string.live_arm
+        val warning = if (native) getString(R.string.live_native_warning, w, h) else getString(R.string.live_warning)
+        AlertDialog.Builder(this).setTitle(label).setMessage(warning)
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton(label) { _, _ ->
+                if (current === session.link && session.state == Session.State.Running && !session.settingUp &&
+                    session.windows.displaySamples && !session.windows.readScaleRange && session.windows.setupComplete() &&
+                    (!native || (!isInMultiWindowMode && windowManager.currentWindowMetrics.bounds == bounds &&
+                        session.canRestartPanel(w, h))) &&
+                    current.display.armViewport(android.os.SystemClock.elapsedRealtime())) finish()
+            }.show()
+    }
+
+    private fun confirmTrial() {
+        val current = session.link ?: return
+        AlertDialog.Builder(this).setTitle(R.string.scale_arm).setMessage(R.string.scale_warning)
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton(R.string.scale_arm) { _, _ ->
+                if (current === session.link && current.display.canArm() && session.state == Session.State.Running &&
+                    session.windows.readScaleRange && !session.settingUp && session.windows.setupComplete()) {
+                    current.armScale(true)
+                    Toast.makeText(this, R.string.scale_sent, Toast.LENGTH_LONG).show()
+                }
+            }.show()
+    }
+
+    private fun updatePanelAction() {
+        val bounds = windowManager.currentWindowMetrics.bounds
+        val w = bounds.width()
+        val h = bounds.height()
+        val restart = !isInMultiWindowMode && session.canRestartPanel(w, h)
+        val boot = !isInMultiWindowMode && session.canBootPanel() && DisplaySession.bootPanel(w, h)
+        panelButton?.let { button ->
+            val desired = if (restart || boot) View.VISIBLE else View.GONE
+            if (button.visibility != desired) button.visibility = desired
+            val label = getText(if (restart) R.string.panel_restart else if (DisplaySession.controlPanel(w, h)) R.string.panel_control else R.string.panel_boot)
+            if (button.text != label) button.text = label
+        }
+        continuumButton?.let { button ->
+            val swap = session.canSwapOutput()
+            val attach = !isInMultiWindowMode && !isInPictureInPictureMode && session.canAttachContinuum(w, h)
+            button.visibility = if (swap || attach || (!isInMultiWindowMode && session.canBootContinuum(w, h))) View.VISIBLE else View.GONE
+            button.setText(if (attach) R.string.continuum_attach else if (!swap) R.string.continuum_boot else if (session.frame?.source == 1)
+                R.string.continuum_phone else R.string.continuum_desktop)
+        }
+        val display = session.link?.display
+        val used = display?.usedViewport() == true
+        val info = session.windows
+        val live = display != null && session.state == Session.State.Running && !session.settingUp &&
+            (display.viewport || display.nativeViewport) &&
+            (used || (info.displaySamples && !info.readScaleRange && info.setupComplete() &&
+                (!display.nativeViewport || restart)))
+        liveButton?.let { button ->
+            val desired = if (live) View.VISIBLE else View.GONE
+            if (button.visibility != desired) button.visibility = desired
+            val label = getText(if (used) R.string.live_restore else if (display?.nativeViewport == true)
+                R.string.live_native_arm else R.string.live_arm)
+            if (button.text != label) button.text = label
+        }
+    }
+
     private fun showWindows() {
         val s = session.state
+        val display = session.link?.display
+        checkpoint?.visibility = if (display?.samples == true) View.VISIBLE else View.GONE
+        checkpoint?.isEnabled = s == Session.State.Running && !session.settingUp
+        val guestShortcutVisibility = if (session.canSendGuestShortcut()) View.VISIBLE else View.GONE
+        guestStartButton?.visibility = guestShortcutVisibility
         val w = session.windows
+        updatePanelAction()
+        val trial = display?.trial == true
+        trialHelp?.visibility = if (trial || w.readScaleRange) View.VISIBLE else View.GONE
+        trialHelp?.setText(if (trial) R.string.scale_active else R.string.scale_instructions)
+        trialControls?.visibility = if (display?.canArm() == true && s == Session.State.Running && !session.settingUp &&
+            w.readScaleRange && w.setupComplete()) View.VISIBLE else View.GONE
         val (says, dot) = when (s) {
             Session.State.Running -> (if (session.settingUp) R.string.setting_up else R.string.running) to R.color.accent_mint
             Session.State.Starting -> R.string.starting to R.color.accent
@@ -349,12 +531,12 @@ class SettingsActivity : Activity() {
         stateText.setText(says)
         stateDot.background = look.shape(look.color(dot), 4)
         val off = s == Session.State.Off || s == Session.State.Limited || s is Session.State.Failed || s is Session.State.Choose
-        power.visibility = if (s == Session.State.Running || off && !w.lacksPack()) View.VISIBLE else View.GONE
+        val startingPanel = s == Session.State.Starting && display != null && (display.continuum || DisplaySession.bootPanel(display.width, display.height))
+        power.visibility = if (s == Session.State.Running || startingPanel || off && !w.lacksPack()) View.VISIBLE else View.GONE
         if (off) {
             look.dress(power, Look.Kind.MAIN).setText(R.string.start)
             power.setOnClickListener {
-                // The card below says that there is a new image; who starts Windows here does not want it now.
-                if (w.hasImageUpdate()) session.skipImageUpdate() else session.start()
+                session.start()
                 openWindows()
             }
         } else {
@@ -362,6 +544,9 @@ class SettingsActivity : Activity() {
             power.setOnClickListener { askTurnOff() }
         }
         showImage(s)
+        val available = !importingPackage && review == null
+        look.enable(packagePick, available)
+        look.enable(catalogPick, available)
         gpuRow.visibility = if (w.gpuDriver()) View.VISIBLE else View.GONE
     }
 
@@ -376,21 +561,16 @@ class SettingsActivity : Activity() {
             tag.startsWith(Windows.LOCAL_TAG_PREFIX) -> getString(R.string.image_installed_local)
             else -> getString(R.string.image_installed, tag)
         }
-        val newer = w.hasImageUpdate(evenSkipped = true)
         val coming = s as? Session.State.Unpacking
         when {
             coming != null -> look.chip(imageChip, Look.Kind.TONAL, R.string.image_status_busy)
             !there -> imageChip.visibility = View.GONE
-            newer -> look.chip(imageChip, Look.Kind.WARN, R.string.image_status_update)
             else -> look.chip(imageChip, Look.Kind.GOOD, R.string.image_status_ok)
         }
-        val begun = w.downloaded()
         imageHint.text = when {
             coming != null -> listOfNotNull(getString(coming.work.title), coming.done?.let { "${(it * 100).toInt()}%" }, coming.pace).joinToString(" · ")
             w.packed -> getString(R.string.image_hint_packed)
-            begun > 0 -> getString(R.string.image_hint_begun, w.imageTag, Formatter.formatShortFileSize(this, begun))
-            !there -> getString(R.string.image_hint_none, w.imageTag)
-            newer -> getString(R.string.image_hint_update, w.imageTag)
+            !there -> getString(R.string.image_hint_none)
             else -> getString(R.string.image_hint_ok)
         }
         imageBar.visibility = if (coming != null) View.VISIBLE else View.GONE
@@ -400,9 +580,9 @@ class SettingsActivity : Activity() {
         // With Windows' files in the app a newer app brings them.
         val may = !w.packed && w.unfit() == null
         imageDownload.visibility = if (may && coming == null) View.VISIBLE else View.GONE
-        imageDownload.setText(if (there) R.string.download_update else R.string.download_image)
-        imagePick.visibility = if (may) View.VISIBLE else View.GONE
+        imageDownload.setText(if (w.downloaded() > 0) R.string.download_go_on else if (there) R.string.download_update else R.string.download_image)
         look.enable(imageDownload, session.canChangeImage)
+        imagePick.visibility = if (may) View.VISIBLE else View.GONE
         look.enable(imagePick, session.canChangeImage)
         showDetails()
     }
@@ -433,83 +613,6 @@ class SettingsActivity : Activity() {
         )
     }
 
-    private fun showUpdate(s: AppUpdater.State) {
-        fun size(bytes: Long) = Formatter.formatShortFileSize(this, bytes)
-        var update: UpdateManifest? = null
-        var done: Float? = null
-        var waits = false
-        var go: Pair<Int, () -> Unit>? = null
-        var check: Int? = null
-        updateText.text = when (s) {
-            AppUpdater.State.Idle -> {
-                update = updater.pendingUpdate
-                if (update != null) {
-                    go = R.string.update_action_download to updater::checkNow
-                    getString(R.string.update_status_available, update.versionName, size(update.size))
-                } else {
-                    check = R.string.update_action_check
-                    checkedAt() ?: getString(R.string.update_status_never_checked)
-                }
-            }
-            AppUpdater.State.Checking -> {
-                waits = true
-                getString(R.string.update_status_checking)
-            }
-            AppUpdater.State.UpToDate -> {
-                check = R.string.update_action_check
-                listOfNotNull(getString(R.string.update_status_up_to_date), checkedAt()).joinToString(" · ")
-            }
-            is AppUpdater.State.Downloading -> {
-                update = s.update
-                waits = true
-                done = if (s.update.size > 0) (s.bytes.toFloat() / s.update.size).coerceIn(0f, 1f) else null
-                getString(R.string.update_status_downloading, s.update.versionName, size(s.bytes), size(s.update.size))
-            }
-            is AppUpdater.State.Ready -> {
-                update = s.update
-                go = R.string.update_action_install to { updater.install(this) }
-                getString(R.string.update_status_ready, s.update.versionName, size(s.update.size))
-            }
-            is AppUpdater.State.Installing -> {
-                update = s.update
-                waits = true
-                getString(R.string.update_status_installing)
-            }
-            is AppUpdater.State.Failed -> {
-                check = R.string.update_action_retry
-                getString(R.string.update_status_failed, AppUpdater.describe(this, s.reason))
-            }
-        }
-        updateCheck.visibility = if (check != null) View.VISIBLE else View.GONE
-        check?.let(updateCheck::setText)
-        updateBar.visibility = if (waits) View.VISIBLE else View.GONE
-        updateBar.isIndeterminate = done == null
-        updateBar.progress = ((done ?: 0f) * 1000).toInt()
-        val notes = update?.let(::notes).orEmpty()
-        updateNotes.text = notes
-        updateNotes.visibility = if (notes.isEmpty()) View.GONE else View.VISIBLE
-        updateGo.visibility = if (go != null) View.VISIBLE else View.GONE
-        go?.let { (what, tap) ->
-            updateGo.setText(what)
-            updateGo.setOnClickListener { tap() }
-        }
-        updateMore.visibility = if (waits || notes.isNotEmpty() || go != null) View.VISIBLE else View.GONE
-    }
-
-    private fun notes(update: UpdateManifest): String {
-        val w = session.windows
-        val installed = w.installedImageTag()?.removePrefix(Windows.LOCAL_TAG_PREFIX)
-        val image = if (!w.packed && update.imageTag.isNotEmpty() && installed != null && installed != update.imageTag) getString(R.string.update_prompt_image_note, update.imageTag) else null
-        return listOfNotNull(update.notes.trim().ifEmpty { null }, image).joinToString("\n\n")
-    }
-
-    private fun checkedAt(): String? {
-        val at = updater.lastCheckedAt.takeIf { it > 0L } ?: return null
-        val now = System.currentTimeMillis()
-        val ago = if (now - at in 0 until DateUtils.MINUTE_IN_MILLIS) getString(R.string.update_just_now) else DateUtils.getRelativeTimeSpanString(at, now, DateUtils.MINUTE_IN_MILLIS).toString()
-        return getString(R.string.update_last_checked, ago)
-    }
-
     // ── What the user is asked ──────────────────────────────────────────────
 
     private fun ask(title: Int, text: String, yes: Int, act: () -> Unit) {
@@ -525,15 +628,8 @@ class SettingsActivity : Activity() {
     private fun askTurnOff() = ask(R.string.turn_off, getString(if (session.settingUp) R.string.image_ask_setting_up else R.string.settings_turn_off_confirm), R.string.turn_off) { session.turnOff() }
 
     private fun askDownload() {
-        val w = session.windows
-        val go = {
-            session.download()
-            openWindows()
-        }
-        val again = if (w.isImageInstalled() && !w.hasImageUpdate(evenSkipped = true)) getString(R.string.image_ask_again, w.imageTag) else null
-        val stops = if (session.on) warning() else null
-        val text = listOfNotNull(again, stops)
-        if (text.isEmpty()) go() else ask(R.string.download_update, text.joinToString("\n\n"), if (again != null) R.string.image_again else R.string.image_update, go)
+        val go = { session.download() }
+        if (session.on) ask(R.string.download_update, warning(), R.string.download_update, go) else go()
     }
 
     /** Android has no type for a pack, so every file can be chosen. */
@@ -545,8 +641,159 @@ class SettingsActivity : Activity() {
         }
     }
 
+    private fun pickPackage(request: Int = IMPORT_PACKAGE, entry: LocalCatalog.Entry? = null) {
+        if (importingPackage || review != null) return
+        try {
+            val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                .setType("*/*").putExtra(Intent.EXTRA_LOCAL_ONLY, true)
+            startActivityForResult(intent, request)
+            selection = entry
+        } catch (e: ActivityNotFoundException) {
+            Toast.makeText(this, "$e", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun catalogError() = Toast.makeText(this, R.string.catalog_error, Toast.LENGTH_LONG).show()
+
+    private fun openCatalog(uri: Uri) {
+        if (importingPackage || review != null) return
+        importingPackage = true
+        showWindows()
+        val resolver = applicationContext.contentResolver
+        Thread {
+            val result = runCatching {
+                requireNotNull(resolver.openInputStream(uri)).use { LocalCatalog.read(it) }
+            }
+            main.post {
+                if (isDestroyed || isFinishing) return@post
+                importingPackage = false
+                showWindows()
+                val entries = result.getOrNull()
+                if (entries == null) {
+                    catalogError()
+                    return@post
+                }
+                val labels = entries.map { "${it.title} · ${it.version}\n${it.architecture} · ${it.id}" }.toTypedArray()
+                AlertDialog.Builder(this).setTitle(R.string.catalog_pick)
+                    .setItems(labels) { _, index ->
+                        val entry = entries[index]
+                        val plan = LocalCatalog.prerequisites(entries, entry)
+                        val order = plan.take(30).joinToString(" → ").ifEmpty { "—" } +
+                            if (plan.size > 30) " … (${plan.size})" else ""
+                        val description = getString(R.string.catalog_confirm, labels[index],
+                            Formatter.formatFileSize(this, entry.size), order, entry.sha256)
+                        ask(R.string.catalog_pick, description, R.string.packages_pick) {
+                            pickPackage(IMPORT_SELECTED, entry)
+                        }
+                    }
+                    .setNegativeButton(android.R.string.cancel, null).show()
+            }
+        }.start()
+    }
+
+    /** Read from the Android picker first, then move an intact package into Windows while the guest is off. */
+    private fun importPackage(uri: Uri, entry: LocalCatalog.Entry?) {
+        if (importingPackage || review != null) return
+        importingPackage = true
+        packagePick.setText(R.string.packages_copying)
+        showWindows()
+        val resolver = applicationContext.contentResolver
+        val staging = cacheDir.toPath()
+        Thread {
+            val result = runCatching {
+                val name = resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
+                    if (it.moveToFirst()) it.getString(0) else null
+                } ?: throw java.io.IOException("Missing package name")
+                val stream = resolver.openInputStream(uri) ?: throw java.io.IOException("Cannot read package")
+                stream.use { entry?.stage(it, name, staging) ?: PackageImport.stage(it, name, staging) }
+            }
+            main.post {
+                if (isDestroyed || isFinishing) {
+                    result.getOrNull()?.let { runCatching { it.close() } }
+                    return@post
+                }
+                importingPackage = false
+                packagePick.setText(R.string.packages_pick)
+                result.fold(
+                    onSuccess = { showReview(it, entry != null) },
+                    onFailure = {
+                        showWindows()
+                        val message = when ((it as? PackageImport.Rejected)?.issue) {
+                            PackageImport.Issue.SIZE -> R.string.package_size_error
+                            PackageImport.Issue.DIGEST -> R.string.package_digest_error
+                            PackageImport.Issue.SPACE -> R.string.package_space_error
+                            PackageImport.Issue.AMBIGUOUS -> R.string.package_metadata_error
+                            null -> R.string.package_read_error
+                        }
+                        // A retry must keep the original catalog constraints.
+                        ask(R.string.packages_title, getString(message), R.string.package_retry) {
+                            if (entry == null) pickPackage() else pickPackage(IMPORT_SELECTED, entry)
+                        }
+                    }
+                )
+            }
+        }.start()
+    }
+
+    private fun packageMessage(message: String) {
+        AlertDialog.Builder(this).setTitle(R.string.packages_title).setMessage(message)
+            .setPositiveButton(android.R.string.ok, null).show()
+    }
+
+    /** Reviewing a cached package never requires a drive. Only explicit confirmation can move it. */
+    private fun showReview(staged: PackageImport.Staged, pinned: Boolean) {
+        review = staged
+        showWindows()
+        val canCopy = session.canPlacePackage()
+        val notice = getString(if (canCopy) R.string.review_ready else R.string.review_only)
+        val verified = if (pinned) getString(R.string.review_matched) + "\n" else ""
+        val cautions = staged.warnings().joinToString("") {
+            getString(when (it) {
+                PackageImport.Warning.X86_ONLY -> R.string.review_x86
+                PackageImport.Warning.OTHER_DEVICE_FAMILY -> R.string.review_family
+                PackageImport.Warning.NEWER_BUILD -> R.string.review_newer
+                PackageImport.Warning.BUNDLE -> R.string.review_bundle
+            }) + "\n\n"
+        }
+        val dialog = AlertDialog.Builder(this).setTitle(R.string.packages_pick)
+            .setMessage("$notice\n\n$cautions$verified${staged.summary()}\n\nSHA-256: ${staged.sha256()}")
+            .setNegativeButton(if (canCopy) android.R.string.cancel else android.R.string.ok, null)
+            .setOnDismissListener {
+                if (review === staged) {
+                    review = null
+                    runCatching { staged.close() }
+                    if (!isDestroyed && !isFinishing) showWindows()
+                }
+            }
+        if (canCopy) dialog.setPositiveButton(R.string.review_copy) { _, _ ->
+            if (review !== staged || !session.canPlacePackage()) {
+                packageMessage(getString(R.string.packages_stopped))
+            } else {
+                val result = runCatching { PackageImport.place(staged, session.windows.drive.toPath()) }
+                packageMessage(result.fold(
+                    onSuccess = { getString(R.string.packages_ready, it.fileName.toString(), staged.sha256()) },
+                    onFailure = { getString(R.string.packages_failed, it.message.orEmpty()) }
+                ))
+            }
+        }
+        dialog.show()
+    }
+
     override fun onActivityResult(code: Int, result: Int, data: Intent?) {
         super.onActivityResult(code, result, data)
+        if (code == IMPORT_PACKAGE || code == OPEN_CATALOG || code == IMPORT_SELECTED) {
+            val entry = selection
+            selection = null
+            val uri = data?.data ?: return
+            if (result != RESULT_OK || uri.scheme != "content") return
+            when (code) {
+                OPEN_CATALOG -> openCatalog(uri)
+                // If Android recreated the activity during selection, require a fresh pin.
+                IMPORT_SELECTED -> if (entry == null) catalogError() else importPackage(uri, entry)
+                IMPORT_PACKAGE -> importPackage(uri, null)
+            }
+            return
+        }
         val pack = (if (code == PACK) data?.data else null) ?: return
         session.check(pack, wrong = { why ->
             if (!isFinishing && !isDestroyed) AlertDialog.Builder(this).setTitle(R.string.pick).setMessage(why).setPositiveButton(android.R.string.ok, null).show()
@@ -585,6 +832,14 @@ class SettingsActivity : Activity() {
             marginStart = dp(16)
             marginEnd = dp(16)
         })
+        addView(look.button(Look.Kind.TONAL).apply {
+            setText(R.string.display_report)
+            setOnClickListener { previewDisplayReport() }
+        }, full(6))
+        addView(look.button(Look.Kind.TONAL).apply {
+            setText(R.string.docking_report)
+            setOnClickListener { previewDockingReport() }
+        }, full(6))
         logText = look.text(10.5f).apply {
             typeface = Typeface.MONOSPACE
             setTextIsSelectable(true)
@@ -637,7 +892,52 @@ class SettingsActivity : Activity() {
         if (follow) logScroll.post { logScroll.scrollTo(0, logText.height) }
     }
 
-    private fun copyLog() = copied(getString(R.string.log), Windows.tail(logFile(logSource), 200_000))
+    private fun copyLog() {
+        copied(getString(R.string.log), Windows.tail(logFile(logSource), 200_000))
+    }
+
+    private fun previewDisplayReport() {
+        val file = logFile(logSource)
+        val geometry = if (logSource == LogSource.KERNEL) session.link?.takeIf { it.display.samples }?.let { link ->
+            val posts = session.frame?.let { "android ${it.boot} ${it.width} ${it.height} ${it.generation} ${it.posts.get()}\n" }
+            posts.orEmpty() + link.viewports.report()
+        }.orEmpty() else ""
+        // The regular log can contain user information. Preview only the numerical
+        // display samples before allowing any of the diagnostic report to be copied.
+        Thread({
+            val report = geometry + DisplayReport.samples(file)
+            main.post {
+                if (isFinishing || isDestroyed) return@post
+                val dialog = AlertDialog.Builder(this).setTitle(R.string.display_report)
+                    .setMessage(report.ifEmpty { getString(R.string.settings_logs_empty) })
+                    .setNegativeButton(android.R.string.cancel, null)
+                if (report.isNotEmpty()) dialog.setPositiveButton(R.string.copy) { _, _ ->
+                    copied(getString(R.string.app_name), report)
+                }
+                dialog.show()
+            }
+        }, "display-report").start()
+    }
+
+    // Only the stopped guest's own package metadata. No user identifiers, files,
+    // arbitrary queries, raw database output, or registration changes.
+    private fun previewDockingReport() {
+        if (!session.canPlacePackage()) {
+            AlertDialog.Builder(this).setTitle(R.string.docking_report)
+                .setMessage(R.string.docking_report_off).setPositiveButton(android.R.string.ok, null).show()
+            return
+        }
+        Thread({
+            val report = DockingReport.inspect(session.windows.drive, cacheDir) + "\n\n" +
+                DeploymentEvidence.inspect(session.windows.drive, logFile(LogSource.KERNEL), logFile(LogSource.PREVIOUS))
+            main.post {
+                if (isFinishing || isDestroyed) return@post
+                AlertDialog.Builder(this).setTitle(R.string.docking_report)
+                    .setMessage(if (session.canPlacePackage()) report else getString(R.string.docking_report_off))
+                    .setPositiveButton(android.R.string.ok, null).show()
+            }
+        }, "docking-report").start()
+    }
 
     /** From Android 13 on Android says itself that something was copied. */
     private fun copied(what: String, text: String) {
@@ -653,10 +953,10 @@ class SettingsActivity : Activity() {
         /** Extra: opened over Windows, which is seen again after it, and not from the launcher. */
         const val FROM_WINDOWS = "from_windows"
 
-        /** So many lines of what is new are shown at first. */
-        private const val NOTES = 5
-
         /** The number of the question for a file. */
         private const val PACK = 1
+        private const val IMPORT_PACKAGE = 2
+        private const val OPEN_CATALOG = 3
+        private const val IMPORT_SELECTED = 4
     }
 }

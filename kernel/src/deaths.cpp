@@ -1,4 +1,5 @@
 #include "deaths.hpp"
+#include "display_probe.hpp"
 
 #include <dirent.h>
 #include <errno.h>
@@ -63,8 +64,10 @@ void bury(const Life& l) {
     for (auto f : burial_handlers()) f(d);
     // What it was changing under a lock may be half changed, and everybody uses it: Windows starts again (DESIGN 3.7a).
     // The lock is let go all the same, so that the others can end.
-    if (d.locks && win32k::end_session(true))
+    if (d.locks && win32k::end_session(true)) {
+        display_exit(3, d.pid, d.locks);
         logf("[session] WINDOWS HAS TO START AGAIN: process %u held the locks %x when it died", d.pid, d.locks);
+    }
     win32k::release_locks_of(l.pid);
     u32 status = 0;
     if (ke::bury(l.pid, status)) d.status = status;

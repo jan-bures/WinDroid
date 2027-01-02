@@ -17,15 +17,24 @@ permissions:
 
 jobs:
   crates:
-    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
       - uses: actions/cache@v6
         with:
           path: ~/.cargo/registry
-          key: crates-${{ hashFiles('crates/*/Cargo.lock') }}
+          key: crates-${{ runner.arch }}-${{ hashFiles('crates/*/Cargo.lock') }}
       - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - name: Check native Rust host
+        if: matrix.runner == 'ubuntu-24.04-arm'
+        run: |
+          rustc -vV | grep -Fx 'host: aarch64-unknown-linux-gnu'
+          c++ -std=c++20 -DPOCKETNT_TEST_RESOURCES -fsyntax-only kernel/src/nt/file.cpp
       - name: Unit tests
         run: |
           for c in crates/*/; do
@@ -33,13 +42,149 @@ jobs:
           done
 
   sources:
-    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v7
+      - name: Check ARM64 host and report emulator prerequisites
+        if: matrix.runner == 'ubuntu-24.04-arm'
+        run: |
+          test "$RUNNER_ARCH" = ARM64
+          test "$(uname -m)" = aarch64
+          java -XshowSettings:properties -version 2>&1 | grep -F 'os.arch = aarch64'
+          echo "Page size: $(getconf PAGESIZE)"
+          if [[ -c /dev/kvm && -r /dev/kvm && -w /dev/kvm ]]; then
+            echo "KVM device accessible (acceleration untested)"
+          else
+            echo "No accessible KVM device"
+          fi
+          command -v emulator || echo "Android emulator absent from PATH"
       - name: Scripts parse
         run: |
           git ls-files '*.sh' | xargs -n1 bash -n
           git ls-files '*.py' | xargs python3 -m py_compile
+      - name: Package import host tests
+        run: |
+          javac -d "$RUNNER_TEMP/package-import" app/src/main/java/run/w10m/app/PackageImport.java app/tests/PackageImportTest.java app/tests/ImportProfile.java
+          java -cp "$RUNNER_TEMP/package-import" run.w10m.app.PackageImportTest
+          java -cp "$RUNNER_TEMP/package-import" run.w10m.app.ImportProfile
+      - name: Display geometry host tests
+        run: |
+          javac -d "$RUNNER_TEMP/display-geometry" app/src/main/java/run/w10m/app/DisplayGeometry.java app/tests/DisplayGeometryTest.java
+          java -cp "$RUNNER_TEMP/display-geometry" run.w10m.app.DisplayGeometryTest
+          javac -d "$RUNNER_TEMP/display-geometry" app/src/main/java/run/w10m/app/{DisplayReport,ScaleRestart}.java app/tests/DisplayReportTest.java
+          java -cp "$RUNNER_TEMP/display-geometry" run.w10m.app.DisplayReportTest
+          javac -d "$RUNNER_TEMP/deployment-evidence" app/src/main/java/run/w10m/app/DeploymentEvidence.java app/tests/DeploymentEvidenceTest.java
+          java -cp "$RUNNER_TEMP/deployment-evidence" run.w10m.app.DeploymentEvidenceTest
+          javac -d "$RUNNER_TEMP/display-geometry" app/src/main/java/run/w10m/app/UiXQualifierTrial.java app/tests/UiXQualifierTrialTest.java
+          java -cp "$RUNNER_TEMP/display-geometry" run.w10m.app.UiXQualifierTrialTest
+          c++ -std=c++17 -Wall -Wextra -Werror -pthread kernel/tests/display_probe_host.cpp -o "$RUNNER_TEMP/display-probe"
+          "$RUNNER_TEMP/display-probe"
+          cargo build --release --locked --manifest-path kernel/tests/resource-digest/Cargo.toml --target-dir "$RUNNER_TEMP/hash"
+          c++ -std=c++17 -Wall -Wextra -Werror -DPOCKETNT_TEST_RESOURCES kernel/tests/shell_resources_host.cpp "$RUNNER_TEMP/hash/release/libresource_digest.a" -o "$RUNNER_TEMP/resources"
+          "$RUNNER_TEMP/resources"
+          javac -d "$RUNNER_TEMP/display-geometry" app/src/main/java/run/w10m/app/{DisplaySession,GuestDrive}.java app/tests/LabUpgradeTest.java
+          java -cp "$RUNNER_TEMP/display-geometry" run.w10m.app.LabUpgradeTest
+      - name: APK update compatibility preflight
+        run: python3 scripts/check_apk_update.py --self-test
+      - name: Virtual panel mode serialization
+        run: |
+          c++ -std=c++17 -Wall -Wextra -Werror kernel/tests/panel_mode_host.cpp -o "$RUNNER_TEMP/panel-mode"
+          "$RUNNER_TEMP/panel-mode"
+          c++ -std=c++17 -Wall -Wextra -Werror kernel/tests/display_topology_host.cpp -o "$RUNNER_TEMP/display-topology"
+          "$RUNNER_TEMP/display-topology"
+          c++ -std=c++17 -Wall -Wextra -Werror kernel/tests/external_output_host.cpp -o "$RUNNER_TEMP/external-output"
+          "$RUNNER_TEMP/external-output"
+          c++ -std=c++17 -Wall -Wextra -Werror kernel/tests/start_tile_layout_host.cpp -o "$RUNNER_TEMP/start-tile-layout"
+          "$RUNNER_TEMP/start-tile-layout"
+          c++ -std=c++17 -Wall -Wextra -Werror kernel/tests/present_gate_host.cpp -o "$RUNNER_TEMP/present-gate"
+          "$RUNNER_TEMP/present-gate"
+          c++ -std=c++17 -Wall -Wextra -Werror kernel/tests/mode_transition_host.cpp -o "$RUNNER_TEMP/mode-transition"
+          "$RUNNER_TEMP/mode-transition"
+          c++ -std=c++20 -Wall -Werror kernel/tests/boot_panel_host.cpp kernel/src/registry_index.cpp -o "$RUNNER_TEMP/boot-panel"
+          "$RUNNER_TEMP/boot-panel"
+      - name: Boot metric parser
+        run: python3 scripts/test_boot_metrics.py
+      - name: Android preflight with synthetic readings
+        run: python3 scripts/test_android_preflight.py
+      - name: Local replacement catalog tests
+        run: python3 services/catalog/test_catalog.py
+      - name: Catalog to Java package importer
+        run: python3 services/catalog/test_import.py
+      - name: Offline catalog selection and verified import
+        run: python3 services/catalog/test_local.py
+      - name: Synthetic client handoff files
+        run: |
+          python3 services/interop/test_fixtures.py
+          python3 services/interop/test_graph_preview.py
+      - name: Read-only IMAP preview with synthetic messages
+        run: python3 services/interop/test_mail_preview.py
       - name: Nothing that must not be here
         run: scripts/check_tree.py
+
+  resource-kernel:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - name: Link standalone ARM64 kernel without staging or uploading it
+        run: |
+          export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/28.2.13676358"
+          if [[ ! -d "$ANDROID_NDK_HOME" ]]; then
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;28.2.13676358" </dev/null
+          fi
+          rustup target add aarch64-linux-android
+          JOBS=$(nproc) kernel/scripts/build-resource-test.sh "$RUNNER_TEMP/standalone"
+          test ! -e "$RUNNER_TEMP/standalone/pocketnt"
+          readelf -h "$RUNNER_TEMP/standalone/pocketnt-resources" | grep AArch64
+
+  readiness:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Build isolated Android instrumentation pair without guest assets
+        run: |
+          app/gradlew -p lab --no-daemon assembleDebug assembleDebugAndroidTest
+          mkdir probe
+          cp lab/build/outputs/apk/debug/*.apk probe/app.apk
+          cp lab/build/outputs/apk/androidTest/debug/*.apk probe/test.apk
+          cd probe
+          for apk in app.apk test.apk; do
+            unzip -Z1 "$apk" > "$RUNNER_TEMP/entries"
+            if grep -Ei '^(lib/|assets/overlay/)|\.(w10p|cab|dll|exe|appx|msix)$' "$RUNNER_TEMP/entries"; then exit 1; fi
+            "$ANDROID_HOME/build-tools/36.0.0/aapt2" dump permissions "$apk" > "$RUNNER_TEMP/permissions"
+            if grep -E 'android.permission.(INTERNET|READ_EXTERNAL_STORAGE|MANAGE_EXTERNAL_STORAGE)' "$RUNNER_TEMP/permissions"; then exit 1; fi
+            "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify "$apk"
+          done
+          sha256sum app.apk test.apk > SHA256SUMS
+      - uses: actions/upload-artifact@v7
+        with:
+          name: synthetic-readiness
+          path: probe/
+          if-no-files-found: error
+
+  arm-android-probe:
+    if: github.event_name == 'workflow_dispatch' && github.repository == 'jan-bures/WinDroid' && github.event.repository.private == false
+    needs: readiness
+    runs-on: macos-26
+    timeout-minutes: 23
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: lab/run-arm-probe.sh
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: synthetic-readiness
+          path: ${{ runner.temp }}/pair
+      - run: bash lab/run-arm-probe.sh

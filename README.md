@@ -2,7 +2,7 @@
   <img src="assets/icon.svg" alt="The WinDroid icon: four white tiles on blue" width="96" height="96">
 </p>
 
-<h1 align="center">WinDroid</h1>
+<h1 align="center">WinDroid Lab</h1>
 
 <p align="center">
   Run unmodified Windows 10 Mobile natively on Android, inside an ordinary app.<br>
@@ -24,8 +24,8 @@ Start, Settings and apps. Microsoft's programs run unchanged and directly on the
 part below them: a user-mode NT kernel, derived from [PocketNT](https://github.com/everettjf/PocketNT), answers their system
 calls from inside the app's sandbox.
 
-> **Work in progress, for study.** Expect rough edges. On first launch, WinDroid downloads the Windows 10 Mobile image
-> (`windows.w10p`) automatically. You can also build and import your own: see [The Windows image](docs/windows-image.md).
+ > **Independent test fork of [WinDroid](https://github.com/WindySha/WinDroid).** The upstream demo and feature list describe upstream results. This fork has not booted a guest yet. See [compatibility status](docs/fork-roadmap.md).
+> Download the pinned, checksum-verified upstream image on demand, or import your own authorized local `windows.w10p`. APK updates remain manual until a stable signed fork update channel is available. The fork never bundles or hosts Windows files.
 >
 > **Thanks to [PocketNT](https://github.com/everettjf/PocketNT) by Everett.** WinDroid's kernel is a modified version of it.
 > Without PocketNT there would be no WinDroid.
@@ -61,7 +61,7 @@ calls from inside the app's sandbox.
 | **ARM32 programs** | Run with instruction translation ([dynarmic](kernel/third_party/dynarmic)), the only case where code is translated |
 | **Graphics** | Microsoft's compositor and Direct3D on its software renderer (WARP); Start can be drawn by the phone's GPU through Vulkan, off by default |
 | **Phone** | Touch, keys, network, sound, camera, battery, time zone; the folders of Windows appear in Android's Files app |
-| **Image & updates** | The image is downloaded automatically, or imported from a local `.w10p` file; updates keep files and settings |
+| **Image & updates** | Verified upstream image download, local image import and manually installed APKs |
 | **Life cycle** | Runs on in the background, shuts down cleanly from its notification |
 
 **What does not work:** retired Microsoft online services for Windows 10 Mobile (Microsoft account sign-in, downloading new apps from
@@ -102,16 +102,14 @@ Windows 10 Mobile and Android phones share the arm64 architecture, so only the k
 | **Memory pages** | 4 KB. Phones with pages of 16 KB cannot run Windows; the app says so when it starts |
 | **Free storage** | about 4–5 GB: Windows takes ~2.6 GB unpacked, plus ~0.65 GB for `windows.w10p` while downloading and unpacking |
 | **A setting of Android** | *Disable child process restrictions* in the developer options. The app leads there, and can do without it, with fewer apps open |
-| **Windows image** | Windows 10 Mobile 10.0.15254 ARM64 (`windows.w10p`): downloaded automatically by the app, or built and imported by yourself ([how it is made](docs/windows-image.md)) |
+| **Windows image** | Authorized local Windows 10 Mobile 10.0.15254 ARM64 pack |
 
 ## Getting started
 
-1. Download and install the APK from [Releases](../../releases) (or build it yourself: [docs/building.md](docs/building.md), or
-   grab a CI build from the [APK workflow](../../actions/workflows/apk.yml)).
-2. Open WinDroid and follow the guide for Android's child process limit (recommended so more apps can stay open at once).
-3. Tap **Download**, and WinDroid downloads the image automatically, or choose a local `windows.w10p` that you built yourself
-   ([docs/windows-image.md](docs/windows-image.md)).
-4. Windows starts and sets itself up in one to three minutes. Its first pages ask for language, region and Microsoft's licence
+1. [Build the fork](docs/building.md) or use a disposable [test build](../../actions/workflows/apk.yml). Check the signing notes before installing.
+2. Open **WinDroid Lab**. Leave any existing upstream installation in place.
+3. Choose your own authorized local `windows.w10p`.
+4. Upstream reports that Windows starts and sets itself up in one to three minutes. Its first pages ask for language, region and Microsoft’s licence
    terms; once initial setup finishes, `W10MApps` automatically installs the project's companion apps and upgrades preinstalled
    Store stub apps to their full bundles.
 

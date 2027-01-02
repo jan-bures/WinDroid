@@ -20,6 +20,15 @@ on:
   pull_request:
     paths-ignore: ['**/*.md', 'docs/**', 'assets/**', '.github/ISSUE_TEMPLATE/**']
   workflow_dispatch:
+    inputs:
+      persistent_lab_signing:
+        description: 'Create a manually approved, non-publishing Lab APK'
+        type: boolean
+        default: false
+      lab_version_code:
+        description: 'Explicit increasing Lab version code (required for persistent signing)'
+        type: number
+        default: 0
 
 concurrency:
   group: apk-${{ github.ref }}
@@ -56,6 +65,8 @@ jobs:
     needs: detect-image
     runs-on: ubuntu-24.04
     timeout-minutes: 45
+    outputs:
+      artifact_name: ${{ steps.package.outputs.name }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -68,7 +79,7 @@ jobs:
       - name: Tools
         run: |
           sudo apt-get update -q && sudo apt-get install -yq ninja-build jq
-          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;$NDK_VERSION" "platforms;android-36" "build-tools;36.0.0" > /dev/null
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;$NDK_VERSION" "platforms;android-36" "build-tools;36.0.0" </dev/null > /dev/null
           echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
           rustup toolchain install stable --profile minimal && rustup default stable && rustup target add aarch64-linux-android
 
@@ -86,26 +97,44 @@ jobs:
       - name: App
         env:
           IMAGE_TAG: ${{ needs.detect-image.outputs.image_tag }}
+          LAB_BUILD: ${{ github.event_name == 'workflow_dispatch' && inputs.persistent_lab_signing }}
+          LAB_VERSION_CODE: ${{ inputs.lab_version_code }}
         run: |
+          version_args=()
+          if [[ "$LAB_BUILD" == true ]]; then
+            [[ "$GITHUB_REPOSITORY" == jan-bures/WinDroid && "$GITHUB_REF" == refs/heads/archive-import-foundation ]] || {
+              echo "::error::Persistent Lab builds are restricted to the reviewed fork branch"; exit 1;
+            }
+            [[ "$LAB_VERSION_CODE" =~ ^[1-9][0-9]{0,9}$ ]] && (( LAB_VERSION_CODE > 16 && LAB_VERSION_CODE <= 2100000000 )) || {
+              echo "::error::Set an explicit increasing version code above 16"; exit 1;
+            }
+            version_args+=("-Pw10m.versionCode=$LAB_VERSION_CODE")
+          fi
           cd app
           ./gradlew --no-daemon assembleRelease \
             -Pw10m.pack= \
             -Pw10m.imageRepo="${{ github.repository }}" \
             -Pw10m.updateRepo="${{ github.repository }}" \
-            -Pw10m.imageTag="$IMAGE_TAG"
+            -Pw10m.imageTag="$IMAGE_TAG" "${version_args[@]}"
           APK=$(ls build/outputs/apk/release/*-release.apk)
           # Never accidentally bundle the full ~670 MB windows.w10p pack in CI APKs.
           # Small Windows overlay binaries (.dll/.exe) under assets/overlay/ are intentional.
           if unzip -l "$APK" | grep -iE '\.w10p$'; then echo "::error::full windows.w10p pack must not be in CI APK"; exit 1; fi
+          BADGING=$("$ANDROID_HOME/build-tools/36.0.0/aapt2" dump badging "$APK")
+          grep -F "package: name='io.github.janbures.windroid'" <<< "$BADGING"
+          grep -F "application-label:'WinDroid Lab'" <<< "$BADGING"
+          if grep -q REQUEST_INSTALL_PACKAGES <<< "$BADGING"; then exit 1; fi
           echo "APK=$PWD/$APK" >> "$GITHUB_ENV"
 
       - name: Sign and prepare update manifest
+        id: package
         env:
-          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
-          PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEYSTORE: ${{ startsWith(github.ref, 'refs/tags/v') && secrets.ANDROID_KEYSTORE || '' }}
+          PASSWORD: ${{ startsWith(github.ref, 'refs/tags/v') && secrets.ANDROID_KEYSTORE_PASSWORD || '' }}
           IMAGE_TAG: ${{ needs.detect-image.outputs.image_tag }}
         run: |
           umask 077; KEYS="$RUNNER_TEMP/keys"; mkdir -p "$KEYS" out
+          export WINDROID_LINEAGE=none
           export WINDROID_KEYSTORE="$KEYS/windroid.jks"
           if [ -n "$KEYSTORE" ]; then
             echo "$KEYSTORE" | base64 --decode > "$WINDROID_KEYSTORE"; printf '%s' "$PASSWORD" > "$KEYS/password"
@@ -117,7 +146,7 @@ jobs:
             keytool -genkeypair -keystore "$WINDROID_KEYSTORE" -storetype PKCS12 -storepass:file "$KEYS/password" -alias windroid \
               -keyalg RSA -keysize 2048 -validity 365 -dname "CN=WinDroid test build"
           fi
-          NAME=WinDroid-$(git rev-parse --short HEAD)
+          NAME=WinDroid-Lab-$(git rev-parse --short HEAD)
           [[ "$GITHUB_REF" != refs/tags/* ]] || NAME=WinDroid-${GITHUB_REF_NAME#v}
           scripts/sign_apk.sh "$APK" "out/$NAME.apk"
           rm -rf "$KEYS"
@@ -159,11 +188,98 @@ jobs:
             cat out/update.json
           fi
           echo "NAME=$NAME" >> "$GITHUB_ENV"
+          echo "name=$NAME" >> "$GITHUB_OUTPUT"
 
       - uses: actions/upload-artifact@v7
         with:
           name: ${{ env.NAME }}
           path: out/
+          if-no-files-found: error
+
+  # Separate from build, PR checks and the tag release. Configure the
+  # environment with exact branch restriction and owner review before adding secrets.
+  persistent-lab-sign:
+    if: github.event_name == 'workflow_dispatch' && inputs.persistent_lab_signing && github.repository == 'jan-bures/WinDroid' && github.ref == 'refs/heads/archive-import-foundation'
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: windroid-lab-signing
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: ${{ needs.build.outputs.artifact_name }}
+          path: candidate
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Prepare official Android build tools
+        run: |
+          BT="$ANDROID_HOME/build-tools/36.0.0"
+          if [[ ! -x "$BT/apksigner" || ! -x "$BT/aapt2" ]]; then
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;36.0.0" </dev/null
+          fi
+      - name: Verify the build input and required tooling
+        env:
+          REQUESTED_CODE: ${{ inputs.lab_version_code }}
+        run: |
+          set -euo pipefail
+          BT="$ANDROID_HOME/build-tools/36.0.0"
+          shopt -s nullglob
+          apks=(candidate/*.apk)
+          [[ ${#apks[@]} == 1 && -f "${apks[0]}" && ! -L "${apks[0]}" ]] || exit 1
+          APK="${apks[0]}"
+          (cd candidate && sha256sum -c "$(basename "$APK").sha256")
+          "$BT/apksigner" verify --min-sdk-version 31 "$APK"
+          "$BT/aapt2" dump badging "$APK" > "$RUNNER_TEMP/lab-badging"
+          grep -F "package: name='io.github.janbures.windroid' versionCode='$REQUESTED_CODE'" "$RUNNER_TEMP/lab-badging"
+          grep -F "application-label:'WinDroid Lab'" "$RUNNER_TEMP/lab-badging"
+          if grep -q REQUEST_INSTALL_PACKAGES "$RUNNER_TEMP/lab-badging"; then exit 1; fi
+          unzip -Z1 "$APK" > "$RUNNER_TEMP/lab-apk-files"
+          if grep -iE '\.w10p$' "$RUNNER_TEMP/lab-apk-files"; then exit 1; fi
+          echo "LAB_CANDIDATE=$APK" >> "$GITHUB_ENV"
+
+      - name: Sign with protected persistent Lab key
+        env:
+          KEYSTORE_B64: ${{ secrets.WINDROID_LAB_KEYSTORE_B64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.WINDROID_LAB_KEYSTORE_PASSWORD }}
+          EXPECTED_CERT: ${{ vars.WINDROID_LAB_CERT_SHA256 }}
+          REQUESTED_CODE: ${{ inputs.lab_version_code }}
+        run: |
+          set -euo pipefail
+          umask 077
+          [[ -n "$KEYSTORE_B64" && -n "$KEYSTORE_PASSWORD" && "$EXPECTED_CERT" =~ ^[0-9a-f]{64}$ ]] || {
+            echo "::error::Protected Lab key, password and pinned public certificate are required"; exit 1;
+          }
+          KEYS="$(mktemp -d "$RUNNER_TEMP/lab-sign.XXXXXXXX")"
+          trap 'rm -rf -- "$KEYS"' EXIT
+          printf '%s' "$KEYSTORE_B64" | base64 --decode > "$KEYS/windroid.p12"
+          printf '%s' "$KEYSTORE_PASSWORD" > "$KEYS/password"
+          unset KEYSTORE_B64 KEYSTORE_PASSWORD
+          BT="$ANDROID_HOME/build-tools/36.0.0"
+          mkdir -p signed
+          OUT="signed/WinDroid-Lab-$REQUESTED_CODE-${GITHUB_SHA:0:12}.apk"
+          "$BT/apksigner" sign --ks "$KEYS/windroid.p12" --ks-key-alias windroid \
+            --ks-pass "file:$KEYS/password" --min-sdk-version 31 --v1-signing-enabled false \
+            --v2-signing-enabled false --v3-signing-enabled true --v4-signing-enabled false \
+            --out "$OUT" "$LAB_CANDIDATE"
+          "$BT/apksigner" verify --min-sdk-version 31 --print-certs "$OUT" > "$RUNNER_TEMP/lab-cert"
+          mapfile -t CERTS < <(sed -nE 's/^Signer #[0-9]+ certificate SHA-256 digest: ([0-9a-fA-F]{64})$/\1/p' "$RUNNER_TEMP/lab-cert")
+          [[ ${#CERTS[@]} == 1 && "${CERTS[0],,}" == "$EXPECTED_CERT" ]] || {
+            echo "::error::Signed output does not match the pinned Lab certificate"; exit 1;
+          }
+          "$BT/aapt2" dump badging "$OUT" > "$RUNNER_TEMP/lab-signed-badging"
+          grep -F "package: name='io.github.janbures.windroid' versionCode='$REQUESTED_CODE'" "$RUNNER_TEMP/lab-signed-badging"
+          printf '%s\n' "$EXPECTED_CERT" > signed/certificate.sha256
+          printf 'commit=%s\nversionCode=%s\n' "$GITHUB_SHA" "$REQUESTED_CODE" > signed/build.txt
+          (cd signed && sha256sum "$(basename "$OUT")" > "$(basename "$OUT").sha256")
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: WinDroid-Lab-Persistent-${{ inputs.lab_version_code }}
+          path: signed/
           if-no-files-found: error
 
   release:

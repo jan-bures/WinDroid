@@ -4,9 +4,11 @@
 // shows the app in it.
 #include "../dcomp/driver.hpp"
 #include "../deaths.hpp"
+#include "../display_probe.hpp"
 #include "../syscall.hpp"
 #include "host.hpp"
 #include "internal.hpp"
+#include "window.hpp"
 
 namespace pn::win32k {
 
@@ -16,11 +18,28 @@ struct NavigationWindow {
     u32 pid;     // the app's: with it, the window goes
     u64 visual;  // an object of DirectComposition
     bool has_target;  // the app shows something in it: there may be one target for each
+    u32 probe_id;    // bounded diagnostic ordinal, not the native navigation handle
 };
 struct Navigation {
     smap<u32, NavigationWindow> windows;
+    u32 next_probe = 1;
 };
 Navigation& navigation() { return shared_state<Navigation>(SLOT_NAVIGATION); }  // with the user lock
+
+// Observe ordinary navigation-visual requests in a real dock trial without
+// exposing native handles, target PIDs, or altering any ownership checks.
+// op: register, remove, open visual, create target, destroy target.
+void nav_sample(unsigned op, u32 ordinal, bool ok) {
+    if (!display_probe_enabled() || op < 1 || op > 5 || ordinal > 512 || (!ordinal && ok)) return;
+    UserGuard guard;
+    if (!display().external.facilities.ready()) return;
+    static std::array<std::atomic<unsigned>, 5> budget{64,64,64,64,64};
+    if (!display_sample(budget[op - 1])) return;
+    const auto role = display_role(process().image_path);
+    const unsigned caller = projection_probe_app(process().image_path) ? 1u : role == 2 ? 2u : role == 1 ? 3u : 0u;
+    logf("[panel] %lld %d %u extnav %u %u %u %u", display_probe_ms(), int(getpid()),
+         role, op, ordinal, caller, unsigned(ok));
+}
 
 // The driver is called without the user lock (driver.hpp), so what leaves the table is let go of afterwards.
 void drop(const std::vector<u64>& visuals) {
@@ -44,17 +63,28 @@ NTSTATUS add_window(Call& c) {  // (window, process id)
     const u32 window = c.arg32(0);
     {
         UserGuard g;
-        if (navigation().windows.contains(window)) return st::INVALID_PARAMETER;
+        auto& all = navigation().windows;
+        if (auto it = all.find(window); it != all.end()) {
+            nav_sample(1, it->second.probe_id, false);
+            return st::INVALID_PARAMETER;
+        }
     }
     u64 visual;
     const NTSTATUS s = dcomp::create_system_visual(visual);
-    if (!nt_success(s)) return s;
+    if (!nt_success(s)) { nav_sample(1, 0, false); return s; }
     bool added;
+    u32 ordinal = 0;
     {
         UserGuard g;
-        added = navigation().windows.emplace(window, NavigationWindow{c.arg32(1), visual, false}).second;
+        auto& nav = navigation();
+        const u32 candidate = nav.next_probe <= 512 ? nav.next_probe : 0;
+        auto inserted = nav.windows.emplace(window, NavigationWindow{c.arg32(1), visual, false, candidate});
+        added = inserted.second;
+        if (added && candidate) ++nav.next_probe;
+        ordinal = inserted.first->second.probe_id;
     }
     if (!added) drop({visual});
+    nav_sample(1, ordinal, added);
     return added ? st::SUCCESS : st::INVALID_PARAMETER;
 }
 
@@ -64,6 +94,7 @@ NTSTATUS remove_window(Call& c) {  // (window)
         UserGuard g;
         auto& all = navigation().windows;
         if (auto it = all.find(c.arg32(0)); it != all.end()) {
+            nav_sample(2, it->second.probe_id, true);
             gone.push_back(it->second.visual);
             all.erase(it);
         }
@@ -74,11 +105,13 @@ NTSTATUS remove_window(Call& c) {  // (window)
 
 NTSTATUS window_visual(Call& c) {  // (window, u64* handle)
     u64 visual;
+    u32 ordinal = 0;
     {
         UserGuard g;
         auto& all = navigation().windows;
         auto it = all.find(c.arg32(0));
-        if (it == all.end()) return st::NOT_FOUND;
+        if (it == all.end()) { nav_sample(3, 0, false); return st::NOT_FOUND; }
+        ordinal = it->second.probe_id;
         visual = it->second.visual;
         dcomp::hold_system_visual(visual);
     }
@@ -86,6 +119,7 @@ NTSTATUS window_visual(Call& c) {  // (window, u64* handle)
     const NTSTATUS s = dcomp::open_system_visual(visual, handle);
     drop({visual});
     if (nt_success(s)) *gp<u64>(c.arg(1)) = handle;
+    nav_sample(3, ordinal, nt_success(s));
     return s;
 }
 
@@ -94,26 +128,36 @@ NTSTATUS window_visual(Call& c) {  // (window, u64* handle)
 // with the last error set.
 NTSTATUS create_target(u32 window, u64& handle) {
     u64 visual;
+    u32 ordinal = 0;
     {
         UserGuard g;
         auto& all = navigation().windows;
         auto it = all.find(window);
-        if (it == all.end()) return st::NOT_FOUND;
-        if (it->second.pid != process().pid || it->second.has_target) return st::ACCESS_DENIED;
+        if (it == all.end()) { nav_sample(4, 0, false); return st::NOT_FOUND; }
+        ordinal = it->second.probe_id;
+        if (it->second.pid != process().pid || it->second.has_target) {
+            nav_sample(4, ordinal, false);
+            return st::ACCESS_DENIED;
+        }
         it->second.has_target = true;
         visual = it->second.visual;
         dcomp::hold_system_visual(visual);
     }
     const NTSTATUS s = dcomp::open_system_visual(visual, handle);
     drop({visual});
+    nav_sample(4, ordinal, nt_success(s));
     return s;
 }
 bool destroy_target(u32 window) {
     UserGuard g;
     auto& all = navigation().windows;
     auto it = all.find(window);
-    if (it == all.end() || !it->second.has_target || it->second.pid != process().pid) return false;
+    if (it == all.end() || !it->second.has_target || it->second.pid != process().pid) {
+        nav_sample(5, it == all.end() ? 0u : it->second.probe_id, false);
+        return false;
+    }
     it->second.has_target = false;
+    nav_sample(5, it->second.probe_id, true);
     return true;
 }
 

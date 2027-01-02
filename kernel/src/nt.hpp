@@ -229,6 +229,7 @@ inline T* gp(u64 addr) { return reinterpret_cast<T*>(addr); }
 std::u16string read_ustr(u64 unicode_string_ptr);
 std::string narrow(const std::u16string& s);
 std::u16string widen(const std::string& s);
+u64 system_time_100ns();
 std::u16string upcase(std::u16string s);
 
 }  // namespace pn

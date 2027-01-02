@@ -6,6 +6,8 @@
 #include "../win32k/gpu.hpp"
 #include "../boot.hpp"
 #include "../debug.hpp"
+#include "../display_probe.hpp"
+#include "../uix_boot_metrics.hpp"
 #include "../image.hpp"
 #include "../hostinfo.hpp"
 #include "../fs.hpp"
@@ -567,12 +569,21 @@ NTSYS(NtContinueEx) {
     return st::SUCCESS;
 }
 
+// Observe the real compositor termination path without changing exception
+// delivery or exporting any guest addresses or stack strings.
+static void compositor_heap_fault(Call& c, u32 status, unsigned phase) {
+    if (status != 0xC0000374u || !display_probe_enabled() || display_role(process().image_path) != 1) return;
+    const auto who = uix_boot::graphics_callers(callers_of(*c.uc));
+    PN_DISPLAY_SAMPLE(8, "extfault %u %u %u %u %u", phase, status, who.first, who.second, who.seen);
+}
+
 NTSYS(NtRaiseException) {
     ExceptionRecord rec;
     std::memcpy(&rec, gp<void>(c.arg(0)), sizeof(rec));
     Context ctx;
     std::memcpy(&ctx, gp<void>(c.arg(1)), sizeof(ctx));
     bool first_chance = c.flag(2);
+    compositor_heap_fault(c, rec.ExceptionCode, first_chance ? 0u : 1u);
     if (!first_chance) {
         logf("[exception] unhandled exception %08x at %llx, terminating", rec.ExceptionCode,
              (unsigned long long)rec.ExceptionAddress);
@@ -639,6 +650,7 @@ NTSYS(NtTerminateProcess) {
     static std::atomic<u32> ends_with{0};
     if (h == 0) ends_with = status;
     else if (status == 0xC000004B && h == ~0ull) status = ends_with;
+    if (status == 0xC0000374u && (h == 0 || is_self_process(h))) compositor_heap_fault(c, status, 2u);
     if (status >= 0xC0000000u) {
         // A process that ends on an error: where it decided to.
         u64 mask = AddressSpace::get().limit() - 1;

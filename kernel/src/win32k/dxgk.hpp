@@ -10,15 +10,21 @@
 #include "../nt.hpp"
 #include "../object.hpp"
 #include "session.hpp"
+#include "mode_transition.hpp"
+#include "display_topology.hpp"
 
 namespace pn::win32k::dxgk {
 
 struct Object;
+extern PrimaryBinding<Object> primary_binding;
+extern PrimaryBinding<Object> secondary_binding;
 
 // A texture, a fence or a keyed mutex that processes share (dxgk_share.cpp, dxgk_mutex.cpp): in the session's memory, while one of them has it.
 struct SharedThing {
     enum Kind : u32 { Texture, Fence, Mutex } kind = Texture;
     struct Part {  // an allocation
+        u64 generation = 0;
+        u32 source_id = kNoPresentSource;  // declared VidPN source, if primary
         u64 memory = 0, block = 0, size = 0;  // block: what shm_alloc gave
         svector<u8> data;                     // its description, for the adapter's driver in another process
     };
@@ -50,7 +56,7 @@ struct Shared : pn::Object {
 };
 std::shared_ptr<Shared> share(SharedThing* t);  // takes it over
 SharedThing* new_texture(u64 runtime, u32 runtime_size, u64 driver, u32 driver_size);
-u64 add_part(SharedThing& t, u64 size, u64 data, u32 data_size);  // where its memory is; 0: there is none left
+u64 add_part(SharedThing& t, u64 generation, u32 source_id, u64 size, u64 data, u32 data_size);  // where its memory is; 0: there is none left
 u32 name_globally(const Shared& s);                               // gives it a global handle
 std::shared_ptr<Shared> by_global(u32 h, SharedThing::Kind kind);  // null: there is none of that kind
 void restrict_to_maker(SharedThing& t, u32 device);
@@ -71,6 +77,8 @@ struct Work {
 
 struct Object {
     enum Type { Device, Context, Resource, Allocation, Fence, PagingQueue, Mutex } type;
+    u64 generation = 0;
+    u32 source_id = kNoPresentSource;  // only declared primary allocation association
     // An allocation. d3d10warp.dll describes what it wants to the driver in this form.
     struct {
         u32 kind, width, height, depth, format, pitch, size, mips;

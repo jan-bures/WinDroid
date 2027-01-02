@@ -1,10 +1,10 @@
 <resources>
     <string name="ask_install">安装 Windows</string>
-    <string name="ask_install_text">下载系统镜像 %1$s，或者导入手机里已有的 windows.w10p 文件。</string>
+    <string name="ask_install_text">下载已校验的上游镜像（约 670 MB），或选择您有权使用的本地 windows.w10p 文件。</string>
     <string name="ask_repair">Windows 需要修复</string>
-    <string name="ask_repair_text">首次启动或更新时被中断，无法接着进行。请重新下载系统镜像 %1$s，或导入本地文件，修复后会自动启动。</string>
-    <string name="ask_update">有新的系统镜像</string>
-    <string name="ask_update_text">可以更新到 %1$s。你的文件和设置都会保留。</string>
+    <string name="ask_repair_text">重新下载已校验的上游镜像，或导入您有权使用的本地 windows.w10p 文件以修复 Windows。</string>
+    <string name="ask_update">导入 Windows 映像</string>
+    <string name="ask_update_text">请选择本地 windows.w10p 文件。</string>
     <string name="ask_wrong">镜像没有安装成功</string>
     <string name="download_image">下载镜像</string>
     <string name="download_update">下载并更新</string>
@@ -18,7 +18,7 @@
     <string name="pack_space">存储空间不足：可用 %1$s，需要 %2$s。</string>
     <string name="downloading">正在下载系统镜像</string>
     <string name="downloading_hint">完成后会自动安装并启动，下载时可以离开应用。</string>
-    <string name="downloading_probing">正在选择最快的线路…</string>
+    <string name="downloading_probing">正在连接 GitHub…</string>
     <string name="downloading_checking">正在校验文件…</string>
     <string name="left_seconds">剩余不到 1 分钟</string>
     <string name="left_minutes">约剩 %1$d 分钟</string>
@@ -61,6 +61,7 @@
     <string name="ended_forbidden">Android 禁止了内核使用的一个系统调用（SIGSYS）。</string>
     <string name="restarts_often">Windows 连续多次重新启动。</string>
     <string name="ended_code">内核以代码 %1$d 结束。</string>
+    <string name="ended_segv">内核以代码 %1$d (SIGSEGV) 停止。若再次出现，请保留驱动器并查看日志。重试前，请确认使用原生 ARM64 Android 且内存页大小为 4 KiB。</string>
     <string name="ended_limit">被 Android 结束（SIGKILL），很可能是因为子进程超过了 32 个。点“重试”可以查看如何解除这个限制。</string>
     <string name="limit_title">启动 Windows 之前，先改一项设置</string>
     <string name="limit_why">Windows 需要很多进程。子进程超过 32 个时，Android 会结束它们，整个 Windows 也会随之停止。只有你能在 Android 设置里解除这个限制。</string>
@@ -96,7 +97,7 @@
 
     <!-- Settings & Menu -->
     <string name="menu">菜单</string>
-    <string name="settings_version">WinDroid %1$s</string>
+    <string name="settings_version">WinDroid Lab %1$s · 独立分支，需手动安装更新。</string>
     <string name="settings_title">设置</string>
     <string name="back">返回</string>
     <string name="settings_section_update">应用</string>
@@ -119,7 +120,7 @@
     <string name="image_installed_none">尚未安装</string>
     <string name="image_installed_unknown">已安装</string>
     <string name="image_installed_local">本地导入的镜像</string>
-    <string name="image_status_ok">已是最新</string>
+    <string name="image_status_ok">已安装</string>
     <string name="image_status_update">可更新</string>
     <string name="image_overlay_summary">%1$d 个文件（%2$s）</string>
     <string name="image_overlay_none">无</string>
@@ -127,7 +128,7 @@
     <string name="image_status_busy">进行中</string>
     <string name="image_details">详细信息</string>
     <string name="image_hint_packed">更新应用时会一起更新镜像。</string>
-    <string name="image_hint_none">可以下载 %1$s，或导入手机里已有的文件。</string>
+    <string name="image_hint_none">请导入您有权使用的本地 windows.w10p 文件。</string>
     <string name="image_hint_update">可更新到 %1$s，文件和设置都会保留。</string>
     <string name="image_hint_begun">%1$s 已下载 %2$s，会从这里继续。</string>
     <string name="image_hint_ok">更新或导入时，文件和设置都会保留。</string>
@@ -166,4 +167,45 @@
     <string name="update_reason_network">网络或镜像源无法访问</string>
     <string name="update_reason_verify">安装包签名或 SHA-256 校验未通过</string>
     <string name="update_reason_storage">存储空间不足</string>
+    <string name="packages_title">Windows 应用包</string>
+    <string name="packages_hint">可查看本地安装包或可信目录。复制前请先完成 Windows 设置并关机。请仅使用您有权使用的安装包。</string>
+    <string name="packages_pick">查看应用安装包</string>
+    <string name="packages_copying">正在复制并检查…</string>
+    <string name="packages_stopped">导入应用包前请关闭 Windows。</string>
+    <string name="packages_ready">已将 %1$s 复制到 Windows 下载文件夹。启动 Windows 后在文件资源管理器中打开。尚未验证应用包的兼容性或真实性。\n\nSHA-256：%2$s</string>
+    <string name="packages_failed">无法导入：%1$s</string>
+    <string name="catalog_pick">打开本地目录</string>
+    <string name="catalog_error">请选择有效的 WinDroid Lab 导出目录并重新选择条目。</string>
+    <string name="catalog_confirm">%1$s · %2$s\n建议的依赖项导入顺序：%3$s\nSHA-256：%4$s\n\n请选择匹配的本地安装包。仅使用可信目录。摘要匹配不能证明发布者身份或兼容性。依赖项需单独导入。</string>
+    <string name="package_size_error">文件大小与所选目录条目不符。请检查版本并选择完整的安装包。</string>
+    <string name="package_digest_error">SHA-256 与所选目录条目不符。未复制任何文件。请确认来源并选择匹配的可信文件。</string>
+    <string name="package_space_error">请释放 Android 存储空间后重新选择安装包。WinDroid Lab 会预留 256 MiB。</string>
+    <string name="package_metadata_error">安装包清单或块映射存在冲突。请选择发布者提供的完整安装包。</string>
+    <string name="package_read_error">无法读取安装包。请选择包含有效清单和块映射、大小不超过 2 GiB 的本地 AppX 或 MSIX 文件或捆绑包。</string>
+    <string name="package_retry">重新选择</string>
+    <string name="review_ready">复制前请检查清单和摘要。仍需由 Windows 验证并安装此包。</string>
+    <string name="review_only">仅供预览，尚未复制到 Windows。请先完成设置并关机。发布者和兼容性未经验证。</string>
+    <string name="review_matched">大小和 SHA-256 与所选目录条目一致。</string>
+    <string name="review_copy">复制到下载文件夹</string>
+    <string name="review_x86">此 x86 或 x64 安装包不适用于 ARM Windows 系统。</string>
+    <string name="review_newer">声明的 Mobile 或 Universal 最低版本高于 Windows 10 Mobile 内部版本 15254。</string>
+    <string name="review_family">清单的目标中不包含 Windows.Mobile 或 Windows.Universal。</string>
+    <string name="review_bundle">仅预览安装包集合，未检查各个安装包的要求。</string>
+    <string name="display_samples">记录显示采样</string>
+    <string name="display_samples_about">下次启动 Windows 时记录显示事件数值。启用缩放范围查询也会启用采样。</string>
+    <string name="display_report">预览显示报告</string>
+    <string name="scale_mark">记录显示检查点</string>
+    <string name="scale_range">响应显示缩放范围查询</string>
+    <string name="scale_range_about">默认关闭。下次启动 Windows 时生效。仅报告可用档位，不更改缩放比例。</string>
+    <string name="scale_instructions" formatted="false">启动前启用缩放范围查询。完成设置后保存工作并记录检查点。仅在默认屏幕上启用试验。先在日志 → 内核 → 预览显示报告中确认 arm 1 1，再打开 Windows 显示设置。</string>
+    <string name="scale_arm" formatted="false">允许一次缩放更改</string>
+    <string name="scale_disarm" formatted="false">取消缩放试验</string>
+    <string name="scale_warning" formatted="false">在三分钟内允许 Windows 设置从 400% 向左调低一档。请先保存工作，再向左移动一档并应用。即使失败，Windows 也可能重启。本次缩放只持续一次启动。正常关闭并重新启动 Windows 可恢复 400%。</string>
+    <string name="scale_active" formatted="false">已请求单次启动试验。请在日志 → 内核 → 预览显示报告中检查实际缩放。正常关闭并重新启动 Windows 可恢复 400%。</string>
+    <string name="scale_sent" formatted="false">请求已发送。请到日志 → 内核 → 预览显示报告中确认。</string>
+    <string name="guest_start_test">返回 Windows 开始屏幕（临时快捷键）</string>
+    <string name="guest_shortcut_tests">测试其他 Windows 快捷键</string>
+    <string name="guest_search_test">Windows 搜索键（测试）</string>
+    <string name="guest_action_center_test">Windows+A（操作中心测试）</string>
+    <string name="panel_control">启动一次 1080 × 1920 诊断</string>
 </resources>
