@@ -98,6 +98,20 @@ public class DisplayReportTest {
                 host + "extidentity 1 1 0 1", host + "extidentity 2 1 2 1", host + "extidentity 3 2 0 0",
                 host + "extidentity 4 1 0 1", host + "extidentity 5 3 1 1", host + "extidentity 5 0 0 1 private"})
             if (!DisplayReport.samples(invalid + "\n").isEmpty()) throw new AssertionError(invalid);
+        String scan = host + "extscan 1 1 0 0\n" + host + "extscan 1 2 1 1\n"
+                + prefix + "extscan 2 1 1 0\n" + host + "extscan 3 1 2 2\n" + host + "extscan 3 1 1 6\n"
+                + prefix + "extscan 4 1 1 0\n" + host + "extscan 5 2 3 0\n"
+                + prefix + "extscan 6 1 1 3221225485\n";
+        String scanReport = DisplayReport.samples(scan);
+        for (String valid : new String[]{"extscan 1 1 0 0", "extscan 1 2 1 1", "extscan 2 1 1 0",
+                "extscan 3 1 2 2", "extscan 3 1 1 6", "extscan 4 1 1 0", "extscan 5 2 3 0", "extscan 6 1 1 3221225485"})
+            if (!scanReport.contains(valid)) throw new AssertionError(scanReport);
+        for (String invalid : new String[]{host + "extscan 1 0 0 1", host + "extscan 1 3 1 1",
+                host + "extscan 2 0 1 0", host + "extscan 3 0 2 2", prefix + "extscan 3 1 1 7",
+                prefix + "extscan 4 1 0 0", prefix + "extscan 4 1 1 4294967296",
+                host + "extscan 5 1 3 0", host + "extscan 6 1 1 0", host + "extscan 7 1 1 1",
+                host + "extscan 3 1 2 1 private"})
+            if (!DisplayReport.samples(invalid + "\n").isEmpty()) throw new AssertionError(invalid);
         String work = host + "chromework 1 10 0 8 0\n" + host + "chromeframe 1 17 0 17 0\n" + prefix + "chrometex 1 1440 96 87 2\n";
         String workReport = DisplayReport.samples(work);
         if (!workReport.contains("chromework 1 10 0 8 0") || !workReport.contains("chromeframe 1 17 0 17 0")

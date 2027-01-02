@@ -645,6 +645,16 @@ NTSYS(NtGdiDdDDICreateAllocation) {
         if (o->source_id == 1 && display().external.facilities.ready())
             o->generation = display().external.gate.ticket();
         if (data && *gp<u32>(a + 0x18) >= sizeof o->what) std::memcpy(&o->what, gp<void>(data), sizeof o->what);
+        // Observe an explicit external primary allocation or external-sized texture
+        // independently of the compositor's already-spent primary sample budget.
+        // Size alone is not evidence that the texture belongs to the external source.
+        const bool ext_observe = display_probe_enabled() && display().external.facilities.ready();
+        const auto ext_mode = ext_observe ? display().external.facilities.mode : PanelMode{};
+        const bool ext_size = o->what.width && o->what.height &&
+            o->what.width == ext_mode.width && o->what.height == ext_mode.height;
+        const bool ext_scan = ext_observe && (o->source_id == 1 || ext_size);
+        const unsigned source_class = o->source_id <= 1 ? o->source_id : 2u;
+        if (ext_scan) PN_DISPLAY_SAMPLE(16, "extscan %u %u %u %u", 1u, source_class, unsigned(ext_size), 0u);
         o->size = o->what.size;
         o->memory = *gp<u64>(a + 8);
         PN_TRACE("    allocation kind %u %ux%u format %u pitch %u: %u bytes", o->what.kind, o->what.width, o->what.height, o->what.format,
@@ -653,6 +663,7 @@ NTSYS(NtGdiDdDDICreateAllocation) {
             o->shared = resource->shared;
             o->memory = add_part(*shared, o->generation, o->source_id, o->size ? o->size : 4096, data, *gp<u32>(a + 0x18));
             if (!o->memory) {
+                if (ext_scan) PN_DISPLAY_SAMPLE(12, "extscan %u %u %u %u", 1u, source_class, unsigned(ext_size), 2u);
                 for (u32 h : made) drop(h);
                 return st::NO_MEMORY;
             }
@@ -661,11 +672,13 @@ NTSYS(NtGdiDdDDICreateAllocation) {
             u64 size = o->size ? o->size : 4096;
             o->owned = nt_success(AddressSpace::get().allocate(o->memory, size, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE, {wow::zero_bits()}));
             if (!o->owned) {
+                if (ext_scan) PN_DISPLAY_SAMPLE(12, "extscan %u %u %u %u", 1u, source_class, unsigned(ext_size), 2u);
                 for (u32 h : made) drop(h);
                 return st::NO_MEMORY;
             }
         }
         made.push_back(*gp<u32>(a) = add(o));
+        if (ext_scan) PN_DISPLAY_SAMPLE(16, "extscan %u %u %u %u", 1u, source_class, unsigned(ext_size), 1u);
         if (compare_shapes && shape_count < std::size(shapes) && o->what.width && o->what.height &&
                 o->what.width <= 3840 && o->what.height <= 3840)
             shapes[shape_count++] = {unsigned(o->what.width), unsigned(o->what.height),
@@ -856,6 +869,20 @@ NTSYS(NtGdiDdDDIPresent) {
     PN_TRACE("    present to %llx, flags %x, interval %u, %u rects", p ? *gp<u64>(p + 8) : 0, flags, p ? *gp<u32>(p + 0x54) : 0, p ? *gp<u32>(p + 0x40) : 0);
     const bool dock_probe = display_probe_enabled() && dcomp::window_manager() && display().external.facilities.ready();
     const auto dock_present = [&](unsigned stage) {
+        // Preserve independent evidence even if primary frames exhaust the
+        // ordinary diagnostic budget or the caller is not the compositor.
+        if (display_probe_enabled() && display().external.facilities.ready() && stage >= 1 && stage <= 6) {
+            const u32 requested = p && AddressSpace::get().readable(p + 0x10, 4)
+                ? *gp<u32>(p + 0x10) : 0xffffffffu;
+            const u32 allocated = src ? src->source_id : 0xffffffffu;
+            if (requested == 1 || allocated == 1) {
+                static std::atomic<unsigned> external_remaining[6]{{8u},{8u},{8u},{8u},{8u},{8u}};
+                if (display_sample(external_remaining[stage - 1]))
+                    logf("[panel] %lld %d %u extscan %u %u %u %u", display_probe_ms(), int(getpid()),
+                         display_role(process().image_path), 3u, requested <= 1 ? requested : 2u,
+                         allocated <= 1 ? allocated : 2u, stage);
+            }
+        }
         if (!dock_probe) return;
         // Independent quotas: regular token traffic cannot consume flip/rejection evidence.
         static std::atomic<unsigned> remaining[5]{{8u},{8u},{8u},{8u},{8u}};
@@ -864,6 +891,7 @@ NTSYS(NtGdiDdDDIPresent) {
                  display_role(process().image_path), stage, p ? *gp<u32>(p + 0x10) : 0xffffffffu,
                  src ? src->source_id : 0xffffffffu, unsigned(ctx != nullptr));
     };
+    dock_present(6); // source-1-only general present entry; primary quota unchanged
     if (ctx && windows_mobile() && *gp<u32>(p + 0x168)) { dock_present(1); return present_token(p, ctx); }
     if (!ctx || !src || !src->memory) { dock_present(2); return st::INVALID_PARAMETER; }
     auto& a = src->what;
@@ -907,6 +935,8 @@ NTSYS(NtGdiDdDDIPresent) {
                             static_cast<i32>(a.width), static_cast<i32>(a.height), parts, rgba, *gp<u32>(p + 0x50))
             : flip(src.get(), binding, submitted, src->generation, gp<u8>(src->memory), a.pitch,
                    static_cast<i32>(a.width), static_cast<i32>(a.height), parts, rgba, *gp<u32>(p + 0x50));
+        if (external && display_probe_enabled() && display().external.facilities.ready())
+            PN_DISPLAY_SAMPLE(16, "extscan %u %u %u %u", 4u, 1u, 1u, unsigned(status));
         if (display_probe_enabled() && dcomp::window_manager() && display().external.facilities.ready())
             PN_DISPLAY_SAMPLE(16, "extgfxresult %u %u %u %u", 2u, *gp<u32>(p + 0x10), unsigned(status), 0u);
         if (status != st::SUCCESS) return status;

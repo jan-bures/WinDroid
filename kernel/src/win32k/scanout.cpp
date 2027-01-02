@@ -445,6 +445,7 @@ static NTSTATUS source_owner(u64 p) {
         return st::INVALID_PARAMETER;
     unsigned seen = 0;
     const auto result = [&](NTSTATUS status) {
+        if (seen & 2u) PN_DISPLAY_SAMPLE(12, "extscan %u %u %u %u", 5u, count, seen, unsigned(status));
         PN_DISPLAY_SAMPLE(16, "extowner %u %u %u %u", unsigned(status), count, seen, out.owner_type);
         return status;
     };
@@ -481,10 +482,14 @@ NTSYS(NtGdiDdDDISetDisplayMode) {
         PN_DISPLAY_SAMPLE(16, "extgfx %u %u %u %u", 1u, primary->source_id, primary->what.width, primary->what.height);
     if (primary && primary->source_id == 1) {
         auto& out = display().external;
+        const bool external_probe = display_probe_enabled() && out.facilities.ready();
+        if (external_probe)
+            PN_DISPLAY_SAMPLE(16, "extscan %u %u %u %u", 2u, 1u, unsigned(primary->memory != 0), 0u);
         if (!out.facilities.ready() || !dcomp::window_manager() || !primary->memory ||
             (out.owner_pid && (out.owner_pid != u32(getpid()) || out.owner_device != device))) {
             if (display_probe_enabled() && dcomp::window_manager() && out.facilities.ready())
                 PN_DISPLAY_SAMPLE(16, "extmodeentry %u %u %u %u", 1u, primary->source_id, unsigned(primary->memory != 0), unsigned(out.owner_pid != 0));
+            if (external_probe) PN_DISPLAY_SAMPLE(12, "extscan %u %u %u %u", 6u, 1u, 1u, unsigned(st::INVALID_PARAMETER));
             return st::INVALID_PARAMETER;
         }
         const auto& a = primary->what;
@@ -493,6 +498,7 @@ NTSYS(NtGdiDdDDISetDisplayMode) {
                                a.width, a.height, a.pitch, a.format};
         const auto status = secondary_binding.bind(primary, mode, out.gate.ticket(), device, int(size.width), int(size.height))
             ? st::SUCCESS : st::INVALID_PARAMETER;
+        if (external_probe) PN_DISPLAY_SAMPLE(16, "extscan %u %u %u %u", 6u, 1u, 0u, unsigned(status));
         PN_DISPLAY_SAMPLE(16, "extgfxresult %u %u %u %u", 1u, 1u, unsigned(status), 0u);
         return status;
     }
