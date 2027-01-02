@@ -1,6 +1,7 @@
 #include "../src/win32k/display_topology.hpp"
 #include <cassert>
 #include <limits>
+#include <string_view>
 using namespace pn::win32k;
 
 static void stock(PanelMode mode) {
@@ -19,6 +20,14 @@ static void stock(PanelMode mode) {
     for (unsigned i=0;i<sig.size();++i) assert(target[6+i] == sig[i]);
 }
 int main() {
+    const auto phone_name = monitor_gdi_name(0);
+    const auto external_name = monitor_gdi_name(1);
+    assert(phone_name && external_name && sizeof(*phone_name) == 64);
+    assert(std::u16string_view(phone_name->data()) == u"\\\\.\\DISPLAY1");
+    assert(std::u16string_view(external_name->data()) == u"\\\\.\\DISPLAY2");
+    assert(*phone_name != *external_name);
+    for (unsigned i = 12; i < phone_name->size(); ++i) assert(!(*phone_name)[i] && !(*external_name)[i]);
+    assert(!monitor_gdi_name(-1) && !monitor_gdi_name(2));
     static_assert(declared_present_source(0,0) == kNoPresentSource);
     static_assert(declared_present_source(2,1) == kNoPresentSource);
     static_assert(declared_present_source(1,0) == 0);

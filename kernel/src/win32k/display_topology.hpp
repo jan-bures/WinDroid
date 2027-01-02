@@ -14,6 +14,18 @@ constexpr std::uint32_t declared_present_source(std::uint32_t flags, std::uint32
     return flags & 1 ? id : kNoPresentSource;
 }
 
+// The ordinary Win32 monitor-name contract uses a 32-WCHAR GDI name.
+// Resolve from the already-validated monitor source, not a global primary name.
+constexpr std::optional<std::array<char16_t, 32>> monitor_gdi_name(int source) {
+    if (source < 0 || source > 1) return std::nullopt;
+    constexpr char16_t primary[] = u"\\\\.\\DISPLAY1", external[] = u"\\\\.\\DISPLAY2";
+    static_assert(sizeof primary == sizeof external);
+    std::array<char16_t, 32> name{};
+    const auto* text = source ? external : primary;
+    for (unsigned i = 0; i < sizeof primary / sizeof(char16_t); ++i) name[i] = text[i];
+    return name;
+}
+
 // A source and target describe the same independently presented output.
 // This is a geometry/serialization model, not an output registration API.
 // Never publish a second path until its real scanout, monitor and input

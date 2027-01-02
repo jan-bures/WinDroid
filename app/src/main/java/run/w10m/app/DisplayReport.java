@@ -125,7 +125,7 @@ final class DisplayReport {
                             case "extnotify": if (!match.group(2).equals("0") || a < 0 || a > 32768 || b != 1440 || c != 2560 || d != 2) continue; break;
                             case "extidentity":
                                 // Fixed API kind, requested source class, chosen source class, success.
-                                if (a < 1 || a > 5 || b < 0 || b > 2 || c < 0 || c > 2 || d < 0 || d > 1 ||
+                                if (a < 1 || a > 6 || b < 0 || b > 2 || c < 0 || c > 2 || d < 0 || d > 1 ||
                                         (d == 0 ? c != 2 : c == 2) ||
                                         (a == 1 && d == 1 && b != c) ||
                                         (a >= 4 && d == 1 && b != c)) continue;
