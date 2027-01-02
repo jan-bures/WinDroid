@@ -14,6 +14,12 @@ constexpr std::uint32_t declared_present_source(std::uint32_t flags, std::uint32
     return flags & 1 ? id : kNoPresentSource;
 }
 
+// The shared monitor record is eligible for native monitor selection only when active.
+// This is not the public MONITORINFOF_PRIMARY flag; primary identity is separate.
+constexpr std::uint32_t shared_monitor_flags(std::uint32_t flags, bool active) {
+    return active ? flags | 1u : flags & ~1u;
+}
+
 // The ordinary Win32 monitor-name contract uses a 32-WCHAR GDI name.
 // Resolve from the already-validated monitor source, not a global primary name.
 constexpr std::optional<std::array<char16_t, 32>> monitor_gdi_name(int source) {

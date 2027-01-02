@@ -148,7 +148,7 @@ u64 the_monitor() {
     if (!s.monitor) {
         u64 m = shm_alloc(0x200);
         s.monitor = handle_alloc(TYPE_MONITOR, m, 0);
-        *gp<u32>(m + 0x18) = 1;
+        *gp<u32>(m + 0x18) = shared_monitor_flags(0, true);
         for (u64 at : {m + 0x1c, m + 0x2c, s.disp_info + 0x18})
             *gp<Rect>(at) = Rect{0, 0, screen_w(), screen_h()};
         *gp<u16>(m + 0x3c) = *gp<u16>(m + 0x3e) = 96;
@@ -173,6 +173,8 @@ u64 the_monitor() {
             current = ext;
             *gp<Rect>(s.external_record + 0x2c) = ext;
         }
+        auto& external_flags = *gp<u32>(s.external_record + 0x18);
+        external_flags = shared_monitor_flags(external_flags, facilities.ready());
         if (facilities.ready()) {
             *gp<u64>(primary + 0x10) = s.external_record;
             // The first monitor in the chain remains the primary.

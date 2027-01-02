@@ -20,6 +20,11 @@ static void stock(PanelMode mode) {
     for (unsigned i=0;i<sig.size();++i) assert(target[6+i] == sig[i]);
 }
 int main() {
+    static_assert(shared_monitor_flags(0, false) == 0);
+    static_assert(shared_monitor_flags(0, true) == 1);
+    static_assert(shared_monitor_flags(1, false) == 0);
+    static_assert(shared_monitor_flags(0x20, true) == 0x21);
+    static_assert(shared_monitor_flags(0x21, false) == 0x20);
     const auto phone_name = monitor_gdi_name(0);
     const auto external_name = monitor_gdi_name(1);
     assert(phone_name && external_name && sizeof(*phone_name) == 64);
