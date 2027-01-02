@@ -22,6 +22,13 @@ struct ModeNotice {
         return last;
     }
 
+    // An actual attached, fully backed second output changes the display
+    // configuration without changing the existing primary generation.
+    // The attach caller supplies its one-time success, never a repeated probe.
+    static constexpr Id dock_ticket(bool newly_attached, bool ready, bool closing, unsigned build, Id generation) {
+        return newly_attached && ready && !closing && build == 15254 ? generation : 0;
+    }
+
     // Notifications are invalidations. Re-read the current mode on receipt.
     template<class Publish>
     static bool send(Id selected, Id current, Publish publish) {

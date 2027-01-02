@@ -849,6 +849,8 @@ void take_line(const std::string& line, Client* from = nullptr) {
         if (!from || !from->known || !from->external || from->view || from->gone ||
             !armed || std::strcmp(armed, "1") || !display_probe_enabled()) return;
         unsigned reason = 0, mask = 0, count = 1, primary = 0;
+        u64 dock_notice = 0;
+        unsigned dock_w = 0, dock_h = 0;
         {
             UserGuard guard;
             auto& d = display();
@@ -864,6 +866,10 @@ void take_line(const std::string& line, Client* from = nullptr) {
             // Publish the real prepared shared monitor before notifying subscribers.
             if (!reason) {
                 current_display_topology();
+                dock_notice = ModeNotice::dock_ticket(true, other.facilities.ready() && session_has(SLOT_WNF),
+                                                     d.ending != 0, d.probe.build, other.gate.ticket());
+                dock_w = other.facilities.mode.width;
+                dock_h = other.facilities.mode.height;
                 // Monitor addition changes the virtual screen, but not the
                 // phone mode. Send the real topology invalidation to the
                 // owning top-level windows without forcing a primary resize.
@@ -889,6 +895,15 @@ void take_line(const std::string& line, Client* from = nullptr) {
             if (kExternalTouchTrialEnabled)
                 devices::notify_present_interface(devices::guid("4d1e55b2-f16f-11cf-88cb-001111000030"), kExternalTouchInterface);
             display().external.changed.notify_all();
+            // A real topology addition also invalidates the display configuration.
+            // Use the existing empty Mobile mode notice, not an invented dock
+            // event. The primary mode/generation is unchanged; do not hold UserGuard
+            // while publishing, because the session notification has its own lock.
+            const bool sent = ModeNotice::send(dock_notice, display().external.gate.ticket(), [](u64 name, const void* data, u32 size) {
+                return nt_success(publish_wnf(name, data, size));
+            });
+            PN_INFO("[panel] %lld %d 0 extnotice %u %u %u %u", display_probe_ms(), int(getpid()),
+                    dock_w, dock_h, count, unsigned(sent));
             display().ev.notify_all();
         }
 #endif

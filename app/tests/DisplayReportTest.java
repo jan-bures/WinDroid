@@ -98,6 +98,11 @@ public class DisplayReportTest {
                 host + "extidentity 1 1 0 1", host + "extidentity 2 1 2 1", host + "extidentity 3 2 0 0",
                 host + "extidentity 4 1 0 1", host + "extidentity 5 3 1 1", host + "extidentity 5 0 0 1 private"})
             if (!DisplayReport.samples(invalid + "\n").isEmpty()) throw new AssertionError(invalid);
+        String noticeReport = DisplayReport.samples(host + "extnotice 1280 720 2 1\n" + host + "extnotice 1968 2184 2 0\n");
+        if (!noticeReport.contains("extnotice 1280 720 2 1") || !noticeReport.contains("extnotice 1968 2184 2 0")) throw new AssertionError(noticeReport);
+        for (String invalid : new String[]{prefix + "extnotice 1280 720 2 1", host + "extnotice 3841 720 2 1",
+                host + "extnotice 1280 720 1 1", host + "extnotice 1280 720 2 2", host + "extnotice 1280 720 2 1 private"})
+            if (!DisplayReport.samples(invalid + "\n").isEmpty()) throw new AssertionError(invalid);
         String dcReport = DisplayReport.samples(host + "extdc 1 1 1 0\n" + prefix + "extdc 2 1 8 1440\n" + host + "extdc 3 1 0 1\n" + prefix + "extviewmetric 1 2 0 400\n" + host + "extviewmetric 1 3 1 150\n" + prefix + "extviewmetric 2 3 2 0\n");
         for (String valid : new String[]{"extdc 1 1 1 0", "extdc 2 1 8 1440", "extdc 3 1 0 1", "extviewmetric 1 2 0 400", "extviewmetric 1 3 1 150", "extviewmetric 2 3 2 0"})
             if (!dcReport.contains(valid)) throw new AssertionError(dcReport);

@@ -269,6 +269,12 @@ int main() {
     auto copy = [](bool full) { return full; };
     assert(gate.present(1, 1, 1080, 2520, 1080, 2520, true, copy));
     ModeNotice notice;
+    static_assert(ModeNotice::dock_ticket(true, true, false, 15254, 1) == 1);
+    static_assert(!ModeNotice::dock_ticket(false, true, false, 15254, 1));
+    static_assert(!ModeNotice::dock_ticket(true, false, false, 15254, 1));
+    static_assert(!ModeNotice::dock_ticket(true, true, true, 15254, 1));
+    static_assert(!ModeNotice::dock_ticket(true, true, false, 19041, 1));
+    static_assert(!ModeNotice::dock_ticket(true, true, false, 15254, 0));
     notice.establish(15254, false, 1);
     notice.establish(19041, true, 1);
     assert(!notice.take(2, true, false));
