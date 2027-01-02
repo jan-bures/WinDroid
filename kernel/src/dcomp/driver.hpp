@@ -26,6 +26,7 @@ void describe_fault(ucontext_t* uc);  // for the log, if it was in the driver
 void set_window_manager(bool on);
 bool window_manager();  // whether this process is it
 std::array<std::uint64_t, 8> display_work_snapshot();  // zero before initialization
+std::array<std::uint64_t, 8> projection_work_snapshot();
 bool another_composes();  // whether there is one and this process is not it; a program that has not used the driver may ask, too
 
 // Visuals that the system makes for the windows of apps (win32k/navigation.cpp), by address. create gives one with a

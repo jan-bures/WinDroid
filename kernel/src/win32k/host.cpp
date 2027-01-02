@@ -995,6 +995,13 @@ void take_line(const std::string& line, Client* from = nullptr) {
                     ext.facilities.installed, ext.flips.load(),
                     static_cast<unsigned long long>(ext.gate.ticket()), static_cast<unsigned long long>(ext.gate.confirmed),
                     ext.facilities.topology({u32(w), u32(h)}).count);
+            const auto app = dcomp::projection_work_snapshot();
+            PN_INFO("[panel] %lld %d 0 appwork %u %llu %llu %llu %llu", t, int(getpid()), sample.checkpoints,
+                    static_cast<unsigned long long>(app[0]), static_cast<unsigned long long>(app[1]),
+                    static_cast<unsigned long long>(app[2]), static_cast<unsigned long long>(app[3]));
+            PN_INFO("[panel] %lld %d 0 appframe %u %llu %llu %llu %llu", t, int(getpid()), sample.checkpoints,
+                    static_cast<unsigned long long>(app[4]), static_cast<unsigned long long>(app[5]),
+                    static_cast<unsigned long long>(app[6]), static_cast<unsigned long long>(app[7]));
         }
         PN_INFO("[panel] %lld %d 0 copies %u %d %llu %u %u", t, int(getpid()), sample.checkpoints, sample.pid,
                 static_cast<unsigned long long>(sample.generation), sample.whole, sample.partial);

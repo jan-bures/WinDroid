@@ -35,6 +35,20 @@ inline unsigned display_role(std::u16string_view path) {
     return matches(u"dwm.exe") ? 1u : matches(u"sihost.exe") ? 2u : (matches(u"start.exe") || matches(u"starthost.exe")) ? 3u :
            matches(u"systemsettings.phone.exe") ? 4u : matches(u"systemsettingsbroker.exe") ? 5u : 0u;
 }
+// Only the app-owned Calculator+ in its own package, never arbitrary apps
+// with the same executable basename. The path is not emitted in reports.
+constexpr bool projection_probe_app(std::u16string_view path) {
+    constexpr std::u16string_view suffix = u"\\w10m.calculator\\calculator.exe";
+    if (path.size() < suffix.size()) return false;
+    path.remove_prefix(path.size() - suffix.size());
+    for (size_t i = 0; i < path.size(); ++i) {
+        auto ch = path[i];
+        if (ch >= u'A' && ch <= u'Z') ch += 32;
+        if (ch == u'/') ch = u'\\';
+        if (ch != suffix[i]) return false;
+    }
+    return true;
+}
 // Fixed public display/graphics API categories. No arbitrary service names,
 // arguments, handles or addresses enter the display report.
 inline constexpr std::array<std::string_view, 29> compositor_display_calls = {

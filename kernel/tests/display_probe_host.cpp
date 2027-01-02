@@ -19,6 +19,11 @@ int main() {
     const std::uint32_t backwards[] = {pmccntr | 3, 0xD503201F, 0x58FFFFC0, 0xD503201F, pmccntr | 4};
     assert((sites(backwards, std::size(backwards)) == std::vector<std::size_t>{4}));
 
+    static_assert(pn::projection_probe_app(u"C:\\Programs\\W10M\\W10M.Calculator\\calculator.exe"));
+    static_assert(pn::projection_probe_app(u"C:/PROGRAMS/W10M/W10M.CALCULATOR/CALCULATOR.EXE"));
+    static_assert(!pn::projection_probe_app(u"calculator.exe"));
+    static_assert(!pn::projection_probe_app(u"C:\\OtherW10M.Calculator\\calculator.exe"));
+    static_assert(!pn::projection_probe_app(u"C:\\W10M.Calculator\\calculator.exe.old"));
     static_assert(pn::compositor_display_call("NtGdiDdDDIGetDisplayModeList") == 4);
     static_assert(pn::compositor_display_call("NtGdiDdDDIGetDWMVerticalBlankEvent") == 5);
     static_assert(pn::compositor_display_call("NtDCompositionCreateConnection") == 15);

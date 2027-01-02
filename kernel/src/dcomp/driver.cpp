@@ -562,9 +562,17 @@ std::array<std::uint64_t, 8> display_work_snapshot() {
     return state().display_work.snapshot();
 }
 
+std::array<std::uint64_t, 8> projection_work_snapshot() {
+    if (!display_probe_enabled() || !win32k::session_has(win32k::SLOT_COMPOSITION)) return {};
+    return state().projection_work.snapshot();
+}
+
 static void record_display_work(CompositionOp op, u64 result) {
-    if (display_probe_enabled() && display_role(process().image_path) == 1 && window_manager())
+    if (!display_probe_enabled()) return;
+    if (display_role(process().image_path) == 1 && window_manager())
         state().display_work.record(op, nt_success(static_cast<NTSTATUS>(result)));
+    else if (projection_probe_app(process().image_path))
+        state().projection_work.record(op, nt_success(static_cast<NTSTATUS>(result)));
 }
 
 static u64 surface_updates(Call& c) {

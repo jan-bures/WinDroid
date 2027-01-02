@@ -162,6 +162,14 @@ public class DisplayReportTest {
                 prefix + "extcontent 1 2 0 0", prefix + "extcontent 1 1 2 0", prefix + "extcontent 1 1 0 2",
                 prefix + "extcontent 1 1 0 0 private"})
             if (!DisplayReport.samples(invalid + "\n").isEmpty()) throw new AssertionError(invalid);
+        String nav = DisplayReport.samples(noisyMetrics + host + "extnav 4 14 1 1\n" + prefix + "extnav 3 14 3 1\n"
+                + host + "appwork 1 12 0 8 0\n" + host + "appframe 2 17 0 17 0\n" + noisyMetrics);
+        for (String valid : new String[]{"extnav 4 14 1 1", "extnav 3 14 3 1", "appwork 1 12 0 8 0", "appframe 2 17 0 17 0"})
+            if (!nav.contains(valid)) throw new AssertionError(valid);
+        for (String invalid : new String[]{host + "extnav 4 0 1 1", host + "extnav 6 14 1 1", host + "extnav 4 513 1 1",
+                prefix + "extnav 4 14 1 1", host + "extnav 3 14 3 1", host + "extnav 4 14 1 2",
+                prefix + "appwork 1 12 0 8 0", host + "appwork 0 12 0 8 0", host + "appframe 2 17 -1 17 0"})
+            if (!DisplayReport.samples(invalid + "\n").isEmpty()) throw new AssertionError(invalid);
         String work = host + "chromework 1 10 0 8 0\n" + host + "chromeframe 1 17 0 17 0\n" + prefix + "chrometex 1 1440 96 87 2\n";
         String workReport = DisplayReport.samples(work);
         if (!workReport.contains("chromework 1 10 0 8 0") || !workReport.contains("chromeframe 1 17 0 17 0")

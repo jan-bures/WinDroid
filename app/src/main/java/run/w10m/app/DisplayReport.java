@@ -79,8 +79,9 @@ final class DisplayReport {
         final ArrayDeque<String> first = new ArrayDeque<>(), last = new ArrayDeque<>();
         long dropped;
         CriticalBucket(String event) {
-            firstLimit = event.equals("extapi") ? 96 : 24;
-            lastLimit = event.equals("extapi") ? 48 : 16;
+            boolean detailed = event.equals("extapi") || event.equals("extnav");
+            firstLimit = detailed ? 96 : 24;
+            lastLimit = detailed ? 48 : 16;
         }
         void add(String line) {
             if (first.size() < firstLimit) {
@@ -107,6 +108,7 @@ final class DisplayReport {
             case "extmodeentry": case "extgfx": case "extgfxresult":
             case "extowner": case "extpresententry": case "externalpresent": case "extcontent":
             case "sourcealloc": case "sourcebind": case "sourceflip": case "extterminal":
+            case "extnav": case "appwork": case "appframe":
                 return true;
             default: return false;
         }
@@ -128,14 +130,14 @@ final class DisplayReport {
                     case "assetgate": case "selector": case "watch": case "received": case "requery": fields = 2; break;
                     case "dockmodule": case "externalinput": case "chromereg": case "chromemodule": case "devicequery": case "termination": case "shellmode": case "enumerate": case "modes": fields = 3; break;
                     case "dockspawn": case "retained": case "resumed": case "retreat": case "choices": case "attach": case "devmode": fields = 4; break;
-                    case "extdc": case "extviewmetric": case "extdpi": case "extscan": case "extidentity": case "extpnp": case "extnotify": case "extnotice": case "extapi": case "extcold": case "extterminal": case "extcontent": case "extpresententry": case "extmodeentry": case "extgfx": case "extgfxresult": case "extowner": case "extattach": case "extarrival": case "extorigin": case "extcall": case "extreject": case "extcallback": case "extpaths": case "extquery": case "extoutput": case "extenum": case "externalpresent": case "sourcealloc": case "sourcebind": case "sourceflip": case "quicksetting": case "quickstore": case "tilesetting": case "uixnative": case "uixsetting": case "shellcap": case "capcaller": case "layoutselector": case "uixcaps": case "assetstat": case "asset": case "uixasset": case "resource": case "invalidate": case "rebind": fields = 4; break;
+                    case "extdc": case "extviewmetric": case "extdpi": case "extscan": case "extidentity": case "extpnp": case "extnotify": case "extnotice": case "extapi": case "extcold": case "extterminal": case "extcontent": case "extnav": case "extpresententry": case "extmodeentry": case "extgfx": case "extgfxresult": case "extowner": case "extattach": case "extarrival": case "extorigin": case "extcall": case "extreject": case "extcallback": case "extpaths": case "extquery": case "extoutput": case "extenum": case "externalpresent": case "sourcealloc": case "sourcebind": case "sourceflip": case "quicksetting": case "quickstore": case "tilesetting": case "uixnative": case "uixsetting": case "shellcap": case "capcaller": case "layoutselector": case "uixcaps": case "assetstat": case "asset": case "uixasset": case "resource": case "invalidate": case "rebind": fields = 4; break;
                     case "tilegrid": case "assetsection": case "assetmap": case "assetopen": case "uixquery": case "kbasset": case "assetquery": case "viewport": case "candidate": case "other": case "release": case "opened": case "source":
                     case "path": case "choice": case "output": case "bindmiss": fields = 5; break;
                     case "extfault": case "modecaller": case "modeargs": case "modescan": case "livegate": case "live": case "commit": fields = 5; break;
                     case "arm": case "rangefail": case "lookup": case "store": case "unknowninfo": case "config": fields = 2; break;
                     case "range": case "panel": case "dpi": case "bound": case "enum": fields = 4; break;
                     case "externalstate": case "damage": case "request": case "mark": case "copies": case "client": case "allocation": case "full": case "partial":
-                    case "chromework": case "chromeframe": case "chrometex": fields = 5; break;
+                    case "chromework": case "chromeframe": case "chrometex": case "appwork": case "appframe": fields = 5; break;
                     default: continue;
                 }
                 String[] numbers = match.group(4).trim().split(" ");
@@ -222,6 +224,10 @@ final class DisplayReport {
                                     if (b < 1 || b > 2 || c < 0 || c > 1 || (d != 1 && d != 4) || (a >= 7 && d != 4)) continue;
                                 } else continue;
                                 break;
+                            case "extnav":
+                                if (a < 1 || a > 5 || b < 0 || b > 512 || c < 0 || c > 3 || d < 0 || d > 1 || (b == 0 && d != 0) ||
+                                        (c == 1 && !match.group(2).equals("0")) || (c == 2 && !match.group(2).equals("2")) || (c == 3 && !match.group(2).equals("1"))) continue;
+                                break;
                             case "extcontent": if (!match.group(2).equals("1") || a < 1 || a > 0xffffffffL || b < 0 || b > 1 || c < 0 || c > 1 || d < 0 || d > 1) continue; break;
                             case "extterminal": if (a < 0 || a > 2 || b < 0 || b > 64 || c < 0 || c > 64 || d < 0 || d > 2) continue; break;
                             case "extpresententry": if (!match.group(2).equals("1") || a < 1 || a > 5 || b < 0 || b > 0xffffffffL || c < 0 || c > 0xffffffffL || d < 0 || d > 1) continue; break;
@@ -266,7 +272,8 @@ final class DisplayReport {
                                 mask < 0 || covered < 0 || mask > 0xffffffffL || covered > 0xffffffffL || (mask & covered) != mask) continue;
                     } catch (NumberFormatException invalid) { continue; }
                 }
-                if (match.group(3).equals("chromework") || match.group(3).equals("chromeframe") || match.group(3).equals("chrometex")) {
+                if (match.group(3).equals("chromework") || match.group(3).equals("chromeframe") || match.group(3).equals("chrometex")
+                        || match.group(3).equals("appwork") || match.group(3).equals("appframe")) {
                     try {
                         long checkpoint = Long.parseLong(numbers[0]);
                         boolean texture = match.group(3).equals("chrometex");
