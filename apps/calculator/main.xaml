@@ -23,6 +23,8 @@
       <MenuFlyoutItem x:Name='projection_result' Text='Projection not checked' IsEnabled='False'/>
       <MenuFlyoutItem x:Name='project_view_check' Text='Project test view'/>
       <MenuFlyoutItem x:Name='project_view_result' Text='Test view not run' IsEnabled='False'/>
+      <MenuFlyoutItem x:Name='project_anchor_geometry' Text='Anchor: not measured' IsEnabled='False'/>
+      <MenuFlyoutItem x:Name='project_view_geometry' Text='View: not measured' IsEnabled='False'/>
       <MenuFlyoutItem x:Name='dock_check' Text='Check Continuum handler'/>
       <MenuFlyoutItem x:Name='dock_result' Text='Continuum handler not checked' IsEnabled='False'/>
       <MenuFlyoutItem x:Name='dock_exact_result' Text='Exact package not checked' IsEnabled='False'/>

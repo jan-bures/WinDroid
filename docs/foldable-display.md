@@ -2569,3 +2569,27 @@ The next trace reserves independent bounded source-1 samples. Event extscan incl
 The signed independent scanout trace succeeded in place and preserved the Lab 84 behavior. The original wizard advanced to its welcome-screen question, the real external-display banner remained on the responsive phone Start screen, and the shell created and assigned monitor 3 to terminal 1. Both the shell and the original host queried source and target metadata for indices 0 and 1, including the corrected names, preferred mode and target base technology. Two scoped reports (502 and 579 lines, before and after normal phone Start interaction) contained zero extscan and zero externalpresent events. The independent quotas prevent normal primary frames from preempting these targeted categories; this is evidence that the measured paths did not observe a source-1 or matching-sized allocation, relevant bind/present or completed external copy. It does not assert that every possible graphics path in Windows was traced. The reference external view switch was absent. The guest was shut down normally. Repeating the same wizard-only attachment would add little evidence.
 
 The authored Calculator+ adds a separate opt-in test using the documented CoreApplication secondary-view and ProjectionManager APIs. The original registered package identity, version 1.0.18, manifest, resources and capabilities remain unchanged in this private in-place test. It creates a new app-owned view, schedules the fixed test card and activation on that view's own dispatcher, obtains its ApplicationView ID, and requests projection from the active anchor view using StartProjectingAsync. It records only the operation's status in its own local state; StopProjectingAsync and a 90-second bounded timer allow cleanup, and the secondary window is closed through its own dispatcher. No fake welcome screen, guest policy changes or terminal assignment are involved. A successful app projection or an actual test-card frame is not proof of the original Continuum desktop; the purpose is to test the external framebuffer separately from the shell wizard. The authored ARM64 app build passed against the existing authorized metadata and the new overlay executable hash is recorded; actual on-device projection remains to be tested.
+
+
+### Lab 86: projection API success without secondary rendering
+
+The persistently signed Lab 86 installed in place on the existing isolated guest. The
+original wired Continuum wizard advanced to the welcome-screen question, terminal 1
+was independently assigned, and the native phone banner appeared. Calculator+
+reported projection available and the new normal app-view request displayed
+"Projection API succeeded (test view)." The phone still showed Calculator and
+no test card or external-view selector appeared. Both bounded reports (657 and 655
+lines) had zero extscan and zero externalpresent events. The documented API can
+report success when it falls back to the primary display, so success alone does
+not establish an externally rendered view. Stop was requested once but the on-screen
+status did not update before normal Windows shutdown. The isolated emulator was
+powered off and the original guest remains untouched.
+
+The next diagnostic observes raw screen dimensions and ApplicationView.VisibleBounds
+for the anchor and app-owned secondary view using standard WinRT APIs on their
+respective dispatchers. It records only bounded dimensions or unavailable status in
+the app's own UI and store, immediately after successful projection and again after
+a short delay when the ordinary timer/dispatcher is responsive. This helps distinguish
+a primary fallback from a secondary view that lacks scanout. It changes no registration,
+capability, monitor assignment or security policy. The manifest and resources are
+byte-identical to the registered overlay.
