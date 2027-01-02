@@ -115,6 +115,131 @@ struct Calculator : App {
         projection_sample();
     }
 
+    // Ordinary, opt-in ProjectionManager test of this app's own second view.
+    // This is a fixed test card, never a fake Continuum desktop or welcome screen.
+    Ref<ICoreDispatcher> projected_dispatcher;
+    Ref<IDispatcherTimer> projected_timer;
+    i32 projected_id = -1, anchor_id = -1;
+    i64 projected_deadline = 0;
+    bool projected_busy = false;
+    void projected_status(const Text& status) {
+        store.put(u"projected_view_probe", status);
+        store.save();
+        chrome_row(u"project_view_result", status);
+    }
+    void close_projected_view() {
+        if (projected_timer) set(projected_timer, &IDispatcherTimer::Stop);
+        projected_deadline = 0;
+        if (projected_dispatcher) {
+            Ref<IAsyncAction> close;
+            projected_dispatcher->RunAsync(CoreDispatcherPriority::Normal, fn([] {
+                auto w = ask(statics<IWindowStatics>(u"Windows.UI.Xaml.Window"), &IWindowStatics::get_Current);
+                if (w) set(w, &IWindow::Close);
+            }), close.out());
+        }
+        projected_dispatcher = {};
+        projected_id = anchor_id = -1;
+        chrome_row(u"project_view_check", u"Project test view");
+    }
+    Job<> toggle_projected_view() {
+        using namespace Windows::ApplicationModel::Core;
+        if (projected_busy) co_return;
+        projected_busy = true;
+        auto pm = statics<IProjectionManagerStatics>(u"Windows.UI.ViewManagement.ProjectionManager");
+        if (projected_id >= 0) {
+            projected_status(u"Stopping test view");
+            Ref<IAsyncAction> stop;
+            HRESULT hr = pm ? pm->StopProjectingAsync(projected_id, anchor_id, stop.out()) : E_NOINTERFACE;
+            if (hr >= 0 && stop) { auto stopped = co_await stop; hr = stopped.hr; }
+            else if (hr >= 0) hr = E_FAIL;
+            close_projected_view();
+            projected_status(hr < 0 ? Text(u"Stop: ") + hex((u32)hr) : Text(u"Test view stopped"));
+            projected_busy = false;
+            co_return;
+        }
+        bool available = false;
+        HRESULT hr = pm ? pm->get_ProjectionDisplayAvailable(&available) : E_NOINTERFACE;
+        if (hr < 0 || !available) {
+            projected_status(hr < 0 ? Text(u"Availability: ") + hex((u32)hr) : Text(u"No projection display"));
+            projected_busy = false;
+            co_return;
+        }
+        auto av = statics<IApplicationViewStatics2>(u"Windows.UI.ViewManagement.ApplicationView");
+        auto main = ask(av, &IApplicationViewStatics2::GetForCurrentView);
+        hr = main ? main->get_Id(&anchor_id) : E_NOINTERFACE;
+        if (hr < 0 || anchor_id < 0) {
+            projected_status(Text(u"Anchor: ") + hex((u32)(hr < 0 ? hr : E_FAIL)));
+            close_projected_view();
+            projected_busy = false;
+            co_return;
+        }
+        projected_status(u"Creating test view");
+        auto core = statics<ICoreImmersiveApplication2>(u"Windows.ApplicationModel.Core.CoreApplication");
+        Ref<ICoreApplicationView> view;
+        hr = core ? core->CreateNewViewFromMainView(view.out()) : E_NOINTERFACE;
+        if (hr < 0 || !view) {
+            projected_status(Text(u"Create view: ") + hex((u32)(hr < 0 ? hr : E_FAIL)));
+            close_projected_view();
+            projected_busy = false;
+            co_return;
+        }
+        auto v2 = as<ICoreApplicationView2>(view);
+        projected_dispatcher = ask(v2, &ICoreApplicationView2::get_Dispatcher);
+        if (!projected_dispatcher) {
+            projected_status(u"No secondary dispatcher");
+            close_projected_view();
+            projected_busy = false;
+            co_return;
+        }
+        // The second UI is created and accessed only on its own dispatcher.
+        // The synchronous callback writes only its HRESULT and view ID into
+        // this still-live coroutine frame. Await RunAsync before reading them.
+        i32 secondary = -1;
+        HRESULT init = E_FAIL;
+        Ref<IAsyncAction> prepare;
+        hr = projected_dispatcher->RunAsync(CoreDispatcherPriority::Normal, fn([&secondary, &init] {
+            auto w = ask(statics<IWindowStatics>(u"Windows.UI.Xaml.Window"), &IWindowStatics::get_Current);
+            auto root = xaml<IUIElement>(u"<Grid Background='#1B4265'><TextBlock Foreground='White' FontSize='32' Text='WINDROID - PROJECTION TEST' HorizontalAlignment='Center' VerticalAlignment='Center'/></Grid>");
+            HRESULT result = w && root ? w->put_Content(root.p) : E_NOINTERFACE;
+            if (result >= 0) result = w->Activate();
+            auto local = ask(statics<IApplicationViewStatics2>(u"Windows.UI.ViewManagement.ApplicationView"), &IApplicationViewStatics2::GetForCurrentView);
+            i32 id = -1;
+            if (result >= 0) result = local ? local->get_Id(&id) : E_NOINTERFACE;
+            __atomic_store_n(&secondary, id, __ATOMIC_RELEASE);
+            __atomic_store_n(&init, result, __ATOMIC_RELEASE);
+        }), prepare.out());
+        if (hr >= 0 && prepare) { auto prepared = co_await prepare; hr = prepared.hr; }
+        if (hr >= 0) hr = __atomic_load_n(&init, __ATOMIC_ACQUIRE);
+        i32 id = __atomic_load_n(&secondary, __ATOMIC_ACQUIRE);
+        if (hr < 0 || id < 0 || id == anchor_id) {
+            projected_status(Text(u"Prepare view: ") + hex((u32)(hr < 0 ? hr : E_FAIL)));
+            close_projected_view();
+            projected_busy = false;
+            co_return;
+        }
+        projected_status(u"Requesting projection");
+        Ref<IAsyncAction> start;
+        hr = pm->StartProjectingAsync(id, anchor_id, start.out());
+        if (hr >= 0 && start) { auto started = co_await start; hr = started.hr; }
+        else if (hr >= 0) hr = E_FAIL;
+        if (hr < 0) {
+            projected_status(Text(u"Projection: ") + hex((u32)hr));
+            close_projected_view();
+            projected_busy = false;
+            co_return;
+        }
+        projected_id = id;
+        projected_status(u"Projection API succeeded (test view)");
+        chrome_row(u"project_view_check", u"Stop test view");
+        projected_deadline = now() + 90;
+        if (!projected_timer) projected_timer = every(1000, [this] {
+            if (projected_deadline && now() >= projected_deadline && !projected_busy)
+                toggle_projected_view().leave();
+        });
+        else set(projected_timer, &IDispatcherTimer::Start);
+        projected_busy = false;
+    }
+
     // Read-only Launcher queries of the fixed original Continuum scheme and package,
     // plus Settings as a positive control. Never activate or change registration.
     bool dock_query_busy = false;
@@ -279,6 +404,8 @@ struct Calculator : App {
         on(p.find<IMenuFlyoutItem>(u"show_overlays"), &IMenuFlyoutItem::add_Click, [this] { show_system_overlays(); });
         chrome_row(u"projection_result", store.get(u"projection_probe", Text(u"Projection not checked")));
         on(p.find<IMenuFlyoutItem>(u"projection_check"), &IMenuFlyoutItem::add_Click, [this] { toggle_projection_probe(); });
+        chrome_row(u"project_view_result", store.get(u"projected_view_probe", Text(u"Test view not run")));
+        on(p.find<IMenuFlyoutItem>(u"project_view_check"), &IMenuFlyoutItem::add_Click, [this] { toggle_projected_view().leave(); });
         chrome_row(u"dock_result", store.get(u"dock_query", Text(u"Continuum handler not checked")));
         chrome_row(u"dock_exact_result", store.get(u"dock_exact", Text(u"Exact package not checked")));
         chrome_row(u"dock_control_result", store.get(u"dock_control", Text(u"Settings control not checked")));

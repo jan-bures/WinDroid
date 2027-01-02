@@ -67,7 +67,7 @@ reason = "our own apps: docs/research/11-apps.md"
 [[ours]]
 path = 'Programs\W10M\W10M.Calculator\calculator.exe'
 source = 'work/build/w10m-apps/W10M.Calculator/calculator.exe'
-sha256 = 'a979f1ba3631991c4d20b888d9911c3112a80ce4dc2f52f8bde0523d58911536'
+sha256 = 'd80390b3b5497fb8dc5f07d067a1dcc8539a55c8badb23391283b85af0ad371a'
 made_by = 'apps/build.py calculator'
 reason = "our own apps: docs/research/11-apps.md"
 
