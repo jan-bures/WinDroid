@@ -98,6 +98,12 @@ public class DisplayReportTest {
                 host + "extidentity 1 1 0 1", host + "extidentity 2 1 2 1", host + "extidentity 3 2 0 0",
                 host + "extidentity 4 1 0 1", host + "extidentity 5 3 1 1", host + "extidentity 5 0 0 1 private"})
             if (!DisplayReport.samples(invalid + "\n").isEmpty()) throw new AssertionError(invalid);
+        String apiReport = DisplayReport.samples(prefix + "extapi 4 0 0 0\n" + prefix + "extapi 5 1 1 0\n" + prefix + "extapi 12 2 3 3221225474\n");
+        for (String valid : new String[]{"extapi 4 0 0 0", "extapi 5 1 1 0", "extapi 12 2 3 3221225474"})
+            if (!apiReport.contains(valid)) throw new AssertionError(apiReport);
+        for (String invalid : new String[]{host + "extapi 4 0 0 0", prefix + "extapi 30 2 3 0", prefix + "extapi 4 1 3 0",
+                prefix + "extapi 12 1 1 0", prefix + "extapi 4 1 4 0", prefix + "extapi 4 1 1 4294967296", prefix + "extapi 4 1 1 0 private"})
+            if (!DisplayReport.samples(invalid + "\n").isEmpty()) throw new AssertionError(invalid);
         String noticeReport = DisplayReport.samples(host + "extnotice 1280 720 2 1\n" + host + "extnotice 1968 2184 2 0\n");
         if (!noticeReport.contains("extnotice 1280 720 2 1") || !noticeReport.contains("extnotice 1968 2184 2 0")) throw new AssertionError(noticeReport);
         for (String invalid : new String[]{prefix + "extnotice 1280 720 2 1", host + "extnotice 3841 720 2 1",

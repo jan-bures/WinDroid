@@ -35,6 +35,30 @@ inline unsigned display_role(std::u16string_view path) {
     return matches(u"dwm.exe") ? 1u : matches(u"sihost.exe") ? 2u : (matches(u"start.exe") || matches(u"starthost.exe")) ? 3u :
            matches(u"systemsettings.phone.exe") ? 4u : matches(u"systemsettingsbroker.exe") ? 5u : 0u;
 }
+// Fixed public display/graphics API categories. No arbitrary service names,
+// arguments, handles or addresses enter the display report.
+inline constexpr std::array<std::string_view, 29> compositor_display_calls = {
+    "NtUserSetDisplayConfig", "NtUserFunctionalizeDisplayConfig", "NtUserChangeDisplaySettings",
+    "NtGdiDdDDIGetDisplayModeList", "NtGdiDdDDIGetDWMVerticalBlankEvent", "NtGdiDdDDIWaitForVerticalBlankEvent",
+    "NtGdiDdDDISetSyncRefreshCountWaitTarget", "NtGdiDdDDICheckVidPnExclusiveOwnership", "NtGdiDdDDICheckMonitorPowerState",
+    "NtGdiDdDDIGetScanLine", "NtGdiDdDDIGetDeviceState", "NtGdiDdDDIOpenAdapterFromDeviceName",
+    "NtGdiDdDDIGetSharedPrimaryHandle", "NtGdiDdDDIGetDisplayModeList2", "NtDCompositionCreateConnection",
+    "NtDCompositionCreateDwmChannel", "NtDCompositionCreateChannel", "NtDCompositionGetConnectionBatch",
+    "NtDCompositionSubmitDWMBatch", "NtDCompositionCreateAndBindSharedSection", "NtGdiDdDDISetVidPnSourceOwner",
+    "NtGdiDdDDISetVidPnSourceOwner1", "NtGdiDdDDISetDisplayMode", "NtGdiDdDDICreateDevice",
+    "NtGdiDdDDICreateContext", "NtGdiDdDDIOpenAdapterFromHdc", "NtUserGetDisplayConfigBufferSizes",
+    "NtUserQueryDisplayConfig", "NtGdiDdDDIQueryAdapterInfo"
+};
+constexpr unsigned compositor_display_call(std::string_view name) {
+    for (unsigned i = 0; i < compositor_display_calls.size(); ++i)
+        if (name == compositor_display_calls[i]) return i + 1;
+    return 0;
+}
+// Only the already implemented, explicitly documented source fields.
+constexpr unsigned compositor_display_source_offset(unsigned id) {
+    return id == 4 || id == 8 || id == 9 ? 4u : id >= 5 && id <= 7 ? 8u : 0u;
+}
+
 // Bounded per-process thread ordinals for correlating own display query paths.
 // These are diagnostic categories, not guest handles or thread identifiers.
 inline unsigned display_view_thread_slot() {

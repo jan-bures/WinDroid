@@ -19,6 +19,14 @@ int main() {
     const std::uint32_t backwards[] = {pmccntr | 3, 0xD503201F, 0x58FFFFC0, 0xD503201F, pmccntr | 4};
     assert((sites(backwards, std::size(backwards)) == std::vector<std::size_t>{4}));
 
+    static_assert(pn::compositor_display_call("NtGdiDdDDIGetDisplayModeList") == 4);
+    static_assert(pn::compositor_display_call("NtGdiDdDDIGetDWMVerticalBlankEvent") == 5);
+    static_assert(pn::compositor_display_call("NtDCompositionCreateConnection") == 15);
+    static_assert(pn::compositor_display_call("NtGdiDdDDIQueryAdapterInfo") == 29);
+    static_assert(!pn::compositor_display_call("NtGdiDdDDIGetDisplayModeList private"));
+    static_assert(!pn::compositor_display_call("NtOpenProcess"));
+    static_assert(pn::compositor_display_source_offset(4) == 4 && pn::compositor_display_source_offset(5) == 8);
+    static_assert(pn::compositor_display_source_offset(8) == 4 && !pn::compositor_display_source_offset(15));
     using pn::uix_boot::bootstrap_cap;
     constexpr auto uix = " win32u.dll+44 GDI32.dll+12 UIXMobile.dll+abcd MobileUI.dll+23";
     const auto direct = pn::uix_boot::cap_callers(uix);

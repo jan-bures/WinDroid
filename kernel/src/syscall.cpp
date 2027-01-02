@@ -8,6 +8,7 @@
 
 #include "win32k/session.hpp"
 #include "win32k/win32k.hpp"
+#include "win32k/window.hpp"
 #include "vm.hpp"
 #include "wow/wow.hpp"
 
@@ -111,6 +112,24 @@ void dispatch_syscall(u32 ssn, Call& c) {
         if (c.th && !c.th->win32) win32k::thread_attach(c);
         win32k::user_lock();
     }
+    unsigned graphics_call = 0, graphics_phase = 0, graphics_source = 2;
+    static const char* continuum = std::getenv("POCKETNT_CONTINUUM_FRAME");
+    if (display_probe_enabled() && continuum && !std::strcmp(continuum, "1") && s.name &&
+        (graphics_call = compositor_display_call(s.name)) && display_role(process().image_path) == 1) {
+        // Observe the actual prepared/attached state, not the caller's claim.
+        win32k::UserGuard guard;
+        if (!win32k::session_has(win32k::SLOT_DISPLAY) || !win32k::display().external.facilities.prepared()) graphics_call = 0;
+        else graphics_phase = unsigned(win32k::display().external.facilities.ready()) + (s.fn ? 0u : 2u);
+        // Read only the class of an input source in known implemented packets.
+        // Never inspect the arguments to an unsupported operation.
+        const auto offset = s.fn ? compositor_display_source_offset(graphics_call) : 0u;
+        const auto p = offset ? c.arg(0) : 0;
+        if (graphics_call && offset && p && p <= AddressSpace::get().limit() - offset - 4 &&
+            AddressSpace::get().readable(p + offset, 4)) {
+            const auto source = *gp<u32>(p + offset);
+            graphics_source = source <= 1 ? source : 2;
+        }
+    } else graphics_call = 0;
     if (s.fn) {
         if (g_verbose >= 2) {
             logf("[%llu] %s(%llx, %llx, %llx, %llx, %llx, %llx)", static_cast<unsigned long long>(c.th ? c.th->tid : 0),
@@ -166,6 +185,16 @@ void dispatch_syscall(u32 ssn, Call& c) {
         if (!status && c.th && c.th->teb) *gp<u32>(c.th->teb + 0x68) = 120;  // LastErrorValue: ERROR_CALL_NOT_IMPLEMENTED
     }
     if (user) win32k::user_unlock();
+    if (graphics_call) {
+        // Distinct budgets for pre/post attachment, source class, and API;
+        // frequent primary calls cannot consume the external source's samples.
+        static std::atomic<unsigned> samples[compositor_display_calls.size() + 1][4][3]{};
+        auto& remaining = samples[graphics_call][graphics_phase][graphics_source];
+        unsigned n = remaining.load(std::memory_order_relaxed);
+        while (n < 2 && !remaining.compare_exchange_weak(n, n + 1, std::memory_order_relaxed)) {}
+        if (n < 2) logf("[panel] %lld %d 1 extapi %u %u %u %u", display_probe_ms(), int(getpid()),
+                        graphics_call, graphics_source, graphics_phase, static_cast<unsigned>(r));
+    }
     c.result = r;
 }
 
