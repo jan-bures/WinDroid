@@ -25,6 +25,10 @@ int main() {
     static_assert(shared_monitor_flags(1, false) == 0);
     static_assert(shared_monitor_flags(0x20, true) == 0x21);
     static_assert(shared_monitor_flags(0x21, false) == 0x20);
+    static_assert(shared_work_rect_offset(false) == 0x2c);
+    static_assert(shared_work_rect_offset(true) == 0x4c);
+    static_assert(shared_work_rect_offset(true) >= 0x1c + 16);
+    static_assert(shared_work_rect_offset(true) + 16 <= 0x200);
     const auto phone_name = monitor_gdi_name(0);
     const auto external_name = monitor_gdi_name(1);
     assert(phone_name && external_name && sizeof(*phone_name) == 64);

@@ -20,6 +20,13 @@ constexpr std::uint32_t shared_monitor_flags(std::uint32_t flags, bool active) {
     return active ? flags | 1u : flags & ~1u;
 }
 
+// The Mobile 15254 per-monitor-aware GetMonitorInfoW reads its raw work
+// rectangle at 0x4c, separately from the raw bounds at 0x1c. Keep the
+// established single-output layout until the isolated dock trial is prepared.
+constexpr std::uint32_t shared_work_rect_offset(bool mobile_dock_prepared) {
+    return mobile_dock_prepared ? 0x4cu : 0x2cu;
+}
+
 // The ordinary Win32 monitor-name contract uses a 32-WCHAR GDI name.
 // Resolve from the already-validated monitor source, not a global primary name.
 constexpr std::optional<std::array<char16_t, 32>> monitor_gdi_name(int source) {

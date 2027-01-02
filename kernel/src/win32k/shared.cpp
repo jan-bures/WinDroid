@@ -140,8 +140,10 @@ std::vector<u64> handle_objects(u8 type) {
     return out;
 }
 
-// DISPLAYINFO {u32 count; u64 primary@8, first@0x10; RECT screen@0x18}, and its one MONITOR
-// {u64 h; u64 next@0x10; u32 flags@0x18; RECT monitor@0x1c, work@0x2c; u16 dpi@0x3c, @0x3e}.
+// DISPLAYINFO {u32 count; u64 primary@8, first@0x10; RECT screen@0x18}.
+// The legacy single-output record keeps work@0x2c. In the 15254 dock trial,
+// the native per-monitor-aware work rectangle is instead at 0x4c.
+// The alternate DPI-coordinate rectangles are a separate contract.
 u64 the_monitor() {
     UserGuard g;
     Shared& s = shared();
@@ -161,6 +163,11 @@ u64 the_monitor() {
         // any WOW client maps the shared user area. Publish only when ready.
         s.external_record = shm_alloc(0x200);
         s.external_monitor = handle_alloc(TYPE_MONITOR, s.external_record, 0);
+        // Migrate the primary work rectangle before publishing a second
+        // monitor. The raw monitor bounds must remain a full rectangle.
+        const u64 primary = *gp<u64>(s.disp_info + 8);
+        *gp<Rect>(primary + shared_work_rect_offset(true)) = *gp<Rect>(primary + shared_work_rect_offset(false));
+        *gp<Rect>(primary + 0x2c) = *gp<Rect>(primary + 0x1c);
         *gp<u16>(s.external_record + 0x3c) = *gp<u16>(s.external_record + 0x3e) = 144;
         facilities.mark(ExternalFacilities::Monitor);
     }
@@ -172,6 +179,7 @@ u64 the_monitor() {
         if (current.left != ext.left || current.top != ext.top || current.right != ext.right || current.bottom != ext.bottom) {
             current = ext;
             *gp<Rect>(s.external_record + 0x2c) = ext;
+            *gp<Rect>(s.external_record + shared_work_rect_offset(true)) = ext;
         }
         auto& external_flags = *gp<u32>(s.external_record + 0x18);
         external_flags = shared_monitor_flags(external_flags, facilities.ready());
@@ -218,6 +226,7 @@ void screen_in_monitor() {
     Shared& s = shared();
     const u64 m = *gp<u64>(s.disp_info + 8);
     *gp<Rect>(m + 0x1c) = Rect{0, 0, screen_w(), screen_h()};
+    if (display().external.facilities.prepared()) *gp<Rect>(m + 0x2c) = *gp<Rect>(m + 0x1c);
     if (!display().external.facilities.ready()) *gp<Rect>(s.disp_info + 0x18) = Rect{0, 0, screen_w(), screen_h()};
 }
 
@@ -226,7 +235,7 @@ Rect& work_area(unsigned source) {
     auto& s = shared();
     const u64 record = source == 1 && display().external.facilities.ready()
         ? s.external_record : *gp<u64>(s.disp_info + 8);
-    return *gp<Rect>(record + 0x2c);
+    return *gp<Rect>(record + shared_work_rect_offset(display().external.facilities.prepared()));
 }
 
 // NtUserGetHDevName(hmonitor, WCHAR[32])
