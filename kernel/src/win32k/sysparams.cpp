@@ -204,7 +204,7 @@ NTSYS(NtUserSystemParametersInfo) {
         const Rect all{bounds[0], bounds[1], bounds[2], bounds[3]};
         const auto r = intersect(requested, all);
         if (r.empty()) return 0;
-        work_area(source) = r;
+        set_work_area(source, r);
         if (c.arg32(3) & 2)  // SPIF_SENDCHANGE
             for (Window* w = desktop()->first_child(); w; w = w->next())
                 if (!w->server_proc) post_message(w, 0x1A /*WM_SETTINGCHANGE*/, action, 0);

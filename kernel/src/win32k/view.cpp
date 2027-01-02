@@ -72,7 +72,7 @@ void resize_screen(i32 w, i32 h) {
     Rect& work = work_area();
     const Rect took{work.left, work.top, old.right - work.right, old.bottom - work.bottom};
     screen_in_monitor();
-    work_area() = Rect{took.left, took.top, w - took.right, h - took.bottom};
+    set_work_area(0, Rect{took.left, took.top, w - took.right, h - took.bottom});
     fill_screen_metrics(server_info());
     desktop()->rect() = desktop()->client() = virtual_screen();
     set_cursor_pos(input_state().x, input_state().y);

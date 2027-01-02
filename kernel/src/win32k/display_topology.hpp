@@ -27,6 +27,15 @@ constexpr std::uint32_t shared_work_rect_offset(bool mobile_dock_prepared) {
     return mobile_dock_prepared ? 0x4cu : 0x2cu;
 }
 
+// Native 15254 reads three coordinate-awareness rectangles from both MONITOR
+// and DISPLAYINFO. PocketNT intentionally keeps all Win32 coordinates in the
+// same pixel space; UIX and projection apply their own DPI scale. Therefore
+// mirror the actual rectangles, rather than leaving an alternative empty or
+// storing the obsolete DPI pair at the system-aware monitor rectangle.
+inline constexpr std::array<std::uint32_t, 3> kSharedMonitorBounds{0x1c, 0x2c, 0x3c};
+inline constexpr std::array<std::uint32_t, 3> kSharedMonitorWork{0x4c, 0x5c, 0x6c};
+inline constexpr std::array<std::uint32_t, 3> kSharedVirtualBounds{0x18, 0x28, 0x38};
+
 // The ordinary Win32 monitor-name contract uses a 32-WCHAR GDI name.
 // Resolve from the already-validated monitor source, not a global primary name.
 constexpr std::optional<std::array<char16_t, 32>> monitor_gdi_name(int source) {

@@ -273,6 +273,7 @@ Window* window_to_paint(u32 tid);
 // Draws the non-client area: frame, caption, menu bar, scroll bars.
 void draw_frame(Window* w);
 Rect& work_area(unsigned source = 0);  // of the selected monitor: what the taskbar leaves
+void set_work_area(unsigned source, Rect rect);  // synchronize native awareness variants
 Rect button_rect(Window* w, u32 hit);           // a caption button by its hit test code; empty if there is none
 void track_button(Call& c, Window* w, u32 hit);     // follows a press on one until the mouse comes up
 void redraw_title(Window* w);

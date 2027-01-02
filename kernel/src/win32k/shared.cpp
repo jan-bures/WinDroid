@@ -140,10 +140,14 @@ std::vector<u64> handle_objects(u8 type) {
     return out;
 }
 
-// DISPLAYINFO {u32 count; u64 primary@8, first@0x10; RECT screen@0x18}.
-// The legacy single-output record keeps work@0x2c. In the 15254 dock trial,
-// the native per-monitor-aware work rectangle is instead at 0x4c.
-// The alternate DPI-coordinate rectangles are a separate contract.
+// DISPLAYINFO {u32 count; u64 primary@8, first@0x10; three RECTs@0x18}.
+// Original 15254 GetMonitorInfoW uses monitor bounds@0x1c/0x2c/0x3c
+// and work@0x4c/0x5c/0x6c. Monitor selection also reads the DISPLAYINFO
+// virtual rectangles at 0x18/0x28/0x38. Retain the single-output ABI;
+// populate all slots only for the prepared dock path.
+static void mirror_rectangles(u64 record, const std::array<std::uint32_t, 3>& offsets, Rect rect) {
+    for (auto offset : offsets) *gp<Rect>(record + offset) = rect;
+}
 u64 the_monitor() {
     UserGuard g;
     Shared& s = shared();
@@ -166,9 +170,11 @@ u64 the_monitor() {
         // Migrate the primary work rectangle before publishing a second
         // monitor. The raw monitor bounds must remain a full rectangle.
         const u64 primary = *gp<u64>(s.disp_info + 8);
-        *gp<Rect>(primary + shared_work_rect_offset(true)) = *gp<Rect>(primary + shared_work_rect_offset(false));
-        *gp<Rect>(primary + 0x2c) = *gp<Rect>(primary + 0x1c);
-        *gp<u16>(s.external_record + 0x3c) = *gp<u16>(s.external_record + 0x3e) = 144;
+        const Rect legacy_work = *gp<Rect>(primary + shared_work_rect_offset(false));
+        const Rect primary_bounds = *gp<Rect>(primary + 0x1c);
+        mirror_rectangles(primary, kSharedMonitorBounds, primary_bounds);
+        mirror_rectangles(primary, kSharedMonitorWork, legacy_work);
+        mirror_rectangles(s.disp_info, kSharedVirtualBounds, primary_bounds);
         facilities.mark(ExternalFacilities::Monitor);
     }
     if (facilities.prepared()) {
@@ -177,9 +183,8 @@ u64 the_monitor() {
         const Rect ext{screen_w(), 0, screen_w() + int(mode.width), int(mode.height)};
         auto& current = *gp<Rect>(s.external_record + 0x1c);
         if (current.left != ext.left || current.top != ext.top || current.right != ext.right || current.bottom != ext.bottom) {
-            current = ext;
-            *gp<Rect>(s.external_record + 0x2c) = ext;
-            *gp<Rect>(s.external_record + shared_work_rect_offset(true)) = ext;
+            mirror_rectangles(s.external_record, kSharedMonitorBounds, ext);
+            mirror_rectangles(s.external_record, kSharedMonitorWork, ext);
         }
         // The selected cold-dock trial completes only when this ordinary
         // monitor record has actually been allocated and all backing exists.
@@ -194,7 +199,7 @@ u64 the_monitor() {
             *gp<u64>(s.disp_info + 0x10) = primary;
             const bool newly_ready = *gp<u32>(s.disp_info) != 2;
             *gp<u32>(s.disp_info) = 2;
-            *gp<Rect>(s.disp_info + 0x18) = virtual_screen();
+            mirror_rectangles(s.disp_info, kSharedVirtualBounds, virtual_screen());
             if (newly_ready) {
                 fill_screen_metrics(s.server_info);
                 sync_desktop_geometry();
@@ -210,6 +215,7 @@ u64 the_monitor() {
             *gp<u64>(primary + 0x10) = 0;
             *gp<u64>(s.disp_info + 0x10) = primary;
             *gp<u32>(s.disp_info) = 1;
+            mirror_rectangles(s.disp_info, kSharedVirtualBounds, *gp<Rect>(primary + 0x1c));
         }
     }
     return s.monitor;
@@ -230,9 +236,14 @@ void screen_in_monitor() {
     the_monitor();
     Shared& s = shared();
     const u64 m = *gp<u64>(s.disp_info + 8);
-    *gp<Rect>(m + 0x1c) = Rect{0, 0, screen_w(), screen_h()};
-    if (display().external.facilities.prepared()) *gp<Rect>(m + 0x2c) = *gp<Rect>(m + 0x1c);
-    if (!display().external.facilities.ready()) *gp<Rect>(s.disp_info + 0x18) = Rect{0, 0, screen_w(), screen_h()};
+    const Rect bounds{0, 0, screen_w(), screen_h()};
+    *gp<Rect>(m + 0x1c) = bounds;
+    if (display().external.facilities.prepared()) {
+        mirror_rectangles(m, kSharedMonitorBounds, bounds);
+        mirror_rectangles(s.disp_info, kSharedVirtualBounds, virtual_screen());
+    } else {
+        *gp<Rect>(s.disp_info + 0x18) = bounds;
+    }
 }
 
 Rect& work_area(unsigned source) {
@@ -241,6 +252,17 @@ Rect& work_area(unsigned source) {
     const u64 record = source == 1 && display().external.facilities.ready()
         ? s.external_record : *gp<u64>(s.disp_info + 8);
     return *gp<Rect>(record + shared_work_rect_offset(display().external.facilities.prepared()));
+}
+
+void set_work_area(unsigned source, Rect rect) {
+    UserGuard guard;
+    work_area(source) = rect;
+    if (display().external.facilities.prepared()) {
+        auto& s = shared();
+        const u64 record = source == 1 && display().external.facilities.ready()
+            ? s.external_record : *gp<u64>(s.disp_info + 8);
+        mirror_rectangles(record, kSharedMonitorWork, rect);
+    }
 }
 
 // NtUserGetHDevName(hmonitor, WCHAR[32])
