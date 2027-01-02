@@ -9,7 +9,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Local, read-only report of only the two original docking packages and a Settings control. */
+/** Local, read-only report of only the original docking packages, required VCLibs framework, and a Settings control. */
 final class DockingReport {
     private static final String[] PATH = {
         "Data", "ProgramData", "Microsoft", "Windows", "AppRepository"
@@ -18,10 +18,10 @@ final class DockingReport {
     private static final long MAX_BYTES = 64L * 1024 * 1024;
     private static final String[] PREFIX = {
         "42EB8343-F0BF-4208-BCC6-52F5E308E81B_", "Windows.DockingController_",
-        "2a4e62d8-8809-4787-89f8-69d0f01654fb_"
+        "2a4e62d8-8809-4787-89f8-69d0f01654fb_", "Microsoft.VCLibs.140.00_"
     };
-    private static final String[] LABEL = {"Continuum host", "Native docking", "Settings control"};
-    private static final String[] PUBLISHER = {"_8wekyb3d8bbwe", "_cw5n1h2txyewy", "_cw5n1h2txyewy"};
+    private static final String[] LABEL = {"Continuum host", "Native docking", "Settings control", "VCLibs dependency"};
+    private static final String[] PUBLISHER = {"_8wekyb3d8bbwe", "_cw5n1h2txyewy", "_cw5n1h2txyewy", "_8wekyb3d8bbwe"};
 
     private static File child(File folder, String name) throws IOException {
         File[] entries = folder.listFiles(f -> f.getName().equalsIgnoreCase(name));
