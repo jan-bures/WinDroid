@@ -29,9 +29,9 @@ int main() {
     static_assert(shared_work_rect_offset(true) == 0x4c);
     static_assert(shared_work_rect_offset(true) >= 0x1c + 16);
     static_assert(shared_work_rect_offset(true) + 16 <= 0x200);
-    static_assert(kSharedMonitorBounds == std::array<std::uint32_t,3>{0x1c,0x2c,0x3c});
-    static_assert(kSharedMonitorWork == std::array<std::uint32_t,3>{0x4c,0x5c,0x6c});
-    static_assert(kSharedVirtualBounds == std::array<std::uint32_t,3>{0x18,0x28,0x38});
+    static_assert(kSharedMonitorBounds[0] == 0x1c && kSharedMonitorBounds[1] == 0x2c && kSharedMonitorBounds[2] == 0x3c);
+    static_assert(kSharedMonitorWork[0] == 0x4c && kSharedMonitorWork[1] == 0x5c && kSharedMonitorWork[2] == 0x6c);
+    static_assert(kSharedVirtualBounds[0] == 0x18 && kSharedVirtualBounds[1] == 0x28 && kSharedVirtualBounds[2] == 0x38);
     static_assert(kSharedMonitorBounds[2] + 16 == kSharedMonitorWork[0]);
     static_assert(kSharedMonitorWork[2] + 16 <= 0x200);
     static_assert(kSharedVirtualBounds[2] + 16 <= 0x1000);
