@@ -35,6 +35,13 @@ inline unsigned display_role(std::u16string_view path) {
     return matches(u"dwm.exe") ? 1u : matches(u"sihost.exe") ? 2u : (matches(u"start.exe") || matches(u"starthost.exe")) ? 3u :
            matches(u"systemsettings.phone.exe") ? 4u : matches(u"systemsettingsbroker.exe") ? 5u : 0u;
 }
+// Bounded per-process thread ordinals for correlating own display query paths.
+// These are diagnostic categories, not guest handles or thread identifiers.
+inline unsigned display_view_thread_slot() {
+    static std::atomic<unsigned> next{1};
+    static thread_local unsigned slot = next.fetch_add(1, std::memory_order_relaxed);
+    return slot <= 32 ? slot : 33;
+}
 // Match only exact settings, never include registry paths or contents in the report.
 inline unsigned scale_preference(std::u16string_view path, std::u16string_view name) {
     auto ends = [](std::u16string_view value, std::u16string_view lower) {

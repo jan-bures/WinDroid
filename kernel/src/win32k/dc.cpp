@@ -8,6 +8,7 @@
 #include "../debug.hpp"
 #include "../uix_boot_metrics.hpp"
 #include "../syscall.hpp"
+#include "../vm.hpp"
 #include "draw.hpp"
 #include "panel.hpp"
 #include "window.hpp"
@@ -185,7 +186,31 @@ NTSYS(NtUserGetDCEx) {
 
 // NtGdiOpenDCW(device, DEVMODE*, log address, type, display, ...): CreateDC and CreateIC. The one
 // device is the screen.
-NTSYS(NtGdiOpenDCW) { return desktop() ? window_dc(desktop(), true) : 0; }
+// Read at most the exact fixed GDI device-name length, and only from a
+// readable Unicode string. The diagnostic never retains or prints the name.
+static unsigned dc_display_request(u64 device) {
+    if (!device) return 2;  // default desktop
+    if (!AddressSpace::get().readable(device, sizeof(UnicodeString))) return 3;
+    const auto* name = gp<UnicodeString>(device);
+    if (!name->Length) return 2;
+    constexpr u16 bytes = sizeof(u"\\\\.\\DISPLAY1") - sizeof(char16_t);
+    if (name->Length != bytes || name->MaximumLength < bytes || !name->Buffer ||
+        !AddressSpace::get().readable(name->Buffer, bytes)) return 3;
+    const std::u16string_view text(gp<char16_t>(name->Buffer), bytes / sizeof(char16_t));
+    if (text == u"\\\\.\\DISPLAY1") return 0;
+    if (text == u"\\\\.\\DISPLAY2") return 1;
+    return 3;
+}
+NTSYS(NtGdiOpenDCW) {
+    const auto h = desktop() ? window_dc(desktop(), true) : 0;
+    if (display_probe_enabled() && display().external.facilities.ready()) {
+        const unsigned requested = dc_display_request(c.arg(0));
+        if (auto d = gdi_get_as<Dc>(h, GDI_DC)) d->display_probe_request = requested;
+        if (requested == 1) PN_DISPLAY_SAMPLE(12, "extdc %u %u %u %u", 1u, requested, unsigned(h != 0), 0u);
+        else PN_DISPLAY_SAMPLE(12, "extdc %u %u %u %u", 1u, requested, unsigned(h != 0), 0u);
+    }
+    return h;
+}
 
 // NtUserReleaseDC(hdc)
 NTSYS(NtUserReleaseDC) {
@@ -393,6 +418,13 @@ NTSYS(NtGdiGetDeviceCaps) {
                 PN_INFO("[panel] %lld %d 1 shellcap %u %u %u %u", display_probe_ms(), int(getpid()),
                     index, unsigned(value), callers, checkpoint);
             }
+        }
+        if (display_probe_enabled() && display().external.facilities.ready() &&
+            (index == 8 || index == 10 || index == 117 || index == 118)) {
+            const auto d = gdi_get_as<Dc>(c.arg(0), GDI_DC);
+            const unsigned requested = d ? d->display_probe_request : 3u;
+            if (requested == 1) PN_DISPLAY_SAMPLE(16, "extdc %u %u %u %u", 2u, requested, index, unsigned(value));
+            else PN_DISPLAY_SAMPLE(16, "extdc %u %u %u %u", 2u, requested, index, unsigned(value));
         }
         return value;
     };

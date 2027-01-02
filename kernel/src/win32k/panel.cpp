@@ -66,6 +66,8 @@ NTSYS(NtGdiGetCurrentDpiInfo) {
         PN_DISPLAY_SAMPLE(24, "extidentity %u %u %u %u", 5u, expected, ok ? expected : 2u, unsigned(ok));
     }
     if (source < 0) {
+        if (display().external.facilities.ready() && display_probe_enabled())
+            PN_DISPLAY_SAMPLE(8, "extviewmetric %u %u %u %u", 1u, display_view_thread_slot(), 2u, 0u);
         set_last_error(c, 1461);  // ERROR_INVALID_MONITOR_HANDLE
         return st::INVALID_HANDLE;
     }
@@ -92,6 +94,10 @@ NTSYS(NtGdiGetCurrentDpiInfo) {
     i.flags = source == 0 ? kInternal | kPrimary : 0;
     std::memcpy(gp<void>(c.arg(1)), &i, sizeof i);
     PN_DISPLAY_SAMPLE(8, "panel %u %u %u %u", mode.width, mode.height, i.scale, i.suggested);
+    if (display_probe_enabled() && display().external.facilities.ready()) {
+        if (source == 1) PN_DISPLAY_SAMPLE(16, "extviewmetric %u %u %u %u", 1u, display_view_thread_slot(), 1u, i.scale);
+        else PN_DISPLAY_SAMPLE(16, "extviewmetric %u %u %u %u", 1u, display_view_thread_slot(), 0u, i.scale);
+    }
     return st::SUCCESS;
 }
 

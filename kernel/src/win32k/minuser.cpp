@@ -35,6 +35,10 @@ NTSYS(NtUserCallTwoParam) {
             if (display().external.facilities.ready()) {
                 const unsigned expected = source < 0 ? 2u : unsigned(source);
                 PN_DISPLAY_SAMPLE(24, "extidentity %u %u %u %u", 6u, expected, ok ? expected : 2u, unsigned(ok));
+                if (display_probe_enabled()) {
+                    if (expected == 1) PN_DISPLAY_SAMPLE(16, "extviewmetric %u %u %u %u", 2u, display_view_thread_slot(), expected, unsigned(ok));
+                    else PN_DISPLAY_SAMPLE(16, "extviewmetric %u %u %u %u", 2u, display_view_thread_slot(), expected, unsigned(ok));
+                }
             }
             if (!ok) return 0;
             std::memcpy(gp<void>(c.arg(1)), name->data(), sizeof(*name));

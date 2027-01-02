@@ -191,6 +191,12 @@ NTSYS(NtGdiDdDDIOpenAdapterFromHdc) {
     gp<u32>(p + 0xC)[0] = kLuidLow;
     gp<u32>(p + 0xC)[1] = 0;
     *gp<u32>(p + 0x14) = 0;
+    if (display_probe_enabled() && display().external.facilities.ready() && AddressSpace::get().readable(p, 8)) {
+        const auto d = gdi_get_as<Dc>(*gp<u64>(p), GDI_DC);
+        const unsigned requested = d ? d->display_probe_request : 3u;
+        if (requested == 1) PN_DISPLAY_SAMPLE(12, "extdc %u %u %u %u", 3u, requested, 0u, 1u);
+        else PN_DISPLAY_SAMPLE(12, "extdc %u %u %u %u", 3u, requested, 0u, 1u);
+    }
     return st::SUCCESS;
 }
 NTSYS(NtGdiDdDDICloseAdapter) { return st::SUCCESS; }

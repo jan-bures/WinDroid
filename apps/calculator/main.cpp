@@ -132,7 +132,8 @@ struct Calculator : App {
     struct ProjectionGeometry {
         u32 raw_w = 0, raw_h = 0;
         i32 dip_w = 0, dip_h = 0, percent = 0;
-        bool raw_ok = false, bounds_ok = false;
+        i32 window_x = 0, window_y = 0, window_w = 0, window_h = 0;
+        bool raw_ok = false, bounds_ok = false, window_ok = false;
         int ready = 0;
     };
     static void read_projection_geometry(ProjectionGeometry& g) {
@@ -152,6 +153,15 @@ struct Calculator : App {
         g.bounds_ok = v && v->get_VisibleBounds(&bounds) >= 0 &&
                       bounds.Width > 0 && bounds.Height > 0 && bounds.Width <= 16384 && bounds.Height <= 16384;
         if (g.bounds_ok) { g.dip_w = (i32)bounds.Width; g.dip_h = (i32)bounds.Height; }
+        auto w = ask(statics<IWindowStatics>(u"Windows.UI.Xaml.Window"), &IWindowStatics::get_Current);
+        Rect window{};
+        g.window_ok = w && w->get_Bounds(&window) >= 0 &&
+                      window.X >= -16384 && window.X <= 16384 && window.Y >= -16384 && window.Y <= 16384 &&
+                      window.Width > 0 && window.Height > 0 && window.Width <= 16384 && window.Height <= 16384;
+        if (g.window_ok) {
+            g.window_x = (i32)window.X; g.window_y = (i32)window.Y;
+            g.window_w = (i32)window.Width; g.window_h = (i32)window.Height;
+        }
         __atomic_store_n(&g.ready, 1, __ATOMIC_RELEASE);
     }
     static Text geometry_text(const char16_t* label, ProjectionGeometry& g) {
@@ -160,6 +170,12 @@ struct Calculator : App {
         Text dip = g.bounds_ok ? Text::of(g.dip_w) + u"x" + Text::of(g.dip_h) : Text(u"N/A");
         const Text scale = g.percent > 0 ? Text::of(g.percent) + u"%" : Text(u"N/A");
         return Text(label) + u": " + raw + u" / " + dip + u" @ " + scale;
+    }
+    static Text window_text(const char16_t* label, ProjectionGeometry& g) {
+        if (!__atomic_load_n(&g.ready, __ATOMIC_ACQUIRE) || !g.window_ok)
+            return Text(label) + u": unavailable";
+        return Text(label) + u": " + Text::of(g.window_x) + u"," + Text::of(g.window_y) + u" " +
+               Text::of(g.window_w) + u"x" + Text::of(g.window_h);
     }
     void geometry_record(const char16_t* key, const Text& value) {
         store.put(key, value);
@@ -173,7 +189,9 @@ struct Calculator : App {
         ProjectionGeometry anchor;
         read_projection_geometry(anchor);
         geometry_record(u"project_anchor_geometry", geometry_text(u"Anchor", anchor));
+        geometry_record(u"project_anchor_window", window_text(u"Anchor win", anchor));
         geometry_record(u"project_view_geometry", u"View: measuring");
+        geometry_record(u"project_view_window", u"View win: measuring");
         // The RunAsync delegate is synchronous. Its awaited action completes
         // before this live coroutine reads the scalar results.
         ProjectionGeometry secondary;
@@ -185,6 +203,7 @@ struct Calculator : App {
         else if (hr >= 0) hr = E_FAIL;
         if (measured_id == projected_id) {
             geometry_record(u"project_view_geometry", hr < 0 ? Text(u"View: ") + hex((u32)hr) : geometry_text(u"View", secondary));
+            geometry_record(u"project_view_window", hr < 0 ? Text(u"View win: ") + hex((u32)hr) : window_text(u"View win", secondary));
         }
         projected_geometry_pending = false;
     }
@@ -236,6 +255,8 @@ struct Calculator : App {
         }
         geometry_record(u"project_anchor_geometry", u"Anchor: awaiting projection");
         geometry_record(u"project_view_geometry", u"View: awaiting projection");
+        geometry_record(u"project_anchor_window", u"Anchor win: awaiting projection");
+        geometry_record(u"project_view_window", u"View win: awaiting projection");
         projected_status(u"Creating test view");
         auto core = statics<ICoreImmersiveApplication2>(u"Windows.ApplicationModel.Core.CoreApplication");
         Ref<ICoreApplicationView> view;
@@ -475,6 +496,8 @@ struct Calculator : App {
         chrome_row(u"project_view_result", store.get(u"projected_view_probe", Text(u"Test view not run")));
         chrome_row(u"project_anchor_geometry", store.get(u"project_anchor_geometry", Text(u"Anchor: not measured")));
         chrome_row(u"project_view_geometry", store.get(u"project_view_geometry", Text(u"View: not measured")));
+        chrome_row(u"project_anchor_window", store.get(u"project_anchor_window", Text(u"Anchor win: not measured")));
+        chrome_row(u"project_view_window", store.get(u"project_view_window", Text(u"View win: not measured")));
         on(p.find<IMenuFlyoutItem>(u"project_view_check"), &IMenuFlyoutItem::add_Click, [this] { toggle_projected_view().leave(); });
         chrome_row(u"dock_result", store.get(u"dock_query", Text(u"Continuum handler not checked")));
         chrome_row(u"dock_exact_result", store.get(u"dock_exact", Text(u"Exact package not checked")));

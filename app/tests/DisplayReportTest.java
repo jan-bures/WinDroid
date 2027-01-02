@@ -98,6 +98,13 @@ public class DisplayReportTest {
                 host + "extidentity 1 1 0 1", host + "extidentity 2 1 2 1", host + "extidentity 3 2 0 0",
                 host + "extidentity 4 1 0 1", host + "extidentity 5 3 1 1", host + "extidentity 5 0 0 1 private"})
             if (!DisplayReport.samples(invalid + "\n").isEmpty()) throw new AssertionError(invalid);
+        String dcReport = DisplayReport.samples(host + "extdc 1 1 1 0\n" + prefix + "extdc 2 1 8 1440\n" + host + "extdc 3 1 0 1\n" + prefix + "extviewmetric 1 2 0 400\n" + host + "extviewmetric 1 3 1 150\n" + prefix + "extviewmetric 2 3 2 0\n");
+        for (String valid : new String[]{"extdc 1 1 1 0", "extdc 2 1 8 1440", "extdc 3 1 0 1", "extviewmetric 1 2 0 400", "extviewmetric 1 3 1 150", "extviewmetric 2 3 2 0"})
+            if (!dcReport.contains(valid)) throw new AssertionError(dcReport);
+        for (String invalid : new String[]{host + "extdc 1 4 1 0", host + "extdc 1 1 2 0", host + "extdc 2 1 9 1440", host + "extdc 2 1 8 3841",
+                host + "extdc 3 1 1 1", host + "extdc 1 1 1 0 private", host + "extviewmetric 1 34 1 150", host + "extviewmetric 1 2 2 150",
+                host + "extviewmetric 1 2 1 501", host + "extviewmetric 2 3 2 1", host + "extviewmetric 2 3 1 1 private"})
+            if (!DisplayReport.samples(invalid + "\n").isEmpty()) throw new AssertionError(invalid);
         String dpiReport = DisplayReport.samples(host + "extdpi 0 0 384 384\n" + prefix + "extdpi 1 0 144 144\n" + host + "extdpi 2 0 0 0\n");
         for (String valid : new String[]{"extdpi 0 0 384 384", "extdpi 1 0 144 144", "extdpi 2 0 0 0"})
             if (!dpiReport.contains(valid)) throw new AssertionError(dpiReport);

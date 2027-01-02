@@ -2625,3 +2625,36 @@ changes. The host fixture verifies original 384 effective DPI at 400%, external
 also reports the documented view-local RawPixelsPerViewPixel result, independently
 of observed bounds. A successful correction must be assessed against actual
 projection and committed secondary frames, not inferred from the host fixture.
+
+
+### Lab 88: actual per-view scale and wrong monitor selection
+
+The signed in-place trial reached genuine dock setup and the original
+welcome-screen question. The normal app-view projection returned success.
+The displayed metrics for the anchor were 1440 x 2560 raw, 360 x 568 DIP
+at 400%; the projected view remained 1440 x 2560 raw, 320 x 180 DIP at 400%.
+The scoped 657-line report had zero extdpi, extscan and externalpresent.
+Thus the corrected NtUserGetDpiForMonitor endpoint was not observed on this
+path. The shell and original docking host selected external monitor identity
+and NtGdiGetCurrentDpiInfo correctly. The Calculator+ process enumerated
+both adapters and queried both outputs, but all its observed monitor DPI and
+name requests selected source 0, including after its normal projection module
+load. This isolates an upstream identity/placement discrepancy, not an
+incorrect DPI response from the existing source-aware endpoint. No independent
+frame or external selector appeared. Normal guest and Android shutdown passed.
+
+The next diagnostic observes fixed named display DC request classes, actual
+device-cap geometry and HDC-to-adapter result without altering any of them.
+extdc records operation 1 (open, request class, success, zero), 2 (cap, class,
+index 8/10/117/118, returned dimension), 3 (adapter open, class, returned
+source 0, success). Classes 0/1 are exact primary/external GDI names, 2 the
+default desktop, 3 unknown. The name comparison reads only the fixed expected
+length from a validated caller string; no arbitrary names, pointers or contents
+are retained. Default DC metrics correctly stay primary; no named DC behavior
+is changed without evidence it is used. extviewmetric records the existing
+monitor DPI or monitor-name operation, a bounded per-process diagnostic thread
+ordinal, actual monitor class and returned scale/status. The app also measures
+its two normal XAML Window.Bounds rectangles on their own dispatchers. Ordinary
+XAML bounds are not proof of global physical monitor placement. No policy,
+registration, permissions, native OS binary, or monitor assignment is modified.
+The fixed-event filter regression suite and the authored ARM64 app build passed.
