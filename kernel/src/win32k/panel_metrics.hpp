@@ -1,5 +1,6 @@
 #pragma once
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <iterator>
 #include "panel_mode.hpp"
@@ -66,6 +67,17 @@ inline Details measure(PanelMode mode, bool tablet_profile = false) {
     while (d.step < d.last && (d.wanted[0] + d.wanted[1]) / 2 >= kLimits[d.step]) ++d.step;
     d.scale = kScales[d.step];
     return d;
+}
+
+// Return the public monitor DPI query for the selected panel, preserving the
+// mobile awareness behavior. Type 0 is effective, 1 angular, 2 physical.
+inline std::array<u32, 2> monitor_dpi_values(const Panel& p, u32 type, bool aware) {
+    std::array<u32, 2> dpi{};
+    for (unsigned i = 0; i < dpi.size(); ++i) {
+        dpi[i] = type == 0 ? 96 * p.scale / 100 : type == 1 ? p.angular_dpi[i] : p.dpi[i];
+        if (!aware) dpi[i] = dpi[i] * 100 / p.scale;
+    }
+    return dpi;
 }
 
 // Key by both pixel dimensions. The same process may see several modes.

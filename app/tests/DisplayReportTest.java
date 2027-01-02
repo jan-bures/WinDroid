@@ -98,6 +98,13 @@ public class DisplayReportTest {
                 host + "extidentity 1 1 0 1", host + "extidentity 2 1 2 1", host + "extidentity 3 2 0 0",
                 host + "extidentity 4 1 0 1", host + "extidentity 5 3 1 1", host + "extidentity 5 0 0 1 private"})
             if (!DisplayReport.samples(invalid + "\n").isEmpty()) throw new AssertionError(invalid);
+        String dpiReport = DisplayReport.samples(host + "extdpi 0 0 384 384\n" + prefix + "extdpi 1 0 144 144\n" + host + "extdpi 2 0 0 0\n");
+        for (String valid : new String[]{"extdpi 0 0 384 384", "extdpi 1 0 144 144", "extdpi 2 0 0 0"})
+            if (!dpiReport.contains(valid)) throw new AssertionError(dpiReport);
+        for (String invalid : new String[]{host + "extdpi 3 0 144 144", host + "extdpi 1 3 144 144",
+                host + "extdpi 2 0 1 0", host + "extdpi 1 0 0 144", host + "extdpi 1 0 144 3841",
+                host + "extdpi 1 0 144 144 private"})
+            if (!DisplayReport.samples(invalid + "\n").isEmpty()) throw new AssertionError(invalid);
         String scan = host + "extscan 1 1 0 0\n" + host + "extscan 1 2 1 1\n"
                 + prefix + "extscan 2 1 1 0\n" + host + "extscan 3 1 2 2\n" + host + "extscan 3 1 1 6\n"
                 + prefix + "extscan 4 1 1 0\n" + host + "extscan 5 2 3 0\n"

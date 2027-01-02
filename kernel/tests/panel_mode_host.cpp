@@ -65,6 +65,19 @@ static void scale_query() {
     assert(kScales[-q.result.minimum + q.result.current] == 150);
     const auto ext = external_metrics({1968, 2184});
     assert(ext.dpi[0] == 144 && ext.dpi[1] == 144 && ext.scale == 150);
+    const auto phone = metrics(startup);
+    const auto reference = external_metrics({1280, 720});
+    assert(monitor_dpi_values(phone, 0, true)[0] == 384);
+    assert(monitor_dpi_values(reference, 0, true)[0] == 144);
+    assert(monitor_dpi_values(reference, 0, false)[0] == 96);
+    assert(monitor_dpi_values(phone, 0, false)[0] == 96);
+    for (unsigned type : {1u, 2u}) {
+        assert(monitor_dpi_values(reference, type, true)[0] == 144);
+        assert(monitor_dpi_values(reference, type, true)[1] == 144);
+        const auto raw = monitor_dpi_values(phone, type, true);
+        assert(raw[0] == (type == 1 ? phone.angular_dpi[0] : phone.dpi[0]));
+        assert(raw[1] == (type == 1 ? phone.angular_dpi[1] : phone.dpi[1]));
+    }
     q.source = 2;
     const auto invalid = q;
     assert(read_source_scale(q, true, 0x9A5E, 0, startup, false, false, {1968, 2184}) == ScaleRead::WrongSource);

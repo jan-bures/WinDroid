@@ -790,12 +790,23 @@ NTSYS(NtUserGetDpiForMonitor) {
     }
     u32 dpi[2] = {96, 96};
     if (windows_mobile()) {
-        const Panel& p = panel();
-        const bool aware = process_dpi_context() & 3;  // who is not sees all of them as if the first were 96
-        for (int i : {0, 1}) {
-            dpi[i] = type == 0 ? 96 * p.scale / 100 : type == 1 ? p.angular_dpi[i] : p.dpi[i];
-            if (!aware) dpi[i] = dpi[i] * 100 / p.scale;
+        // A genuine external monitor must report its own DPI rather than the
+        // phone's 400% scale. Preserve the existing single-output behavior.
+        const bool dual = display().external.facilities.ready();
+        const int source = dual ? monitor_source(c.arg(0)) : 0;
+        if (source < 0) {
+            PN_DISPLAY_SAMPLE(8, "extdpi %u %u %u %u", 2u, type, 0u, 0u);
+            set_last_error(c, 1461);  // ERROR_INVALID_MONITOR_HANDLE
+            return 0;
         }
+        const Panel p = source == 1 ? Panel(panel_detail::external_metrics(display().external.facilities.mode)) : panel();
+        const bool aware = process_dpi_context() & 3;
+        const auto values = panel_detail::monitor_dpi_values(p, type, aware);
+        dpi[0] = values[0]; dpi[1] = values[1];
+        // Independent source budgets prevent frequent phone queries from
+        // hiding the first external query. Only actual returned DPI values.
+        if (dual && source == 1) PN_DISPLAY_SAMPLE(12, "extdpi %u %u %u %u", 1u, type, dpi[0], dpi[1]);
+        else if (dual) PN_DISPLAY_SAMPLE(12, "extdpi %u %u %u %u", 0u, type, dpi[0], dpi[1]);
     }
     *gp<u32>(c.arg(2)) = dpi[0];
     *gp<u32>(c.arg(3)) = dpi[1];

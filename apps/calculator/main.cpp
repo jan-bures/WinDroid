@@ -131,7 +131,7 @@ struct Calculator : App {
     // proof of a secondary output. Microsoft documents a primary-display fallback.
     struct ProjectionGeometry {
         u32 raw_w = 0, raw_h = 0;
-        i32 dip_w = 0, dip_h = 0;
+        i32 dip_w = 0, dip_h = 0, percent = 0;
         bool raw_ok = false, bounds_ok = false;
         int ready = 0;
     };
@@ -139,6 +139,10 @@ struct Calculator : App {
         auto info = ask(statics<IDisplayInformationStatics>(u"Windows.Graphics.Display.DisplayInformation"),
                         &IDisplayInformationStatics::GetForCurrentView);
         auto raw = as<IDisplayInformation4>(info);
+        auto density = as<IDisplayInformation2>(info);
+        double scale = 0;
+        if (density && density->get_RawPixelsPerViewPixel(&scale) >= 0 && scale >= 0.25 && scale <= 16.0)
+            g.percent = (i32)(scale * 100.0 + 0.5);
         g.raw_ok = raw && raw->get_ScreenWidthInRawPixels(&g.raw_w) >= 0 &&
                    raw->get_ScreenHeightInRawPixels(&g.raw_h) >= 0 &&
                    g.raw_w > 0 && g.raw_h > 0 && g.raw_w <= 16384 && g.raw_h <= 16384;
@@ -154,7 +158,8 @@ struct Calculator : App {
         if (!__atomic_load_n(&g.ready, __ATOMIC_ACQUIRE)) return Text(label) + u": unavailable";
         Text raw = g.raw_ok ? Text::of((i32)g.raw_w) + u"x" + Text::of((i32)g.raw_h) : Text(u"N/A");
         Text dip = g.bounds_ok ? Text::of(g.dip_w) + u"x" + Text::of(g.dip_h) : Text(u"N/A");
-        return Text(label) + u": " + raw + u" px / " + dip + u" DIP";
+        const Text scale = g.percent > 0 ? Text::of(g.percent) + u"%" : Text(u"N/A");
+        return Text(label) + u": " + raw + u" / " + dip + u" @ " + scale;
     }
     void geometry_record(const char16_t* key, const Text& value) {
         store.put(key, value);

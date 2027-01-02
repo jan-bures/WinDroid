@@ -2593,3 +2593,35 @@ a short delay when the ordinary timer/dispatcher is responsive. This helps disti
 a primary fallback from a secondary view that lacks scanout. It changes no registration,
 capability, monitor assignment or security policy. The manifest and resources are
 byte-identical to the registered overlay.
+
+
+### Lab 87: distinguish view shape from raw display metrics
+
+The signed in-place trial reached the genuine Continuum welcome-screen question and
+native banner. The app-owned projection API returned success. The two view-local
+geometry samples remained: anchor 1440 x 2560 raw px, 360 x 568 visible DIP;
+projected view 1440 x 2560 raw px, 320 x 180 visible DIP. Thus the secondary
+window had the landscape aspect ratio of the 1280 x 720 reference target, but
+DisplayInformation reported the primary raw geometry. The apparent 4x ratio is
+not itself a measured RawPixelsPerViewPixel value. The report contained 657 lines,
+zero extscan, zero externalpresent; no external view selector or card was rendered.
+Normal shutdown and Android power-off passed. The preserved guest is unchanged.
+
+Read-only analysis of the locally authorized Windows.Graphics.dll confirms it imports
+MonitorFromWindow, GetMonitorInfoW, GetSystemMetrics, GetDisplayConfigBufferSizes
+and GetDpiForMonitor. The ARM64 MinUser's ordinary MonitorFromWindow routine
+obtains the real window rectangle and calls its shared monitor selection routine.
+This does not prove which call led to the observed raw metrics mismatch.
+
+A concrete emulator bug is that NtUserGetDpiForMonitor always used the phone
+panel's metrics even for the external HMONITOR. The correction selects the backed
+external panel's existing 144 DPI / 150% model for the actual valid second monitor,
+preserving the single-output path and ordinary awareness conversion. Invalid
+monitor handles fail in the dual-output path. The fixed numeric extdpi event
+records only source class, requested DPI type and actual returned DPI values,
+with independent per-output budgets and no handles, names, contents or access
+changes. The host fixture verifies original 384 effective DPI at 400%, external
+144 effective DPI at 150%, and both unaware conversions to 96. Calculator+ now
+also reports the documented view-local RawPixelsPerViewPixel result, independently
+of observed bounds. A successful correction must be assessed against actual
+projection and committed secondary frames, not inferred from the host fixture.
