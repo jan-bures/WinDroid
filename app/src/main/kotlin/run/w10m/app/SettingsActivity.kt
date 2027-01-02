@@ -924,7 +924,8 @@ class SettingsActivity : Activity() {
             return
         }
         Thread({
-            val report = DockingReport.inspect(session.windows.drive, cacheDir)
+            val report = DockingReport.inspect(session.windows.drive, cacheDir) + "\n\n" +
+                DeploymentEvidence.inspect(session.windows.drive, logFile(LogSource.KERNEL), logFile(LogSource.PREVIOUS))
             main.post {
                 if (isFinishing || isDestroyed) return@post
                 AlertDialog.Builder(this).setTitle(R.string.docking_report)

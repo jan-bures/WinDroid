@@ -78,6 +78,8 @@ jobs:
           java -cp "$RUNNER_TEMP/display-geometry" run.w10m.app.DisplayGeometryTest
           javac -d "$RUNNER_TEMP/display-geometry" app/src/main/java/run/w10m/app/{DisplayReport,ScaleRestart}.java app/tests/DisplayReportTest.java
           java -cp "$RUNNER_TEMP/display-geometry" run.w10m.app.DisplayReportTest
+          javac -d "$RUNNER_TEMP/deployment-evidence" app/src/main/java/run/w10m/app/DeploymentEvidence.java app/tests/DeploymentEvidenceTest.java
+          java -cp "$RUNNER_TEMP/deployment-evidence" run.w10m.app.DeploymentEvidenceTest
           javac -d "$RUNNER_TEMP/display-geometry" app/src/main/java/run/w10m/app/UiXQualifierTrial.java app/tests/UiXQualifierTrialTest.java
           java -cp "$RUNNER_TEMP/display-geometry" run.w10m.app.UiXQualifierTrialTest
           c++ -std=c++17 -Wall -Wextra -Werror -pthread kernel/tests/display_probe_host.cpp -o "$RUNNER_TEMP/display-probe"
