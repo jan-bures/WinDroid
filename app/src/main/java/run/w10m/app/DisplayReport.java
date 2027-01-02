@@ -4,6 +4,9 @@ import java.io.File;
 import java.io.IOException;
 import java.io.RandomAccessFile;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayDeque;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -68,7 +71,49 @@ final class DisplayReport {
         return a.result();
     }
 
+    // Preserve the first and most recent validated samples independently for each
+    // graphics event type. A busy topology/metric trace must not hide a one-time
+    // allocation, source binding or present during compositor startup.
+    private static final class CriticalBucket {
+        final int firstLimit, lastLimit;
+        final ArrayDeque<String> first = new ArrayDeque<>(), last = new ArrayDeque<>();
+        long dropped;
+        CriticalBucket(String event) {
+            firstLimit = event.equals("extapi") ? 96 : 24;
+            lastLimit = event.equals("extapi") ? 48 : 16;
+        }
+        void add(String line) {
+            if (first.size() < firstLimit) {
+                first.addLast(line);
+            } else {
+                if (last.size() == lastLimit) {
+                    last.removeFirst();
+                    ++dropped;
+                }
+                last.addLast(line);
+            }
+        }
+        void appendTo(StringBuilder result, String event) {
+            for (String line : first) result.append(line).append('\n');
+            if (dropped != 0) result.append("[critical ").append(event)
+                    .append(" middle samples dropped: ").append(dropped).append("]\n");
+            for (String line : last) result.append(line).append('\n');
+        }
+    }
+
+    private static boolean criticalGraphics(String event) {
+        switch (event) {
+            case "extapi": case "extscan": case "extcold":
+            case "extmodeentry": case "extgfx": case "extgfxresult":
+            case "extowner": case "extpresententry": case "externalpresent":
+            case "sourcealloc": case "sourcebind": case "sourceflip": case "extterminal":
+                return true;
+            default: return false;
+        }
+    }
+
     private static final class Accumulator {
+        final Map<String, CriticalBucket> graphics = new LinkedHashMap<>();
         final StringBuilder out = new StringBuilder();
         final StringBuilder focus = new StringBuilder();
         final StringBuilder startup = new StringBuilder();
@@ -235,6 +280,10 @@ final class DisplayReport {
                 }
                 // Keep late checks visible on the phone even when boot produced many lines.
                 String event = match.group(3);
+                if (criticalGraphics(event)) {
+                    graphics.computeIfAbsent(event, CriticalBucket::new).add(match.group(1));
+                    continue;
+                }
                 boolean relevant = event.startsWith("ext") || event.equals("sourcealloc") || event.equals("sourcebind") || event.equals("sourceflip") || event.equals("chromework") || event.equals("chromeframe") || event.equals("chrometex") || event.equals("damage") || event.equals("shellcap") || event.equals("chromereg") || event.equals("chromemodule") || event.equals("modecaller") || event.equals("modeargs") || event.equals("modescan") || event.equals("devicequery") || event.equals("viewport") || event.equals("retained")
                         || event.equals("retreat") || event.equals("resumed") || event.equals("candidate")
                         || event.equals("source") || event.equals("other") || event.equals("opened") || event.equals("release")
@@ -277,8 +326,14 @@ final class DisplayReport {
         }
 
         String result() {
-            if (startup.length() == 0 && focus.length() == 0) return out.toString();
+            if (graphics.isEmpty() && startup.length() == 0 && focus.length() == 0) return out.toString();
+            StringBuilder critical = new StringBuilder();
+            if (!graphics.isEmpty()) {
+                critical.append("[critical graphics samples by event]\n");
+                graphics.forEach((event, bucket) -> bucket.appendTo(critical, event));
+            }
             return (trimmed ? "[earlier scale samples dropped]\n" : "")
+                    + critical
                     + (startup.length() == 0 ? "" : "[first display bootstrap samples]\n" + startup)
                     + "[recent scale and checkpoint samples]\n" + focus + "[other samples]\n" + out;
         }
