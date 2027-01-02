@@ -40,6 +40,16 @@ int main() {
     assert(dock.backed() && dock.topology({1440,2560}).count == 1);
     assert(dock.attach() && dock.ready() && !dock.attach());
     assert(dock.topology({1440,2560}).count == 2);
+    ExternalFacilities cold;
+    assert(cold.prepare({1280,720}, true));
+    assert(!cold.arm_cold(true,true,true));
+    for (auto facility : {ExternalFacilities::Pnp, ExternalFacilities::Terminal, ExternalFacilities::Graphics,
+                          ExternalFacilities::Host, ExternalFacilities::Input}) assert(cold.mark(facility));
+    assert(!cold.arm_cold(false,true,true) && !cold.arm_cold(true,false,true) && !cold.arm_cold(true,true,false));
+    assert(cold.arm_cold(true,true,true) && !cold.arm_cold(true,true,true));
+    assert(!cold.complete_cold() && cold.topology({1440,2560}).count == 1);
+    assert(cold.mark(ExternalFacilities::Monitor) && cold.complete_cold() && cold.ready());
+    assert(cold.topology({1440,2560}).count == 2 && !cold.complete_cold() && !cold.attach());
     // Two independent planes. Dirty copy and conversion affect only target.
     std::array<std::uint32_t,6> first{1,2,3,4,5,6}, out{9,9,9,9,9,9};
     std::array<std::uint32_t,8> src{0xFF112233,2,3,0,4,5,6,0};

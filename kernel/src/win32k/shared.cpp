@@ -181,6 +181,11 @@ u64 the_monitor() {
             *gp<Rect>(s.external_record + 0x2c) = ext;
             *gp<Rect>(s.external_record + shared_work_rect_offset(true)) = ext;
         }
+        // The selected cold-dock trial completes only when this ordinary
+        // monitor record has actually been allocated and all backing exists.
+        if (facilities.complete_cold() && display_probe_enabled())
+            PN_INFO("[panel] %lld %d 0 extcold %u %u %u %u", display_probe_ms(), int(getpid()),
+                    1u, facilities.installed, 2u, 1u);
         auto& external_flags = *gp<u32>(s.external_record + 0x18);
         external_flags = shared_monitor_flags(external_flags, facilities.ready());
         if (facilities.ready()) {

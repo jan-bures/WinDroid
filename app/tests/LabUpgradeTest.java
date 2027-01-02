@@ -134,6 +134,15 @@ public final class LabUpgradeTest {
         check(!continuum.nativeViewport && !continuum.viewport && !continuum.armViewport(100) && !continuum.guestNavigation());
         check(continuum.canAttachDock() && continuum.consumeDock() && !continuum.canAttachDock() && !continuum.consumeDock());
         check(!new DisplaySession(true,false,false,true).consumeDock());
+        DisplaySession coldDock = new DisplaySession(true,false,false,true,1968,2184,true,true);
+        coldDock.configure(env);
+        check(coldDock.continuum && coldDock.coldDock && coldDock.stopAfterExit() && !coldDock.canAttachDock() && !coldDock.consumeDock());
+        check("1".equals(env.get("POCKETNT_CONTINUUM_COLD_DOCK")) && "1".equals(env.get("POCKETNT_CONTINUUM_FRAME")));
+        continuum.configure(env);
+        check(!continuum.coldDock && !env.containsKey("POCKETNT_CONTINUUM_COLD_DOCK"));
+        DisplaySession badCold = new DisplaySession(false,false,false,true,1968,2184,true,true);
+        badCold.configure(env);
+        check(!badCold.coldDock && !badCold.continuum && !env.containsKey("POCKETNT_CONTINUUM_COLD_DOCK"));
         for (DisplaySession rejected : new DisplaySession[]{
                 new DisplaySession(true,false,false,true,1080,2520,true),
                 new DisplaySession(true,true,false,true,1968,2184,true),

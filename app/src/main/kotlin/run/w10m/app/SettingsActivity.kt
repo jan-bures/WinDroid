@@ -422,6 +422,10 @@ class SettingsActivity : Activity() {
         if (isInMultiWindowMode || !session.canBootContinuum(bounds.width(), bounds.height())) return
         AlertDialog.Builder(this).setTitle(R.string.continuum_boot).setMessage(R.string.continuum_warning)
             .setNegativeButton(android.R.string.cancel, null)
+            .setNeutralButton(R.string.continuum_cold_boot) { _, _ ->
+                if (!isInMultiWindowMode && !isInPictureInPictureMode && windowManager.currentWindowMetrics.bounds == bounds &&
+                    session.bootContinuum(bounds.width(), bounds.height(), true)) openWindows()
+            }
             .setPositiveButton(R.string.continuum_boot) { _, _ ->
                 if (!isInMultiWindowMode && windowManager.currentWindowMetrics.bounds == bounds &&
                     session.bootContinuum(bounds.width(), bounds.height())) openWindows()

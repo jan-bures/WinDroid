@@ -18,6 +18,7 @@ struct ExternalFacilities {
     PanelMode mode{};
     std::uint32_t installed = 0;
     bool published = false;
+    bool cold_pending = false;
     constexpr bool prepared() const { return (installed & Frame) != 0; }
     constexpr bool backed() const { return installed == all; }
     constexpr bool ready() const { return backed() && published; }
@@ -33,6 +34,20 @@ struct ExternalFacilities {
         if (!backed() || published) return false;
         published = true;
         return true;
+    }
+    // The genuine renderer negotiated before guest services start. A cold
+    // experiment can be armed only when every other facility is already real;
+    // the first actual shared monitor initialization completes publication.
+    constexpr bool arm_cold(bool requested, bool negotiated, bool before_services) {
+        if (!requested || !negotiated || !before_services || published || cold_pending ||
+            !prepared() || (installed | Monitor) != all) return false;
+        cold_pending = true;
+        return true;
+    }
+    constexpr bool complete_cold() {
+        if (!cold_pending || !backed()) return false;
+        cold_pending = false;
+        return attach();
     }
     constexpr bool mark(Facility f) {
         if (!prepared() || f == Frame || !(all & f) || (f & (f - 1))) return false;

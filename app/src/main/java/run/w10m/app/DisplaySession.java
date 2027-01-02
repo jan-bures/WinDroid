@@ -4,13 +4,13 @@ import java.util.Map;
 
 /** Immutable launch permissions and one foreground-only request for this connection. */
 public final class DisplaySession {
-    public final boolean samples, range, trial, viewport, nativeViewport, continuum;
+    public final boolean samples, range, trial, viewport, nativeViewport, continuum, coldDock;
     final int width, height;
     private long until;
     private boolean spent;
     private boolean dockSpent;
 
-    boolean canAttachDock() { return continuum && !dockSpent; }
+    boolean canAttachDock() { return continuum && !coldDock && !dockSpent; }
     boolean consumeDock() {
         if (!canAttachDock()) return false;
         dockSpent = true;
@@ -39,7 +39,12 @@ public final class DisplaySession {
     }
 
     DisplaySession(boolean record, boolean range, boolean requested, boolean setupComplete, int w, int h, boolean external) {
+        this(record, range, requested, setupComplete, w, h, external, false);
+    }
+
+    DisplaySession(boolean record, boolean range, boolean requested, boolean setupComplete, int w, int h, boolean external, boolean cold) {
         continuum = external && record && !range && !requested && setupComplete && w == 1968 && h == 2184;
+        coldDock = continuum && cold;
         boolean boot = !external && record && !range && !requested && setupComplete && bootPanel(w, h);
         width = boot ? w : 1440;
         height = boot ? h : 2560;
@@ -199,7 +204,9 @@ public final class DisplaySession {
     void configure(Map<String, String> env) {
         // Sampling alone never publishes a mode or redirects a resource.
         env.remove("POCKETNT_CONTINUUM_FRAME");
+        env.remove("POCKETNT_CONTINUUM_COLD_DOCK");
         if (continuum) env.put("POCKETNT_CONTINUUM_FRAME", "1");
+        if (coldDock) env.put("POCKETNT_CONTINUUM_COLD_DOCK", "1");
         env.remove("POCKETNT_LAB_BOOT_PANEL");
         if (bootPanel(width, height)) env.put("POCKETNT_LAB_BOOT_PANEL", width + "x" + height);
         env.remove("POCKETNT_LAB_VIEWPORT");

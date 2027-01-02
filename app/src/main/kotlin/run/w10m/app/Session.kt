@@ -281,9 +281,9 @@ class Session private constructor(private val context: Context) : Link.Listener 
     fun canBootPanel() = state == State.Off && panelReady()
 
     fun canBootContinuum(w: Int, h: Int) = canBootPanel() && w == 1968 && h == 2184
-    fun bootContinuum(w: Int, h: Int): Boolean {
+    fun bootContinuum(w: Int, h: Int, cold: Boolean = false): Boolean {
         if (!canBootContinuum(w, h)) return false
-        start(false, w, h, true)
+        start(false, w, h, true, cold)
         return true
     }
     fun canAttachContinuum(w: Int, h: Int): Boolean {
@@ -342,7 +342,7 @@ class Session private constructor(private val context: Context) : Link.Listener 
         return true
     }
 
-    private fun start(trialRestart: Boolean, w: Int = WIDTH, h: Int = HEIGHT, continuum: Boolean = false) {
+    private fun start(trialRestart: Boolean, w: Int = WIDTH, h: Int = HEIGHT, continuum: Boolean = false, coldDock: Boolean = false) {
         val mine = ++round
         windows.unfit()?.let { return become(State.Failed(it)) }
         if (!windows.packed) {
@@ -377,7 +377,7 @@ class Session private constructor(private val context: Context) : Link.Listener 
                     // started for ever when the drive is put back each time.
                     val took = SystemClock.elapsedRealtime() - began
                     restarts.indices.forEach { restarts[it] += took }
-                    startKernel(trialRestart, w, h, continuum)
+                    startKernel(trialRestart, w, h, continuum, coldDock)
                 }
             } catch (e: Exception) {
                 Log.i(TAG, "unpack", e)
@@ -387,9 +387,9 @@ class Session private constructor(private val context: Context) : Link.Listener 
         }, "unpack").start()
     }
 
-    private fun startKernel(trialRestart: Boolean, w: Int, h: Int, continuum: Boolean) {
+    private fun startKernel(trialRestart: Boolean, w: Int, h: Int, continuum: Boolean, coldDock: Boolean) {
         val display = DisplaySession(windows.displaySamples, windows.readScaleRange,
-            trialRestart, !settingUp && windows.setupComplete(), w, h, continuum)
+            trialRestart, !settingUp && windows.setupComplete(), w, h, continuum, coldDock)
         val mine = round
         kernelStartedMs = SystemClock.elapsedRealtime()
         become(State.Starting)

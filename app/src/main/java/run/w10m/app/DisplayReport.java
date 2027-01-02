@@ -83,7 +83,7 @@ final class DisplayReport {
                     case "assetgate": case "selector": case "watch": case "received": case "requery": fields = 2; break;
                     case "dockmodule": case "externalinput": case "chromereg": case "chromemodule": case "devicequery": case "termination": case "shellmode": case "enumerate": case "modes": fields = 3; break;
                     case "dockspawn": case "retained": case "resumed": case "retreat": case "choices": case "attach": case "devmode": fields = 4; break;
-                    case "extdc": case "extviewmetric": case "extdpi": case "extscan": case "extidentity": case "extpnp": case "extnotify": case "extnotice": case "extapi": case "extterminal": case "extpresententry": case "extmodeentry": case "extgfx": case "extgfxresult": case "extowner": case "extattach": case "extarrival": case "extorigin": case "extcall": case "extreject": case "extcallback": case "extpaths": case "extquery": case "extoutput": case "extenum": case "externalpresent": case "sourcealloc": case "sourcebind": case "sourceflip": case "quicksetting": case "quickstore": case "tilesetting": case "uixnative": case "uixsetting": case "shellcap": case "capcaller": case "layoutselector": case "uixcaps": case "assetstat": case "asset": case "uixasset": case "resource": case "invalidate": case "rebind": fields = 4; break;
+                    case "extdc": case "extviewmetric": case "extdpi": case "extscan": case "extidentity": case "extpnp": case "extnotify": case "extnotice": case "extapi": case "extcold": case "extterminal": case "extpresententry": case "extmodeentry": case "extgfx": case "extgfxresult": case "extowner": case "extattach": case "extarrival": case "extorigin": case "extcall": case "extreject": case "extcallback": case "extpaths": case "extquery": case "extoutput": case "extenum": case "externalpresent": case "sourcealloc": case "sourcebind": case "sourceflip": case "quicksetting": case "quickstore": case "tilesetting": case "uixnative": case "uixsetting": case "shellcap": case "capcaller": case "layoutselector": case "uixcaps": case "assetstat": case "asset": case "uixasset": case "resource": case "invalidate": case "rebind": fields = 4; break;
                     case "tilegrid": case "assetsection": case "assetmap": case "assetopen": case "uixquery": case "kbasset": case "assetquery": case "viewport": case "candidate": case "other": case "release": case "opened": case "source":
                     case "path": case "choice": case "output": case "bindmiss": fields = 5; break;
                     case "extfault": case "modecaller": case "modeargs": case "modescan": case "livegate": case "live": case "commit": fields = 5; break;
@@ -124,6 +124,10 @@ final class DisplayReport {
                         switch (match.group(3)) {
                             case "extnotify": if (!match.group(2).equals("0") || a < 0 || a > 32768 || b != 1440 || c != 2560 || d != 2) continue; break;
                             case "extnotice": if (!match.group(2).equals("0") || a < 1 || a > 3840 || b < 1 || b > 3840 || c != 2 || d < 0 || d > 1) continue; break;
+                            case "extcold":
+                                if (!match.group(2).equals("0") || a < 0 || a > 1 || b < 0 || b > 127 || c != a + 1 || d < 0 || d > 1 ||
+                                        (a == 1 && (b != 127 || d != 1)) || (a == 0 && d == 1 && (b | 2) != 127)) continue;
+                                break;
                             case "extapi":
                                 if (!match.group(2).equals("1") || a < 1 || a > 29 || b < 0 || b > 2 || c < 0 || c > 3 || d < 0 || d > 0xffffffffL ||
                                         (c >= 2 && b != 2) || (b != 2 && (a < 4 || a > 9))) continue;

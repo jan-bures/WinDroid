@@ -602,6 +602,9 @@ bool signalled(const char16_t* event) {
     // it. The guest initially boots internal-only; a later explicit dock
     // request can publish the backed output after real primary presentation.
     const bool waiting_for_external = display().external.facilities.prepared();
+    const char* cold_option = std::getenv("POCKETNT_CONTINUUM_COLD_DOCK");
+    const bool cold_dock = waiting_for_external && cold_option && !std::strcmp(cold_option, "1") &&
+                           display_probe_enabled() && g_config.phone_boot;
     const u64 external_deadline = now_ms() + 3000;
     bool boot_released = !waiting_for_external;
     if (g_config.phone_boot && boot_released) display().services = 1;
@@ -629,6 +632,11 @@ bool signalled(const char16_t* event) {
                     other.facilities.mark(ExternalFacilities::Graphics);
                     other.facilities.mark(ExternalFacilities::Host);
                     other.facilities.mark(ExternalFacilities::Input);
+                    if (cold_dock) {
+                        const bool armed = other.facilities.arm_cold(true, negotiated, d.services == 0);
+                        PN_INFO("[panel] %lld %d 0 extcold %u %u %u %u", display_probe_ms(), int(getpid()),
+                                0u, other.facilities.installed, 1u, unsigned(armed));
+                    }
                     boot_released = true;
                     PN_INFO("[display] external output negotiated and hidden before guest boot");
                     if (display_probe_enabled())
