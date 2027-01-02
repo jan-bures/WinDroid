@@ -77,6 +77,16 @@ public class DisplayReportTest {
                 prefix + "extcall 2 2 4 32", prefix + "extreject 6 2 2 4", prefix + "extcallback 1 2 2 1",
                 prefix + "extcall 2 4294967296 4 15", host + "externalinput 0 1 1", host + "externalinput 1 11 1", host + "externalinput 1 1 1 private"})
             if (!DisplayReport.samples(invalid + "\n").isEmpty()) throw new AssertionError(invalid);
+        String pnp = host + "extpnp 1 0 2 0\n" + host + "extpnp 6 2 0 4\n"
+                + host + "extpnp 9 0 0 0\n" + prefix + "extpnp 8 1 1 4\n";
+        String pnpReport = DisplayReport.samples(pnp);
+        if (!pnpReport.contains("extpnp 1 0 2 0") || !pnpReport.contains("extpnp 6 2 0 4")
+                || !pnpReport.contains("extpnp 9 0 0 0") || !pnpReport.contains("extpnp 8 1 1 4"))
+            throw new AssertionError(pnpReport);
+        for (String invalid : new String[]{host + "extpnp 0 1 1 4", host + "extpnp 1 0 3 0",
+                host + "extpnp 6 0 0 4", host + "extpnp 6 2 2 4", host + "extpnp 8 2 1 1",
+                host + "extpnp 9 0 65 0", host + "extpnp 9 1 0 0", host + "extpnp 6 2 0 4 private"})
+            if (!DisplayReport.samples(invalid + "\n").isEmpty()) throw new AssertionError(invalid);
         String work = host + "chromework 1 10 0 8 0\n" + host + "chromeframe 1 17 0 17 0\n" + prefix + "chrometex 1 1440 96 87 2\n";
         String workReport = DisplayReport.samples(work);
         if (!workReport.contains("chromework 1 10 0 8 0") || !workReport.contains("chromeframe 1 17 0 17 0")
