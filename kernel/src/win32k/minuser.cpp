@@ -9,6 +9,7 @@
 #include "internal.hpp"
 #include "../log.hpp"
 #include "../syscall.hpp"
+#include "../vm.hpp"
 #include "win32k.hpp"
 #include "window.hpp"
 
