@@ -632,8 +632,16 @@ NTSYS(NtUserEnumDisplayDevices) {
     const auto topology = current_display_topology();
     const bool monitor = c.arg(0) && *gp<u16>(c.arg(0)) != 0;
     const u32 index = c.arg32(1);
-    if ((monitor && index) || (!monitor && index >= topology.count)) return 0xC0000001u;
-    const bool external = monitor ? topology.count == 2 && read_ustr(c.arg(0)) == u"\\\\.\\DISPLAY2" : index == 1;
+    if ((monitor && index) || (!monitor && index >= topology.count)) {
+        if (topology.count == 2) PN_DISPLAY_SAMPLE(24, "extidentity %u %u %u %u", monitor ? 2u : 1u, 2u, 2u, 0u);
+        return 0xC0000001u;
+    }
+    const auto requested = monitor && topology.count == 2 ? read_ustr(c.arg(0)) : std::u16string{};
+    const bool external = monitor ? topology.count == 2 && requested == u"\\\\.\\DISPLAY2" : index == 1;
+    if (topology.count == 2) {
+        const u32 expected = !monitor ? index : external ? 1u : requested == u"\\\\.\\DISPLAY1" ? 0u : 2u;
+        PN_DISPLAY_SAMPLE(24, "extidentity %u %u %u %u", monitor ? 2u : 1u, expected, unsigned(external), 1u);
+    }
     u32 cb = *gp<u32>(out);
     put_text(out + 4, monitor ? (external ? u"\\\\.\\DISPLAY2\\Monitor0" : u"\\\\.\\DISPLAY1\\Monitor0")
                               : (external ? u"\\\\.\\DISPLAY2" : u"\\\\.\\DISPLAY1"), 32);
@@ -664,7 +672,12 @@ NTSYS(NtUserEnumDisplaySettings) {
     *gp<u32>(dm + 0xA8) = 32;
     UserGuard guard;
     const auto topology = current_display_topology();
-    const bool external = topology.count == 2 && c.arg(0) && read_ustr(c.arg(0)) == u"\\\\.\\DISPLAY2";
+    const auto requested = topology.count == 2 && c.arg(0) ? read_ustr(c.arg(0)) : std::u16string{};
+    const bool external = topology.count == 2 && c.arg(0) && requested == u"\\\\.\\DISPLAY2";
+    if (topology.count == 2) {
+        const u32 expected = external ? 1u : !c.arg(0) || requested == u"\\\\.\\DISPLAY1" ? 0u : 2u;
+        PN_DISPLAY_SAMPLE(24, "extidentity %u %u %u %u", 3u, expected, unsigned(external), 1u);
+    }
     const auto output = topology.outputs[external ? 1 : 0];
     const auto panel_mode = output.mode;
     if (external) {

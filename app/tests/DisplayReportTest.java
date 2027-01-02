@@ -87,6 +87,16 @@ public class DisplayReportTest {
                 host + "extpnp 6 0 0 4", host + "extpnp 6 2 2 4", host + "extpnp 8 2 1 1",
                 host + "extpnp 9 0 65 0", host + "extpnp 9 1 0 0", host + "extpnp 6 2 0 4 private"})
             if (!DisplayReport.samples(invalid + "\n").isEmpty()) throw new AssertionError(invalid);
+        String identity = host + "extidentity 1 1 1 1\n" + host + "extidentity 2 2 0 1\n"
+                + prefix + "extidentity 3 1 1 1\n" + host + "extidentity 4 2 2 0\n" + prefix + "extidentity 5 1 1 1\n";
+        String identityReport = DisplayReport.samples(identity);
+        for (String valid : new String[]{"extidentity 1 1 1 1", "extidentity 2 2 0 1", "extidentity 3 1 1 1",
+                "extidentity 4 2 2 0", "extidentity 5 1 1 1"})
+            if (!identityReport.contains(valid)) throw new AssertionError(identityReport);
+        for (String invalid : new String[]{host + "extidentity 0 1 1 1", host + "extidentity 6 1 1 1",
+                host + "extidentity 1 1 0 1", host + "extidentity 2 1 2 1", host + "extidentity 3 2 0 0",
+                host + "extidentity 4 1 0 1", host + "extidentity 5 3 1 1", host + "extidentity 5 0 0 1 private"})
+            if (!DisplayReport.samples(invalid + "\n").isEmpty()) throw new AssertionError(invalid);
         String work = host + "chromework 1 10 0 8 0\n" + host + "chromeframe 1 17 0 17 0\n" + prefix + "chrometex 1 1440 96 87 2\n";
         String workReport = DisplayReport.samples(work);
         if (!workReport.contains("chromework 1 10 0 8 0") || !workReport.contains("chromeframe 1 17 0 17 0")

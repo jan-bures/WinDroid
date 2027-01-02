@@ -60,6 +60,11 @@ NTSYS(NtGdiGetCurrentDpiInfo) {
     constexpr u32 kInternal = 4, kPrimary = 0x20;
     UserGuard guard;
     const int source = monitor_source(c.arg(0));
+    if (display().external.facilities.ready()) {
+        const unsigned expected = source < 0 ? 2u : unsigned(source);
+        const bool ok = source >= 0 && c.arg(1);
+        PN_DISPLAY_SAMPLE(24, "extidentity %u %u %u %u", 5u, expected, ok ? expected : 2u, unsigned(ok));
+    }
     if (source < 0) {
         set_last_error(c, 1461);  // ERROR_INVALID_MONITOR_HANDLE
         return st::INVALID_HANDLE;

@@ -230,6 +230,11 @@ Rect& work_area(unsigned source) {
 NTSYS(NtUserGetHDevName) {
     static const char16_t primary[] = u"\\\\.\\DISPLAY1", external[] = u"\\\\.\\DISPLAY2";
     const int source = monitor_source(c.arg(0));
+    if (display().external.facilities.ready()) {
+        const unsigned expected = source < 0 ? 2u : unsigned(source);
+        const bool ok = source >= 0 && c.arg(1);
+        PN_DISPLAY_SAMPLE(24, "extidentity %u %u %u %u", 4u, expected, ok ? expected : 2u, unsigned(ok));
+    }
     if (source < 0 || !c.arg(1)) return 0;
     std::memcpy(gp<void>(c.arg(1)), source == 1 ? external : primary, sizeof primary);
     return 1;
