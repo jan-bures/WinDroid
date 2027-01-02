@@ -121,7 +121,7 @@ struct Calculator : App {
     Ref<IDispatcherTimer> projected_timer;
     i32 projected_id = -1, anchor_id = -1;
     i64 projected_deadline = 0, projected_sample_due = 0;
-    bool projected_busy = false, projected_geometry_pending = false;
+    bool projected_busy = false, projected_geometry_pending = false, projected_update_spent = false;
     void projected_status(const Text& status) {
         store.put(u"projected_view_probe", status);
         store.save();
@@ -207,6 +207,58 @@ struct Calculator : App {
         }
         projected_geometry_pending = false;
     }
+    // Explicit, one-shot change of the application's own projected XAML view.
+    // The operator can record committed display counts on either side of this
+    // action. It changes no output topology, access, or native shell state.
+    Job<> update_projected_view() {
+        if (projected_busy || projected_geometry_pending) co_return;
+        if (projected_id < 0 || !projected_dispatcher) {
+            geometry_record(u"project_view_update", u"Change: no active test view");
+            co_return;
+        }
+        if (projected_update_spent) co_return;
+        projected_update_spent = true;
+        projected_busy = true;
+        const i32 measured_id = projected_id;
+        struct Change {
+            HRESULT before = E_FAIL, after = E_FAIL, put = E_FAIL, read = E_FAIL;
+            bool was = false, visible = false, same = false;
+            int ready = 0;
+        } change;
+        Ref<IAsyncAction> action;
+        HRESULT hr = projected_dispatcher->RunAsync(CoreDispatcherPriority::Normal, fn([&change] {
+            auto w = ask(statics<IWindowStatics>(u"Windows.UI.Xaml.Window"), &IWindowStatics::get_Current);
+            if (w) {
+                change.before = w->get_Visible(&change.was);
+                auto root = xaml<IUIElement>(u"<Grid Background='#C45A12'><TextBlock Foreground='White' FontSize='32' Text='WINDROID - UPDATED TEST' HorizontalAlignment='Center' VerticalAlignment='Center'/></Grid>");
+                change.put = root ? w->put_Content(root.p) : E_NOINTERFACE;
+                if (change.put >= 0) {
+                    Ref<IUIElement> actual;
+                    change.read = w->get_Content(actual.out());
+                    change.same = change.read >= 0 && actual.p == root.p;
+                }
+                change.after = w->get_Visible(&change.visible);
+            }
+            __atomic_store_n(&change.ready, 1, __ATOMIC_RELEASE);
+        }), action.out());
+        if (hr >= 0 && action) { auto result = co_await action; hr = result.hr; }
+        else if (hr >= 0) hr = E_FAIL;
+        if (measured_id == projected_id) {
+            if (hr < 0 || !__atomic_load_n(&change.ready, __ATOMIC_ACQUIRE)) {
+                geometry_record(u"project_view_update", Text(u"Change: ") + hex((u32)(hr < 0 ? hr : E_FAIL)));
+            } else {
+                auto visibility = [](HRESULT result, bool visible) -> Text {
+                    return result < 0 ? hex((u32)result) : Text(visible ? u"yes" : u"no");
+                };
+                geometry_record(u"project_view_visibility", Text(u"Visible: ") + visibility(change.before, change.was)
+                                + u" -> " + visibility(change.after, change.visible));
+                geometry_record(u"project_view_update", change.put < 0 ? Text(u"Set: ") + hex((u32)change.put)
+                                : change.read < 0 ? Text(u"Read: ") + hex((u32)change.read)
+                                : Text(change.same ? u"Change: set + same element" : u"Change: set + other element"));
+            }
+        }
+        projected_busy = false;
+    }
     void close_projected_view() {
         if (projected_timer) set(projected_timer, &IDispatcherTimer::Stop);
         projected_deadline = projected_sample_due = 0;
@@ -219,6 +271,7 @@ struct Calculator : App {
         }
         projected_dispatcher = {};
         projected_id = anchor_id = -1;
+        projected_update_spent = false;
         chrome_row(u"project_view_check", u"Project test view");
     }
     Job<> toggle_projected_view() {
@@ -301,6 +354,8 @@ struct Calculator : App {
             projected_busy = false;
             co_return;
         }
+        geometry_record(u"project_view_visibility", u"Visible: not checked");
+        geometry_record(u"project_view_update", u"Change: awaiting test");
         projected_status(u"Requesting projection");
         Ref<IAsyncAction> start;
         hr = pm->StartProjectingAsync(id, anchor_id, start.out());
@@ -315,7 +370,7 @@ struct Calculator : App {
         projected_id = id;
         projected_status(u"Projection API succeeded (test view)");
         chrome_row(u"project_view_check", u"Stop test view");
-        projected_deadline = now() + 90;
+        projected_deadline = now() + 150; // bounded time for two manual checkpoints
         projected_sample_due = now() + 4;
         if (!projected_timer) projected_timer = every(1000, [this] {
             if (projected_deadline && now() >= projected_deadline && !projected_busy) { toggle_projected_view().leave(); return; }
@@ -494,6 +549,9 @@ struct Calculator : App {
         chrome_row(u"projection_result", store.get(u"projection_probe", Text(u"Projection not checked")));
         on(p.find<IMenuFlyoutItem>(u"projection_check"), &IMenuFlyoutItem::add_Click, [this] { toggle_projection_probe(); });
         chrome_row(u"project_view_result", store.get(u"projected_view_probe", Text(u"Test view not run")));
+        chrome_row(u"project_view_visibility", store.get(u"project_view_visibility", Text(u"Visible: not checked")));
+        chrome_row(u"project_view_update", store.get(u"project_view_update", Text(u"Change: not run")));
+        on(p.find<IMenuFlyoutItem>(u"project_update_check"), &IMenuFlyoutItem::add_Click, [this] { update_projected_view().leave(); });
         chrome_row(u"project_anchor_geometry", store.get(u"project_anchor_geometry", Text(u"Anchor: not measured")));
         chrome_row(u"project_view_geometry", store.get(u"project_view_geometry", Text(u"View: not measured")));
         chrome_row(u"project_anchor_window", store.get(u"project_anchor_window", Text(u"Anchor win: not measured")));

@@ -23,6 +23,9 @@
       <MenuFlyoutItem x:Name='projection_result' Text='Projection not checked' IsEnabled='False'/>
       <MenuFlyoutItem x:Name='project_view_check' Text='Project test view'/>
       <MenuFlyoutItem x:Name='project_view_result' Text='Test view not run' IsEnabled='False'/>
+      <MenuFlyoutItem x:Name='project_update_check' Text='Change test card once'/>
+      <MenuFlyoutItem x:Name='project_view_visibility' Text='Visible: not checked' IsEnabled='False'/>
+      <MenuFlyoutItem x:Name='project_view_update' Text='Change: not run' IsEnabled='False'/>
       <MenuFlyoutItem x:Name='project_anchor_geometry' Text='Anchor: not measured' IsEnabled='False'/>
       <MenuFlyoutItem x:Name='project_view_geometry' Text='View: not measured' IsEnabled='False'/>
       <MenuFlyoutItem x:Name='project_anchor_window' Text='Anchor win: not measured' IsEnabled='False'/>
