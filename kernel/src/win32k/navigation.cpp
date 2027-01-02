@@ -8,6 +8,7 @@
 #include "../syscall.hpp"
 #include "host.hpp"
 #include "internal.hpp"
+#include "window.hpp"
 
 namespace pn::win32k {
 
