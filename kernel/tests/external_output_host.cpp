@@ -66,4 +66,12 @@ int main() {
     assert(copy_output_rect(out.data(),sizeof out,src.data(),sizeof src,16,{3,2},{0,0,3,2},false));
     const std::array<std::uint32_t,6> expected{0xFF112233,2,3,4,5,6};
     assert(out == expected && first == untouched);
+    std::array<std::uint32_t,8> black{0xFF000000,0,0,0xFF112233,0,0xFF000000,0,0};
+    assert(!plane_has_rgb(black.data(),sizeof black,16,{3,2},{0,0,3,2})); // padding ignored
+    black[5] = 0x00001000;
+    assert(plane_has_rgb(black.data(),sizeof black,16,{3,2},{0,0,3,2}));
+    assert(!plane_has_rgb(black.data(),sizeof black,16,{3,2},{0,0,3,1}));
+    assert(!plane_has_rgb(black.data(),sizeof black-16,16,{3,2},{0,0,3,2}));
+    assert(!plane_has_rgb(black.data(),sizeof black,8,{3,2},{0,0,3,2}));
+    assert(!plane_has_rgb(black.data(),sizeof black,16,{3,2},{4,0,8,2}));
 }

@@ -148,15 +148,20 @@ public class DisplayReportTest {
                 + prefix + "extapi 4 0 0 0\n"
                 + prefix + "sourcealloc 1 1280 720 87\n"
                 + prefix + "sourcebind 1 1280 720 1\n"
+                + prefix + "extcontent 1 1 0 0\n"
                 + (prefix + "extapi 5 1 1 0\n").repeat(300)
                 + prefix + "extapi 9 1 1 0\n"
                 + host + "extcold 1 127 2 1\n"
                 + noisyMetrics);
         for (String valid : new String[]{"[critical graphics samples by event]", "extscan 1 2 1 1",
                 "extapi 4 0 0 0", "sourcealloc 1 1280 720 87", "sourcebind 1 1280 720 1",
-                "extapi 9 1 1 0", "extcold 1 127 2 1", "[critical extapi middle samples dropped:"})
+                "extapi 9 1 1 0", "extcold 1 127 2 1", "extcontent 1 1 0 0", "[critical extapi middle samples dropped:"})
             if (!critical.contains(valid)) throw new AssertionError(valid);
         if (critical.length() > 40000) throw new AssertionError("unbounded graphics samples");
+        for (String invalid : new String[]{host + "extcontent 1 1 0 0", prefix + "extcontent 0 1 0 0",
+                prefix + "extcontent 1 2 0 0", prefix + "extcontent 1 1 2 0", prefix + "extcontent 1 1 0 2",
+                prefix + "extcontent 1 1 0 0 private"})
+            if (!DisplayReport.samples(invalid + "\n").isEmpty()) throw new AssertionError(invalid);
         String work = host + "chromework 1 10 0 8 0\n" + host + "chromeframe 1 17 0 17 0\n" + prefix + "chrometex 1 1440 96 87 2\n";
         String workReport = DisplayReport.samples(work);
         if (!workReport.contains("chromework 1 10 0 8 0") || !workReport.contains("chromeframe 1 17 0 17 0")

@@ -207,23 +207,36 @@ NTSTATUS flip_external(const dxgk::Object* allocation, u64 binding, u64 submitte
     const bool full = parts.empty() || (parts.size() == 1 && parts[0].left == 0 && parts[0].top == 0 &&
                                         parts[0].right == w && parts[0].bottom == h);
     Rect dirty;
+    static std::atomic<unsigned> content_samples{8};
+    const bool sample_content = display_probe_enabled() && display_sample(content_samples);
+    bool source_rgb = false, whole_copy = false;
     auto copy = [&](Rect r) {
         r = intersect(r, bounds);
         if (!copy_output_rect(reinterpret_cast<u32*>(frame + kFrameHeader), bytes,
                               reinterpret_cast<const u32*>(pixels), allocation->size, pitch, mode,
                               {r.left, r.top, r.right, r.bottom}, rgba)) return false;
+        if (sample_content && !source_rgb)
+            source_rgb = plane_has_rgb(reinterpret_cast<const u32*>(pixels), allocation->size, pitch, mode,
+                                       {r.left, r.top, r.right, r.bottom});
         dirty = unite(dirty, r);
         return true;
     };
     if (!out.gate.present(submitted, allocation->generation, w, h, int(mode.width), int(mode.height), full,
                           [&](bool whole) {
-                              if (whole) return copy(bounds);
+                              if (whole) { whole_copy = true; return copy(bounds); }
                               bool changed = false;
                               for (auto r : parts) changed |= copy(r);
                               return changed;
                           })) return st::INVALID_PARAMETER;
     out.dirty = unite(out.dirty, dirty);
     ++out.flips;
+    if (sample_content) {
+        const bool output_rgb = plane_has_rgb(reinterpret_cast<const u32*>(frame + kFrameHeader), bytes,
+                                              mode.width * 4, mode, {0, 0, int(mode.width), int(mode.height)});
+        logf("[panel] %lld %d %u extcontent %u %u %u %u", display_probe_ms(), int(getpid()),
+             display_role(process().image_path), out.flips.load(), unsigned(whole_copy), unsigned(source_rgb),
+             unsigned(output_rgb));
+    }
     reinterpret_cast<std::atomic<u64>*>(frame + 16)->fetch_add(1, std::memory_order_release);
     display().ev.notify_all();
     queue_present(1, count);

@@ -89,4 +89,21 @@ inline bool copy_output_rect(std::uint32_t* to, std::size_t to_bytes,
     }
     return true;
 }
+// Opt-in diagnostic only: a boolean indicating whether a validated region has
+// any nonblack RGB. Never expose colors, pixels, checksums, or image content.
+inline bool plane_has_rgb(const std::uint32_t* pixels, std::size_t capacity,
+                          unsigned pitch, PanelMode mode, PlaneRect r) {
+    if (!pixels || !mode.width || !mode.height || mode.width > 3840 || mode.height > 3840 ||
+        pitch % 4 || pitch < 4ull * mode.width ||
+        capacity < std::uint64_t(mode.height - 1) * pitch + 4ull * mode.width) return false;
+    r.left = std::max(r.left, 0); r.top = std::max(r.top, 0);
+    r.right = std::min(r.right, static_cast<int>(mode.width));
+    r.bottom = std::min(r.bottom, static_cast<int>(mode.height));
+    for (int y = r.top; y < r.bottom; ++y) {
+        const auto* row = pixels + std::size_t(y) * (pitch / 4);
+        for (int x = r.left; x < r.right; ++x)
+            if (row[x] & 0x00FFFFFFu) return true;
+    }
+    return false;
+}
 } // namespace pn::win32k
